@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build Majorsilence.Wayland.slnx -c Release
+      - run: dotnet test Majorsilence.Wayland.slnx -c Release --no-build
+
+  # Publishes with Native AOT (trim and AOT warnings are errors in Release) and runs the native binary
+  # against a headless Weston.
+  aot-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: sudo apt-get update && sudo apt-get install -y weston clang zlib1g-dev
+      - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish
+      - run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          weston --backend=headless --socket=wayland-smoke > weston.log 2>&1 &
+          weston_pid=$!
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-smoke" ] && break; sleep 0.2; done
+          status=0
+          WAYLAND_DISPLAY=wayland-smoke ./publish/Spike -smoke || status=$?
+          kill "$weston_pid" || true
+          cat weston.log
+          exit "$status"
