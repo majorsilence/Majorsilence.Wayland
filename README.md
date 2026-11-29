@@ -4,8 +4,8 @@ A Wayland stack written in C# for Native AOT: client bindings, a windowing layer
 [Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell. It runs on the
 system's libwayland-client; everything above that is C#, with no C code of our own.
 
-**Status: phase 3.** There are generated bindings, a windowing layer and a first Forms backend. There is no
-system clipboard, drag and drop, input method or file dialog support yet, and no server side.
+**Status: phase 4, in progress.** There are generated bindings, a windowing layer with the system clipboard
+and a Forms backend. There is no drag and drop, input method or file dialog support yet, and no server side.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
@@ -21,7 +21,7 @@ build/smoke.sh publish/demo/Demo                  # runs it under headless Westo
 |---|---|
 | `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
-| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, cursors, scaling |
+| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, clipboard, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
 
 ## Majorsilence.Forms
@@ -44,7 +44,7 @@ What behaves differently from a desktop with global window positions:
 | `Topmost`, `ShowInTaskbar`, window icon | Stored, no effect |
 | `Activate` | No effect |
 | Restoring a minimized window | Not possible |
-| Clipboard | Within the application only |
+| Clipboard | Text only. Reachable while the application has the keyboard; what it copied may go when it exits |
 | File and folder dialogs | Return nothing |
 | Screen working area | Same as the screen bounds |
 | Touch | The first finger acts as the left button |
@@ -67,6 +67,7 @@ system.Loop.Run ();
 - GNOME draws no title bars for applications, so a basic one (no title text) is drawn here. Set
   `Decorations = DecorationMode.None` to draw your own.
 - Wayland does not let an application position its windows or restore a minimized one.
+- `system.Clipboard` gets and sets text. Wayland allows that only while the application has the keyboard.
 
 ## Bindings
 

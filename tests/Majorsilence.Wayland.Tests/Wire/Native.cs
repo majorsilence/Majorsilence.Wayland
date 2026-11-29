@@ -69,6 +69,15 @@ namespace Majorsilence.Wayland.Tests.Wire
         [LibraryImport (Library, EntryPoint = "close", SetLastError = true)]
         public static partial int Close (int fd);
 
+        [LibraryImport (Library, EntryPoint = "pipe2", SetLastError = true)]
+        public static partial int Pipe (int* descriptors, int flags);
+
+        [LibraryImport (Library, EntryPoint = "read", SetLastError = true)]
+        public static partial nint Read (int fd, void* buffer, nuint count);
+
+        [LibraryImport (Library, EntryPoint = "write", SetLastError = true)]
+        public static partial nint Write (int fd, void* buffer, nuint count);
+
         public static IOException Error (string operation)
             => new ($"{operation} failed: {Marshal.GetPInvokeErrorMessage (Marshal.GetLastPInvokeError ())}");
     }

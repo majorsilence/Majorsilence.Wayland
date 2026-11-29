@@ -15,6 +15,7 @@ namespace Majorsilence.Wayland.Windowing
         private readonly List<Window> _windows = new ();
         private readonly Dictionary<WlSurface, Window> _surfaces = new ();
         private ZxdgOutputManagerV1? _outputManager;
+        private WlDataDeviceManager? _dataDeviceManager;
         private bool _disposed;
 
         private WindowSystem (WaylandConnection connection, Func<IKeyboardLayout> keyboardLayouts)
@@ -22,6 +23,7 @@ namespace Majorsilence.Wayland.Windowing
             Connection = connection;
             KeyboardLayouts = keyboardLayouts;
             Loop = new EventLoop (connection) { BeforeWait = RenderWindows };
+            Clipboard = new Clipboard (this);
 
             _registry = connection.Display.GetRegistry ();
             _registry.Global += OnGlobal;
@@ -48,6 +50,9 @@ namespace Majorsilence.Wayland.Windowing
         /// <summary>The connected displays.</summary>
         public IReadOnlyList<Output> Outputs => _outputs;
 
+        /// <summary>The system clipboard.</summary>
+        public Clipboard Clipboard { get; }
+
         /// <summary>True when the compositor can draw title bars itself.</summary>
         public bool SupportsServerDecorations => DecorationManager is not null;
 
@@ -60,6 +65,8 @@ namespace Majorsilence.Wayland.Windowing
         internal WlShm Shm => _shm!;
 
         internal XdgWmBase WmBase => _wmBase!;
+
+        internal WlDataDeviceManager? DataDeviceManager => _dataDeviceManager;
 
         internal WpViewporter? Viewporter { get; private set; }
 
@@ -135,6 +142,7 @@ namespace Majorsilence.Wayland.Windowing
             _disposed = true;
             foreach (var window in _windows.ToArray ())
                 window.Dispose ();
+            Clipboard.Dispose ();
             foreach (var seat in _seats)
                 seat.Dispose ();
             Cursors.Dispose ();
@@ -195,9 +203,16 @@ namespace Majorsilence.Wayland.Windowing
                 DecorationManager = Bind<ZxdgDecorationManagerV1> (name, version, 1);
             else if (iface == WpCursorShapeManagerV1.InterfaceName)
                 CursorShapeManager = Bind<WpCursorShapeManagerV1> (name, version, 1);
-            else if (iface == WlSeat.InterfaceName)
+            else if (iface == WlSeat.InterfaceName) {
                 // Version 10 moves key repeat to the compositor; stay below it and repeat here.
-                _seats.Add (new Seat (this, name, Bind<WlSeat> (name, version, 9)));
+                var added = new Seat (this, name, Bind<WlSeat> (name, version, 9));
+                _seats.Add (added);
+                added.AttachDataDevice ();
+            } else if (iface == WlDataDeviceManager.InterfaceName) {
+                _dataDeviceManager = Bind<WlDataDeviceManager> (name, version, 3);
+                foreach (var seat in _seats)
+                    seat.AttachDataDevice ();
+            }
             else if (iface == WlOutput.InterfaceName) {
                 var output = new Output (name, Bind<WlOutput> (name, version, 4));
                 _outputs.Add (output);

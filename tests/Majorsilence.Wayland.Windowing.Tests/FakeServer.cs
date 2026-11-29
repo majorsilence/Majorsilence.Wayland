@@ -24,6 +24,9 @@ namespace Majorsilence.Wayland.Windowing.Tests
             public bool Configured;
         }
 
+        // Objects the compositor creates are numbered from here, and their deletion is not announced.
+        private const uint ServerIds = 0xff000000;
+
         private static readonly Dictionary<string, Definition> protocols = Load ();
 
         private readonly UnixSocket _socket;
@@ -34,6 +37,10 @@ namespace Majorsilence.Wayland.Windowing.Tests
         private readonly List<Request> _log = new ();
         private readonly Queue<int> _descriptors = new ();
         private readonly List<byte> _input = new ();
+        private readonly List<int> _held = new ();
+        private uint _serverId = ServerIds;
+        // The descriptor that came with the request being answered.
+        private int _received = -1;
         private readonly object _gate = new ();
         private readonly (string Name, uint Version)[] _globals;
         private volatile bool _stopping;
@@ -46,7 +53,7 @@ namespace Majorsilence.Wayland.Windowing.Tests
             _socket = far;
             ClientDescriptor = near.Detach ();
             _globals = new[] { "wl_compositor", "wl_shm", "xdg_wm_base", "wl_seat", "wl_output" }
-                .Concat (extraGlobals).Select (g => (g, g switch { "wl_compositor" => 6u, "wl_seat" => 9u, "wl_output" => 4u, "xdg_wm_base" => 6u, _ => 1u })).ToArray ();
+                .Concat (extraGlobals).Select (g => (g, g switch { "wl_data_device_manager" => 3u, "wl_compositor" => 6u, "wl_seat" => 9u, "wl_output" => 4u, "xdg_wm_base" => 6u, _ => 1u })).ToArray ();
             _thread = new Thread (Run) { IsBackground = true, Name = "fake compositor" };
             _thread.Start ();
         }
@@ -61,6 +68,11 @@ namespace Majorsilence.Wayland.Windowing.Tests
         public bool AutoFrame { get; set; } = true;
 
         public bool AutoRelease { get; set; } = true;
+
+        // What another client's offers hold, by type, and whether it ever gets round to sending it.
+        public Dictionary<string, byte[]> OfferData { get; } = new ();
+
+        public bool StallTransfers { get; set; }
 
         // The decoration mode answered with, when the decoration manager is offered.
         public uint DecorationMode { get; set; } = 2;
@@ -106,12 +118,41 @@ namespace Majorsilence.Wayland.Windowing.Tests
                 Emit (id, name, args);
         }
 
+        // Another client takes the selection, offering these types of OfferData.
+        public uint OfferSelection (params string[] types)
+        {
+            lock (_gate) {
+                var device = Object ("wl_data_device");
+                var offer = _serverId++;
+                _objects[offer] = "wl_data_offer";
+                Emit (device, "data_offer", offer);
+                foreach (var type in types)
+                    Emit (offer, "offer", type);
+                Emit (device, "selection", offer);
+                return offer;
+            }
+        }
+
+        // Another client pastes: asks a data source of ours for a type. Returns the end to read.
+        public unsafe int RequestData (uint source, string type)
+        {
+            var pipe = stackalloc int[2];
+            if (Native.Pipe (pipe, 0x80000) != 0)   // O_CLOEXEC
+                throw Native.Error ("pipe2");
+
+            SendTo (source, "send", type, pipe[1]);
+            Native.Close (pipe[1]);
+            return pipe[0];
+        }
+
         public void Dispose ()
         {
             _stopping = true;
             _thread.Join (2000);
             _socket.Dispose ();
             while (_descriptors.TryDequeue (out var fd))
+                Native.Close (fd);
+            foreach (var fd in _held)
                 Native.Close (fd);
         }
 
@@ -182,6 +223,9 @@ namespace Majorsilence.Wayland.Windowing.Tests
                 var request = new Request (iface, id, message.Name, Decode (message, body));
                 _log.Add (request);
                 Respond (request, message);
+                if (_received >= 0)
+                    Native.Close (_received);
+                _received = -1;
             }
         }
 
@@ -196,7 +240,7 @@ namespace Majorsilence.Wayland.Windowing.Tests
                     case "string": values.Add (reader.String () ?? ""); break;
                     case "array": values.Add (reader.Array ().ToArray ()); break;
                     case "fd":
-                        Native.Close (_descriptors.Dequeue ());
+                        _received = _descriptors.Dequeue ();
                         values.Add ("fd");
                         break;
                     case "new_id" when argument.Interface is null: {
@@ -278,11 +322,33 @@ namespace Majorsilence.Wayland.Windowing.Tests
                 case ("wl_surface", "commit"):
                     Commit (request.Id);
                     break;
+                case ("wl_data_offer", "receive"):
+                    Transfer ((string) args[0]);
+                    break;
             }
 
             if (message.Destructor && _objects.ContainsKey (request.Id)) {
                 _surfaces.Remove (request.Id);
                 Delete (request.Id);
+            }
+        }
+
+        private unsafe void Transfer (string type)
+        {
+            if (StallTransfers) {
+                _held.Add (_received);
+                _received = -1;
+                return;
+            }
+
+            var data = OfferData.GetValueOrDefault (type, []);
+            fixed (byte* pointer = data) {
+                for (var sent = 0; sent < data.Length;) {
+                    var written = Native.Write (_received, pointer + sent, (nuint) (data.Length - sent));
+                    if (written <= 0)
+                        return;
+                    sent += (int) written;
+                }
             }
         }
 
@@ -324,7 +390,8 @@ namespace Majorsilence.Wayland.Windowing.Tests
         private void Delete (uint id)
         {
             _objects.Remove (id);
-            Emit (1, "delete_id", id);
+            if (id < ServerIds)
+                Emit (1, "delete_id", id);
         }
 
         private static Dictionary<string, Definition> Load ()

@@ -25,7 +25,6 @@ namespace Majorsilence.Forms.Wayland
         private int _threadId = -1;
         private volatile bool _running;
         private int _loopDepth;
-        private string _clipboard = string.Empty;
         private bool _disposed;
 
         /// <summary>Creates a backend for the compositor named by the environment.</summary>
@@ -176,16 +175,14 @@ namespace Majorsilence.Forms.Wayland
             return new WaylandTimer (this);
         }
 
-        // The compositor's clipboard is not wired up yet; copy and paste work within the application.
+        /// <inheritdoc/>
+        public string GetClipboardText () => Invoke (() => System.Clipboard.GetText ());
 
         /// <inheritdoc/>
-        public string GetClipboardText () => _clipboard;
+        public void SetClipboardText (string text) => Invoke (() => System.Clipboard.SetText (text ?? string.Empty));
 
         /// <inheritdoc/>
-        public void SetClipboardText (string text) => _clipboard = text ?? string.Empty;
-
-        /// <inheritdoc/>
-        public void ClearClipboard () => _clipboard = string.Empty;
+        public void ClearClipboard () => Invoke (() => System.Clipboard.Clear ());
 
         /// <inheritdoc/>
         public ScreenInfo[] GetScreens ()

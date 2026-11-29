@@ -77,6 +77,30 @@ namespace Majorsilence.Forms.Wayland.Tests
         }
 
         [Fact]
+        public void Copy_and_paste_go_through_the_system_clipboard ()
+        {
+            using var harness = new Harness (new FakeServer ("wl_data_device_manager"));
+            var box = new MF.TextBox { Left = 20, Top = 20, Width = 200 };
+            harness.Show (Form (box));
+            harness.FocusKeyboard (harness.Surface);
+            harness.Click (box);
+            harness.Server.OfferData["text/plain;charset=utf-8"] = "pasted"u8.ToArray ();
+            harness.Server.OfferSelection ("text/plain;charset=utf-8");
+            harness.Pump ();
+            harness.Server.Send ("wl_keyboard", "modifiers", harness.Server.NextSerial (), 4u, 0u, 0u, 0u);   // Control
+
+            harness.Type (47);   // V
+            Assert.Equal ("pasted", box.Text);
+
+            harness.Type (30);   // A
+            harness.Type (46);   // C
+
+            var source = (uint) Assert.Single (harness.Server.Requests ("wl_data_device", "set_selection")).Args[0];
+            Assert.NotEqual (0u, source);
+            Assert.Equal ("pasted", MF.Clipboard.GetText ());
+        }
+
+        [Fact]
         public void Key_events_use_windows_virtual_keys ()
         {
             using var harness = new Harness ();

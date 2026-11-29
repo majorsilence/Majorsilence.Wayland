@@ -21,6 +21,7 @@ namespace Majorsilence.Wayland
         public const int MAP_PRIVATE = 0x2;
         public const int EFD_CLOEXEC = 0x80000;
         public const int EFD_NONBLOCK = 0x800;
+        public const int O_CLOEXEC = 0x80000;
 
         [StructLayout (LayoutKind.Sequential)]
         public struct PollFd
@@ -56,6 +57,9 @@ namespace Majorsilence.Wayland
 
         [LibraryImport (Library, EntryPoint = "write", SetLastError = true)]
         public static partial nint Write (int fd, void* buffer, nuint count);
+
+        [LibraryImport (Library, EntryPoint = "pipe2", SetLastError = true)]
+        public static partial int Pipe (int* descriptors, int flags);
 
         public static IOException Error (string operation) => Error (operation, Marshal.GetLastPInvokeError ());
 

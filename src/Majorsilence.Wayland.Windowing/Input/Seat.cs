@@ -46,6 +46,17 @@ namespace Majorsilence.Wayland.Windowing.Input
 
         public uint LastPressSerial { get; private set; }
 
+        // The newest serial of any input: what claiming the clipboard refers to.
+        public uint LastSerial { get; private set; }
+
+        public DataDevice? DataDevice { get; private set; }
+
+        public void AttachDataDevice ()
+        {
+            if (DataDevice is null && _system.DataDeviceManager is { } manager)
+                DataDevice = new DataDevice (manager.GetDataDevice (Proxy));
+        }
+
         public PointerButtons PressedButtons { get; private set; }
 
         private Modifiers Modifiers => _layout?.Modifiers ?? Modifiers.None;
@@ -89,6 +100,8 @@ namespace Majorsilence.Wayland.Windowing.Input
             SetKeyboard (false);
             SetTouch (false);
             _repeat.Dispose ();
+            DataDevice?.Dispose ();
+            DataDevice = null;
             if (Proxy.Version >= 5)
                 Proxy.Release ();
         }
@@ -174,6 +187,7 @@ namespace Majorsilence.Wayland.Windowing.Input
                 _ => PointerButtons.None
             };
 
+            LastSerial = serial;
             if (pressed) {
                 PressedButtons |= held;
                 LastPressSerial = serial;
@@ -289,7 +303,9 @@ namespace Majorsilence.Wayland.Windowing.Input
                 _keyboard = Proxy.GetKeyboard ();
                 _keyboard.Keymap += OnKeymap;
                 _keyboard.Enter += (serial, surface, _) => {
+                    LastSerial = serial;
                     _keyboardFocus = _system.FindWindow (surface);
+                    _system.Clipboard.OnKeyboardFocus (this);
                     _keyboardFocus?.SetFocus (true);
                 };
                 _keyboard.Leave += (_, _) => {
@@ -342,6 +358,7 @@ namespace Majorsilence.Wayland.Windowing.Input
                 return;
 
             var pressed = state == WlKeyboardKeyState.Pressed;
+            LastSerial = serial;
             if (pressed) {
                 LastPressSerial = serial;
                 _system.InputSeat = this;
@@ -385,7 +402,7 @@ namespace Majorsilence.Wayland.Windowing.Input
                     if (_system.FindWindow (surface) is not { } window)
                         return;
 
-                    LastPressSerial = serial;
+                    LastPressSerial = LastSerial = serial;
                     _system.InputSeat = this;
                     _touches[id] = (window, x, y);
                     window.OnTouch (new TouchInput (id, TouchPhase.Down, x, y));
