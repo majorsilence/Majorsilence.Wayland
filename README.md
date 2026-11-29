@@ -41,8 +41,9 @@ What behaves differently from a desktop with global window positions:
 | Forms | On this backend |
 |---|---|
 | `Location`, screen coordinates | Made up: a window is wherever it was last put. Popups are placed relative to their parent. |
-| `Topmost`, `ShowInTaskbar`, window icon | Stored, no effect |
-| `Activate` | No effect |
+| `Topmost`, `ShowInTaskbar` | Stored, no effect |
+| Window icon | Shown where the compositor has `xdg-toplevel-icon`; GNOME uses the `.desktop` file's instead |
+| `Activate` | A request the compositor may refuse, typically unless it follows the user's input here |
 | Restoring a minimized window | Not possible |
 | Clipboard | Text only. Reachable while the application has the keyboard; what it copied may go when it exits |
 | File and folder dialogs | The desktop's own, through `xdg-desktop-portal`; cancelled if none is installed or running |

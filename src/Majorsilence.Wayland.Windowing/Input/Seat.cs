@@ -51,6 +51,8 @@ namespace Majorsilence.Wayland.Windowing.Input
 
         public DataDevice? DataDevice { get; private set; }
 
+        public Window? KeyboardFocus => _keyboardFocus;
+
         public void AttachDataDevice ()
         {
             if (DataDevice is null && _system.DataDeviceManager is { } manager)

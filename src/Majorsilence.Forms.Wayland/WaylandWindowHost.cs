@@ -31,6 +31,7 @@ namespace Majorsilence.Forms.Wayland
         private bool _systemDecorations;
         private CursorShape _cursor = CursorShape.Default;
         private CursorImage? _cursorImage;
+        private IReadOnlyList<IconImage> _icon = [];
         private double _opacity = 1;
         private FormWindowState _requestedState = FormWindowState.Normal;
         private bool _applyingSize;
@@ -112,7 +113,7 @@ namespace Majorsilence.Forms.Wayland
             if (_isPopup)
                 ShowPopup ();
             else
-                ShowToplevel (null);
+                ShowToplevel (null, modal: false);
         }
 
         public void ShowDialog (IWindowBackend? owner)
@@ -120,7 +121,7 @@ namespace Majorsilence.Forms.Wayland
             if (_isPopup)
                 ShowPopup ();
             else
-                ShowToplevel (owner as WaylandWindowHost);
+                ShowToplevel (owner as WaylandWindowHost, modal: owner is not null);
         }
 
         public void Hide () => _window?.Hide ();
@@ -144,10 +145,9 @@ namespace Majorsilence.Forms.Wayland
             }
         }
 
-        // Raising and focusing a window needs xdg-activation, which is not wired up yet.
-        public void Activate () { }
+        public void Activate () => (_window as Toplevel)?.Activate ();
 
-        private void ShowToplevel (WaylandWindowHost? owner)
+        private void ShowToplevel (WaylandWindowHost? owner, bool modal)
         {
             if (_window is not Toplevel toplevel) {
                 toplevel = _backend.System.CreateToplevel ();
@@ -167,6 +167,7 @@ namespace Majorsilence.Forms.Wayland
             }
 
             toplevel.Parent = owner?._window as Toplevel;
+            toplevel.Modal = modal;
             toplevel.Show ();
         }
 
@@ -236,6 +237,7 @@ namespace Majorsilence.Forms.Wayland
                 toplevel.MinimumSize = _minimum;
                 toplevel.MaximumSize = _maximum;
                 toplevel.Resizable = _canResize;
+                toplevel.Icon = _icon;
             }
         }
 
@@ -277,8 +279,12 @@ namespace Majorsilence.Forms.Wayland
                 _window.CursorImage = _cursorImage;
         }
 
-        // Window icons need xdg-toplevel-icon, which is not wired up yet.
-        public void SetIcon (byte[]? iconPng) { }
+        public void SetIcon (byte[]? iconPng)
+        {
+            _icon = ToIcon (iconPng);
+            if (_window is Toplevel toplevel)
+                toplevel.Icon = _icon;
+        }
 
         public Size MinimumSize {
             set {
@@ -600,6 +606,31 @@ namespace Majorsilence.Forms.Wayland
             if (_maximum.Height > 0)
                 size.Height = Math.Min (size.Height, _maximum.Height);
             return new Size (Math.Max (1, Math.Max (size.Width, _minimum.Width)), Math.Max (1, Math.Max (size.Height, _minimum.Height)));
+        }
+
+        // The picture at its own size, and at a task bar's so that small does not mean badly shrunk.
+        private static List<IconImage> ToIcon (byte[]? png)
+        {
+            using var source = png is null ? null : SKBitmap.Decode (png);
+            if (source is null || source.Width <= 0 || source.Height <= 0)
+                return [];
+
+            var largest = Math.Min (256, Math.Max (source.Width, source.Height));
+            int[] sizes = largest > 48 ? [48, largest] : [largest];
+            return sizes.Select (size => {
+                using var square = new SKBitmap (new SKImageInfo (size, size, SKColorType.Bgra8888, SKAlphaType.Premul));
+                using (var canvas = new SKCanvas (square))
+                using (var image = SKImage.FromBitmap (source)) {
+                    canvas.Clear (SKColors.Transparent);
+                    // Centred, keeping its shape.
+                    var scale = (float) size / Math.Max (source.Width, source.Height);
+                    var (width, height) = (source.Width * scale, source.Height * scale);
+                    var target = SKRect.Create ((size - width) / 2, (size - height) / 2, width, height);
+                    canvas.DrawImage (image, target, new SKSamplingOptions (SKFilterMode.Linear, SKMipmapMode.Linear));
+                }
+
+                return new IconImage (square.GetPixelSpan (), size);
+            }).ToList ();
         }
 
         private static CursorImage ToCursor (SKBitmap source, Point hotSpot)

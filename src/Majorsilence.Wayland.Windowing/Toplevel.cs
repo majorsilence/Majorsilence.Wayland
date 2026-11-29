@@ -65,6 +65,9 @@ namespace Majorsilence.Wayland.Windowing
         private Size _restoreSize;
         private bool _wantMaximized;
         private bool _wantFullscreen;
+        private bool _modal;
+        private XdgDialogV1? _dialog;
+        private IReadOnlyList<IconImage> _icon = [];
         private FramePart _hover = FramePart.Content;
         private bool _pointerInContent;
 
@@ -133,6 +136,60 @@ namespace Majorsilence.Wayland.Windowing
                 _parent = value;
                 _toplevel?.SetParent (value?._toplevel);
             }
+        }
+
+        /// <summary>
+        /// Tells the compositor this window must be dealt with before its <see cref="Parent"/>, where it can be
+        /// told (<c>xdg-dialog</c>). Keeping input from the parent is still up to the application.
+        /// </summary>
+        public bool Modal {
+            get => _modal;
+            set {
+                _modal = value;
+                ApplyModal ();
+            }
+        }
+
+        /// <summary>
+        /// The window's icon, in as many sizes as are to hand; empty for the application's usual one. Compositors
+        /// without <c>xdg-toplevel-icon</c>, GNOME among them, take the icon from the <c>.desktop</c> file
+        /// matching <see cref="AppId"/> instead.
+        /// </summary>
+        public IReadOnlyList<IconImage> Icon {
+            get => _icon;
+            set {
+                ArgumentNullException.ThrowIfNull (value);
+                var had = _icon.Count > 0;
+                _icon = value;
+                if (had || value.Count > 0)
+                    ApplyIcon ();
+            }
+        }
+
+        /// <summary>
+        /// Asks for the window to be raised and given focus (<c>xdg-activation</c>). The compositor decides:
+        /// generally it agrees when the request follows the user's input to this application, and otherwise may
+        /// only draw attention to the window.
+        /// </summary>
+        public void Activate ()
+        {
+            if (Surface is not { } surface || System.Activation is not { } activation)
+                return;
+
+            var token = activation.GetActivationToken ();
+            if (System.InputSeat is { } seat) {
+                token.SetSerial (seat.LastSerial, seat.Proxy);
+                if (seat.KeyboardFocus?.Surface is { } from)
+                    token.SetSurface (from);
+            }
+
+            token.Done += value => {
+                token.Destroy ();
+                // Still the same showing of the window?
+                if (Surface == surface)
+                    activation.Activate (value, surface);
+            };
+            token.Commit ();
         }
 
         /// <summary>Who draws the title bar and border. Set before <see cref="Window.Show"/>.</summary>
@@ -242,6 +299,14 @@ namespace Majorsilence.Wayland.Windowing
             }
 
             ApplyLimits ();
+            ApplyModal ();
+            if (_icon.Count > 0)
+                ApplyIcon ();
+            if (System.StartupActivationToken is { Length: > 0 } startup && System.Activation is { } activator) {
+                System.StartupActivationToken = null;
+                activator.Activate (startup, Surface!);
+            }
+
             if (_wantMaximized)
                 _toplevel.SetMaximized ();
             if (_wantFullscreen)
@@ -250,9 +315,51 @@ namespace Majorsilence.Wayland.Windowing
 
         private protected override void DestroyRole ()
         {
+            _dialog?.Destroy ();
             _decoration?.Destroy ();
             _toplevel?.Destroy ();
-            (_decoration, _toplevel) = (null, null);
+            (_dialog, _decoration, _toplevel) = (null, null, null);
+        }
+
+        private void ApplyModal ()
+        {
+            if (_toplevel is null || System.DialogManager is not { } manager)
+                return;
+
+            if (_modal) {
+                _dialog ??= manager.GetXdgDialog (_toplevel);
+                _dialog.SetModal ();
+            } else {
+                _dialog?.UnsetModal ();
+            }
+        }
+
+        private void ApplyIcon ()
+        {
+            if (_toplevel is null || System.IconManager is not { } manager)
+                return;
+
+            if (_icon.Count == 0) {
+                manager.SetIcon (_toplevel, null);
+            } else {
+                var icon = manager.CreateIcon ();
+                var buffers = new List<ShmBuffer> (_icon.Count);
+                foreach (var image in _icon) {
+                    var buffer = new ShmBuffer (System.Shm, image.Size, image.Size, static () => { });
+                    image.Pixels.CopyTo (buffer.Memory.AsSpan ());
+                    icon.AddBuffer (buffer.Proxy, 1);
+                    buffers.Add (buffer);
+                }
+
+                manager.SetIcon (_toplevel, icon);
+                // The icon stays set; its buffers may go only after the object that referred to them.
+                icon.Destroy ();
+                foreach (var buffer in buffers)
+                    buffer.Dispose ();
+            }
+
+            // Takes effect with the next commit.
+            Invalidate ();
         }
 
         private protected override void OnHidden ()

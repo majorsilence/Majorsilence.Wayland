@@ -322,6 +322,9 @@ namespace Majorsilence.Wayland.Windowing.Tests
                 case ("wl_surface", "commit"):
                     Commit (request.Id);
                     break;
+                case ("xdg_activation_token_v1", "commit"):
+                    Emit (request.Id, "done", "granted-token");
+                    break;
                 case ("zxdg_exporter_v2", "export_toplevel"):
                     Emit ((uint) args[0], "handle", "exported-handle");
                     break;

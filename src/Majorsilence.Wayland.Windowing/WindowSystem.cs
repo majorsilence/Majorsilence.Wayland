@@ -24,6 +24,9 @@ namespace Majorsilence.Wayland.Windowing
             KeyboardLayouts = keyboardLayouts;
             Loop = new EventLoop (connection) { BeforeWait = RenderWindows };
             Clipboard = new Clipboard (this);
+            StartupActivationToken = Environment.GetEnvironmentVariable ("XDG_ACTIVATION_TOKEN");
+            // Programs this one starts must not spend it a second time.
+            Environment.SetEnvironmentVariable ("XDG_ACTIVATION_TOKEN", null);
 
             _registry = connection.Display.GetRegistry ();
             _registry.Global += OnGlobal;
@@ -69,6 +72,15 @@ namespace Majorsilence.Wayland.Windowing
         internal WlDataDeviceManager? DataDeviceManager => _dataDeviceManager;
 
         internal ZxdgExporterV2? Exporter { get; private set; }
+
+        internal XdgActivationV1? Activation { get; private set; }
+
+        internal XdgWmDialogV1? DialogManager { get; private set; }
+
+        internal XdgToplevelIconManagerV1? IconManager { get; private set; }
+
+        // What the launcher handed us to be allowed to take focus; the first window shown spends it.
+        internal string? StartupActivationToken { get; set; }
 
         internal WpViewporter? Viewporter { get; private set; }
 
@@ -207,6 +219,12 @@ namespace Majorsilence.Wayland.Windowing
                 CursorShapeManager = Bind<WpCursorShapeManagerV1> (name, version, 1);
             else if (iface == ZxdgExporterV2.InterfaceName)
                 Exporter = Bind<ZxdgExporterV2> (name, version, 1);
+            else if (iface == XdgActivationV1.InterfaceName)
+                Activation = Bind<XdgActivationV1> (name, version, 1);
+            else if (iface == XdgWmDialogV1.InterfaceName)
+                DialogManager = Bind<XdgWmDialogV1> (name, version, 1);
+            else if (iface == XdgToplevelIconManagerV1.InterfaceName)
+                IconManager = Bind<XdgToplevelIconManagerV1> (name, version, 1);
             else if (iface == WlSeat.InterfaceName) {
                 // Version 10 moves key repeat to the compositor; stay below it and repeat here.
                 var added = new Seat (this, name, Bind<WlSeat> (name, version, 9));

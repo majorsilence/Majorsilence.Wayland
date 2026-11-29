@@ -101,6 +101,43 @@ namespace Majorsilence.Forms.Wayland.Tests
         }
 
         [Fact]
+        public void A_dialog_is_modal_to_the_window_over_which_it_is_shown ()
+        {
+            using var harness = new Harness (new FakeServer ("xdg_wm_dialog_v1"));
+            var owner = harness.Show (Form ());
+            Assert.Empty (harness.Server.Requests ("xdg_dialog_v1", "set_modal"));
+            using var dialog = Form ();
+
+            var shown = dialog.ShowDialogAsync (owner);
+            harness.Pump ();
+
+            Assert.Single (harness.Server.Requests ("xdg_dialog_v1", "set_modal"));
+            Assert.Single (harness.Server.Requests ("xdg_toplevel", "set_parent"));
+            dialog.Close ();
+            harness.Pump ();
+            Assert.True (shown.IsCompleted);
+        }
+
+        [Fact]
+        public void A_forms_icon_becomes_the_windows ()
+        {
+            using var harness = new Harness (new FakeServer ("xdg_toplevel_icon_manager_v1"));
+            using var picture = new SkiaSharp.SKBitmap (128, 64);
+            picture.Erase (SkiaSharp.SKColors.Red);
+            using var png = picture.Encode (SkiaSharp.SKEncodedImageFormat.Png, 100);
+            var form = harness.Show (Form ());
+
+            form.PresentationWindow.Backend.SetIcon (png.ToArray ());
+            harness.Pump ();
+
+            // Square buffers, of the small size and the picture's own.
+            var widths = harness.Server.Requests ("wl_shm_pool", "create_buffer").Select (r => ((int) r.Args[2], (int) r.Args[3])).ToList ();
+            Assert.Contains ((48, 48), widths);
+            Assert.Contains ((128, 128), widths);
+            Assert.Single (harness.Server.Requests ("xdg_toplevel_icon_manager_v1", "set_icon"));
+        }
+
+        [Fact]
         public void Key_events_use_windows_virtual_keys ()
         {
             using var harness = new Harness ();
