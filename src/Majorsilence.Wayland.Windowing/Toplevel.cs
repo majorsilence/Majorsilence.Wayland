@@ -242,6 +242,17 @@ namespace Majorsilence.Wayland.Windowing
 
         private protected override void OnSizeRequested () => ApplyLimits ();
 
+        // A maximized or full screen window must keep the compositor's size, so a size set then is what
+        // the window returns to instead.
+        private protected override bool AcceptsSize (Size size)
+        {
+            if (!IsConfigured || (States & (ToplevelStates.Maximized | ToplevelStates.Fullscreen)) == 0)
+                return true;
+
+            _restoreSize = size;
+            return false;
+        }
+
         private protected override void OnDisposed () => System.Forget (this);
 
         private void OnToplevelConfigure (int width, int height, ReadOnlySpan<byte> states)

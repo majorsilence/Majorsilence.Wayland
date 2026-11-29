@@ -78,6 +78,22 @@ namespace Majorsilence.Wayland.Windowing
 
         internal IReadOnlyList<Seat> Seats => _seats;
 
+        /// <summary>The grabbing popups on screen, each the parent of the next.</summary>
+        internal List<Popup> GrabChain { get; } = new ();
+
+        internal void MakeWayForGrab (Popup next)
+        {
+            while (GrabChain.Count > 0 && GrabChain[^1] != next.Parent)
+                GrabChain[^1].Displace ();
+        }
+
+        internal void CutGrabChain (Popup popup)
+        {
+            while (GrabChain.Count > 0 && GrabChain[^1] != popup && GrabChain.Contains (popup))
+                GrabChain[^1].Displace ();
+            GrabChain.Remove (popup);
+        }
+
         /// <summary>Connects to the compositor named by the environment.</summary>
         public static WindowSystem Connect () => Connect (WaylandConnection.Connect ());
 

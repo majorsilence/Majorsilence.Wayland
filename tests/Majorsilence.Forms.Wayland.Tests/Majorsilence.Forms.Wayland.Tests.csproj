@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Forms.Wayland\Majorsilence.Forms.Wayland.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same fake compositor the windowing tests use. -->
+    <Compile Include="..\Majorsilence.Wayland.Tests\Wire\*.cs" LinkBase="Wire" />
+    <Compile Include="..\Majorsilence.Wayland.Windowing.Tests\FakeServer.cs" LinkBase="Fake" />
+    <Compile Include="..\Majorsilence.Wayland.Windowing.Tests\TestKeymap.cs" LinkBase="Fake" />
+    <None Include="..\..\protocols\*.xml" LinkBase="protocols" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

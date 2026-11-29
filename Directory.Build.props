@@ -10,5 +10,7 @@
     <NoWarn>$(NoWarn);NU1507</NoWarn>
     <Authors>Majorsilence</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- A Majorsilence.Forms checkout beside this one is built from source; without one the package is used. -->
+    <MajorsilenceFormsRoot Condition=" '$(MajorsilenceFormsRoot)' == '' ">$(MSBuildThisFileDirectory)../Majorsilence.Forms</MajorsilenceFormsRoot>
   </PropertyGroup>
 </Project>

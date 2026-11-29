@@ -37,6 +37,9 @@ namespace Majorsilence.Wayland.Windowing
         /// <summary>The output's area in the compositor's logical coordinates.</summary>
         public Rectangle Bounds => new (_logicalPosition ?? _position, _logicalSize ?? FallbackSize ());
 
+        /// <summary>The panel's resolution in pixels, as rotated.</summary>
+        public Size PixelSize => (_transform & 1) != 0 ? new Size (_modeSize.Height, _modeSize.Width) : _modeSize;
+
         internal uint GlobalName { get; }
 
         internal WlOutput Proxy { get; }

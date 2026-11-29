@@ -1,17 +1,18 @@
 # Majorsilence.Wayland
 
-A Wayland stack written in C# for Native AOT: client bindings, a windowing layer, and later a
-[Majorsilence.Forms](https://forms.majorsilence.com) backend, compositor and desktop shell. It runs on the
+A Wayland stack written in C# for Native AOT: client bindings, a windowing layer, a
+[Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell. It runs on the
 system's libwayland-client; everything above that is C#, with no C code of our own.
 
-**Status: phase 2.** There are generated bindings and a windowing layer. There is no Forms backend,
-clipboard, drag and drop or input method support yet, and no server side.
+**Status: phase 3.** There are generated bindings, a windowing layer and a first Forms backend. There is no
+system clipboard, drag and drop, input method or file dialog support yet, and no server side.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
 ```bash
 dotnet test -c Release
-dotnet run --project samples/Demo                 # title bar, input, cursors, right-click menu
+dotnet run --project samples/Gallery.Wayland      # the Majorsilence.Forms control gallery
+dotnet run --project samples/Demo                 # the windowing layer alone
 dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs clang and zlib1g-dev
 build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
 ```
@@ -21,8 +22,34 @@ build/smoke.sh publish/demo/Demo                  # runs it under headless Westo
 | `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, cursors, scaling |
+| `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
 
-## Windows
+## Majorsilence.Forms
+
+```csharp
+WaylandApplication.Use ();                  // before creating any window
+Application.Run (new MainForm ());
+```
+
+The backend builds against a `Majorsilence.Forms` checkout beside this repository (or wherever
+`MajorsilenceFormsRoot` points), and falls back to the NuGet package. It uses internal members of the core,
+so the core must list `Majorsilence.Forms.Wayland` (and, for the tests, `Majorsilence.Forms.Wayland.Tests`)
+in `InternalsVisibleTo`. No released package does yet.
+
+What behaves differently from a desktop with global window positions:
+
+| Forms | On this backend |
+|---|---|
+| `Location`, screen coordinates | Made up: a window is wherever it was last put. Popups are placed relative to their parent. |
+| `Topmost`, `ShowInTaskbar`, window icon | Stored, no effect |
+| `Activate` | No effect |
+| Restoring a minimized window | Not possible |
+| Clipboard | Within the application only |
+| File and folder dialogs | Return nothing |
+| Screen working area | Same as the screen bounds |
+| Touch | The first finger acts as the left button |
+
+## Windowing
 
 ```csharp
 using var system = WindowSystem.Connect ();

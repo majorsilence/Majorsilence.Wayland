@@ -319,6 +319,74 @@ namespace Majorsilence.Wayland.Windowing.Tests
             Assert.False (popup.IsVisible);
         }
 
+        private static Popup Grabbing (Harness harness, Window parent)
+        {
+            var popup = harness.System.CreatePopup (parent);
+            popup.Grabs = true;
+            popup.Show ();
+            harness.Pump ();
+            return popup;
+        }
+
+        [Fact]
+        public void A_second_grabbing_popup_displaces_the_first ()
+        {
+            using var harness = new Harness ();
+            var window = harness.Show ();
+            harness.PointerEnter (1, 1);
+            harness.Click ();
+            var first = Grabbing (harness, window);
+            var submenu = Grabbing (harness, first);
+            var displaced = new List<Popup> ();
+            first.Displaced += () => displaced.Add (first);
+            submenu.Displaced += () => displaced.Add (submenu);
+            harness.Server.Clear ();
+
+            var second = Grabbing (harness, window);
+
+            Assert.Equal ([submenu, first], displaced);
+            Assert.False (first.IsVisible);
+            Assert.True (second.IsVisible);
+            // The old chain is destroyed before the new popup asks for the grab.
+            var log = harness.Server.Log.Where (r => r.Interface == "xdg_popup").Select (r => r.Name).ToList ();
+            Assert.Equal (["destroy", "destroy", "grab"], log);
+        }
+
+        [Fact]
+        public void A_popup_of_a_popup_without_a_grab_does_not_grab ()
+        {
+            using var harness = new Harness ();
+            var window = harness.Show ();
+            harness.PointerEnter (1, 1);
+            harness.Click ();
+            var tooltip = harness.System.CreatePopup (window);
+            tooltip.Show ();
+            harness.Pump ();
+
+            Grabbing (harness, tooltip);
+
+            Assert.Empty (harness.Server.Requests ("xdg_popup", "grab"));
+        }
+
+        [Fact]
+        public void A_size_set_while_maximized_applies_on_restore ()
+        {
+            using var harness = new Harness ();
+            var window = harness.Show ();
+            harness.Server.Send ("xdg_toplevel", "configure", 1000, 700, BitConverter.GetBytes (1u));
+            harness.Server.Send ("xdg_surface", "configure", harness.Server.NextSerial ());
+            harness.Pump ();
+
+            window.Size = new Size (300, 200);
+            Assert.Equal (new Size (1000, 700), window.Size);
+
+            harness.Server.Send ("xdg_toplevel", "configure", 0, 0, Array.Empty<byte> ());
+            harness.Server.Send ("xdg_surface", "configure", harness.Server.NextSerial ());
+            harness.Pump ();
+
+            Assert.Equal (new Size (300, 200), window.Size);
+        }
+
         [Fact]
         public void A_removed_output_is_forgotten ()
         {

@@ -1,0 +1,551 @@
+using System.Drawing;
+using System.Runtime.CompilerServices;
+using Majorsilence.Forms.Backends;
+using Majorsilence.Wayland.Windowing;
+using Majorsilence.Wayland.Windowing.Input;
+using SkiaSharp;
+using CursorImage = Majorsilence.Wayland.Windowing.Input.CursorImage;
+using CursorType = Majorsilence.Forms.Backends.CursorType;
+using MF = Majorsilence.Forms;
+using WindowEdge = Majorsilence.Forms.Backends.WindowEdge;
+
+namespace Majorsilence.Forms.Wayland
+{
+    // One Forms window. The Wayland window behind it is created when first shown and discarded on close, so
+    // a closed form can be shown again; the settings live here.
+    internal sealed class WaylandWindowHost : IWindowBackend
+    {
+        private static readonly ConditionalWeakTable<SKBitmap, CursorImage> custom_cursors = new ();
+
+        private readonly WaylandPlatformBackend _backend;
+        private readonly MF.WindowBase _owner;
+        private readonly bool _isPopup;
+
+        private Window? _window;
+        private Point _location;
+        private Size _size = new (800, 600);
+        private Size _minimum;
+        private Size _maximum;
+        private string _title = string.Empty;
+        private bool _canResize = true;
+        private bool _systemDecorations;
+        private CursorShape _cursor = CursorShape.Default;
+        private CursorImage? _cursorImage;
+        private double _opacity = 1;
+        private FormWindowState _requestedState = FormWindowState.Normal;
+        private bool _applyingSize;
+        private bool _closing;
+
+        private Point _pointer;
+        private MF.MouseButtons _pressed;
+        private bool _dragging;
+        private int? _touch;
+
+        public WaylandWindowHost (WaylandPlatformBackend backend, MF.WindowBase owner, bool isPopup)
+        {
+            _backend = backend;
+            _owner = owner;
+            _isPopup = isPopup;
+        }
+
+        // ── Geometry ─────────────────────────────────────────────────────────────
+
+        public Point Location {
+            get => _location;
+            set {
+                if (_location == value)
+                    return;
+
+                _location = value;
+                if (_window is Popup popup && popup.IsVisible)
+                    popup.Placement = Placement ((WaylandWindowHost) ParentHost ()!);
+            }
+        }
+
+        public Size Size {
+            get => _window is { IsConfigured: true } window ? window.Size : _size;
+            set {
+                value = Clamp (value);
+                _size = value;
+                if (_window is null)
+                    return;
+
+                _applyingSize = true;
+                try {
+                    _window.Size = value;
+                } finally {
+                    _applyingSize = false;
+                }
+            }
+        }
+
+        public Size ClientSize => Size;
+
+        public double Scaling {
+            get {
+                if (_window is { } window)
+                    return window.Scale;
+
+                var outputs = _backend.System.Outputs;
+                return outputs.Count > 0 ? outputs[0].IntegerScale : 1;
+            }
+        }
+
+        // Screen coordinates are desktop (device) pixels, client ones logical.
+        public Point PointToClient (Point screen) => ToLogical (new Point (screen.X - _location.X, screen.Y - _location.Y), Scaling);
+
+        public Point PointToScreen (Point client)
+        {
+            var device = Device (client.X, client.Y);
+            return new Point (_location.X + device.X, _location.Y + device.Y);
+        }
+
+        private static Point ToLogical (Point device, double scale)
+            => new ((int) Math.Round (device.X / scale), (int) Math.Round (device.Y / scale));
+
+        // ── Lifecycle ────────────────────────────────────────────────────────────
+
+        public bool ShowActivated { get; set; } = true;
+
+        public void Show ()
+        {
+            if (_isPopup)
+                ShowPopup ();
+            else
+                ShowToplevel (null);
+        }
+
+        public void ShowDialog (IWindowBackend? owner)
+        {
+            if (_isPopup)
+                ShowPopup ();
+            else
+                ShowToplevel (owner as WaylandWindowHost);
+        }
+
+        public void Hide () => _window?.Hide ();
+
+        public void Close ()
+        {
+            if (_closing)
+                return;
+
+            _closing = true;
+            try {
+                if (_owner.OnBackendClosing ())   // true == cancelled
+                    return;
+
+                var window = _window;
+                _window = null;
+                window?.Dispose ();
+                _owner.OnBackendClosed ();
+            } finally {
+                _closing = false;
+            }
+        }
+
+        // Raising and focusing a window needs xdg-activation, which is not wired up yet.
+        public void Activate () { }
+
+        private void ShowToplevel (WaylandWindowHost? owner)
+        {
+            if (_window is not Toplevel toplevel) {
+                toplevel = _backend.System.CreateToplevel ();
+                _window = toplevel;
+                toplevel.Decorations = _systemDecorations ? DecorationMode.Automatic : DecorationMode.None;
+                toplevel.Title = _title;
+                toplevel.AppId = AppId ();
+                toplevel.CloseRequested += () => {
+                    if (Enabled)
+                        Close ();
+                };
+                Wire (toplevel);
+                Apply (toplevel);
+
+                if (_requestedState == FormWindowState.Maximized)
+                    toplevel.Maximize ();
+            }
+
+            toplevel.Parent = owner?._window as Toplevel;
+            toplevel.Show ();
+        }
+
+        private void ShowPopup ()
+        {
+            // A popup without a window to hang from has nowhere to go.
+            if (ParentHost () is not { _window: { IsVisible: true } parent } host)
+                return;
+
+            // The parent may be a different window from the last time.
+            if (_window is not Popup popup || popup.Parent != parent) {
+                _window?.Dispose ();
+                popup = _backend.System.CreatePopup (parent);
+                _window = popup;
+                popup.Dismissed += OnDismissed;
+                popup.Displaced += () => _backend.Post (() => {
+                    if (!popup.IsVisible && _window == popup)
+                        _owner.Hide ();
+                });
+                Wire (popup);
+                Apply (popup);
+            }
+
+            // A menu takes the keyboard and closes on an outside click; a tool tip must do neither.
+            popup.Grabs = ShowActivated;
+            popup.Placement = Placement (host);
+            popup.Show ();
+        }
+
+        // The compositor closed the popup chain, usually because of a click outside the application.
+        private void OnDismissed ()
+        {
+            MF.Application.ClosePopups (reason: MF.ToolStripDropDownCloseReason.AppFocusChange);
+            if (_window is { IsVisible: false })
+                _owner.Hide ();
+        }
+
+        private WaylandWindowHost? ParentHost ()
+            => (_owner as MF.PopupWindow)?.ParentWindow.PresentationWindow.Backend as WaylandWindowHost;
+
+        // Location is in the made-up screen coordinates; the compositor wants it relative to the parent, in
+        // logical units.
+        private PopupPlacement Placement (WaylandWindowHost parent) => new () {
+            AnchorRectangle = new Rectangle (parent.PointToClient (_location), new Size (1, 1)),
+            Anchor = Edges.Top | Edges.Left,
+            Gravity = Edges.Bottom | Edges.Right
+        };
+
+        private static string AppId ()
+            => Path.GetFileNameWithoutExtension (Environment.ProcessPath) ?? "majorsilence-forms";
+
+        private void Apply (Window window)
+        {
+            _applyingSize = true;
+            try {
+                window.Size = Clamp (_size);
+            } finally {
+                _applyingSize = false;
+            }
+
+            if (_cursorImage is not null)
+                window.CursorImage = _cursorImage;
+            else
+                window.Cursor = _cursor;
+
+            if (window is Toplevel toplevel) {
+                toplevel.MinimumSize = _minimum;
+                toplevel.MaximumSize = _maximum;
+                toplevel.Resizable = _canResize;
+            }
+        }
+
+        // ── Appearance / behaviour ───────────────────────────────────────────────
+
+        public string Title {
+            set {
+                _title = value ?? string.Empty;
+                if (_window is Toplevel toplevel)
+                    toplevel.Title = _title;
+            }
+        }
+
+        // Wayland offers applications no always-on-top and no say over the task bar.
+        public bool Topmost { get; set; }
+
+        public bool ShowInTaskbar { get; set; } = true;
+
+        public void SetSystemDecorations (bool useSystemDecorations)
+        {
+            _systemDecorations = useSystemDecorations;
+            if (_window is Toplevel { IsVisible: false } toplevel)
+                toplevel.Decorations = useSystemDecorations ? DecorationMode.Automatic : DecorationMode.None;
+        }
+
+        public void SetCursor (CursorType cursor)
+        {
+            _cursor = WaylandKeyInterop.ToShape (cursor);
+            _cursorImage = null;
+            if (_window is not null)
+                _window.Cursor = _cursor;
+        }
+
+        public void SetCustomCursor (SKBitmap image, Point hotSpot)
+        {
+            ArgumentNullException.ThrowIfNull (image);
+            _cursorImage = custom_cursors.GetValue (image, bitmap => ToCursor (bitmap, hotSpot));
+            if (_window is not null)
+                _window.CursorImage = _cursorImage;
+        }
+
+        // Window icons need xdg-toplevel-icon, which is not wired up yet.
+        public void SetIcon (byte[]? iconPng) { }
+
+        public Size MinimumSize {
+            set {
+                _minimum = value;
+                if (_window is Toplevel toplevel)
+                    toplevel.MinimumSize = value;
+            }
+        }
+
+        public Size MaximumSize {
+            set {
+                _maximum = value;
+                if (_window is Toplevel toplevel)
+                    toplevel.MaximumSize = value;
+            }
+        }
+
+        public bool CanResize {
+            get => _canResize;
+            set {
+                _canResize = value;
+                if (_window is Toplevel toplevel)
+                    toplevel.Resizable = value;
+            }
+        }
+
+        public double Opacity {
+            get => _opacity;
+            set {
+                _opacity = Math.Clamp (value, 0, 1);
+                _window?.Invalidate ();
+            }
+        }
+
+        public FormWindowState WindowState {
+            get {
+                if (_window is Toplevel { IsConfigured: true } toplevel) {
+                    // Whether a window was restored from minimized is not reported; activation implies it.
+                    if (_requestedState == FormWindowState.Minimized && !toplevel.HasFocus)
+                        return FormWindowState.Minimized;
+                    return (toplevel.States & ToplevelStates.Maximized) != 0 ? FormWindowState.Maximized : FormWindowState.Normal;
+                }
+
+                return _requestedState;
+            }
+            set {
+                _requestedState = value;
+                if (_window is not Toplevel toplevel)
+                    return;
+
+                if (value == FormWindowState.Maximized)
+                    toplevel.Maximize ();
+                else if (value == FormWindowState.Minimized)
+                    toplevel.Minimize ();
+                else
+                    toplevel.Unmaximize ();   // restoring from minimized is not possible on Wayland
+            }
+        }
+
+        public bool Enabled { get; set; } = true;
+
+        // ── Drag (custom chrome) ─────────────────────────────────────────────────
+
+        public void BeginMoveDrag ()
+        {
+            if (_window is Toplevel toplevel) {
+                _dragging = true;
+                toplevel.BeginMove ();
+            }
+        }
+
+        public void BeginResizeDrag (WindowEdge edge)
+        {
+            if (_window is Toplevel toplevel) {
+                _dragging = true;
+                toplevel.BeginResize (WaylandKeyInterop.ToEdge (edge));
+            }
+        }
+
+        // ── Rendering ────────────────────────────────────────────────────────────
+
+        public void Invalidate () => _window?.Invalidate ();
+
+        public void PresentNow () => _window?.PresentNow ();
+
+        private void Render (Frame frame)
+        {
+            var info = new SKImageInfo (frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var surface = SKSurface.Create (info, frame.Pixels, frame.Stride);
+            if (surface is null)
+                return;
+
+            var canvas = surface.Canvas;
+            canvas.Clear (SKColors.Transparent);
+            _owner.RenderFrame (canvas, frame.Width, frame.Height, frame.Scale);
+
+            if (_opacity < 1) {
+                using var paint = new SKPaint { BlendMode = SKBlendMode.DstIn, Color = SKColors.Black.WithAlpha ((byte) Math.Round (_opacity * 255)) };
+                canvas.ResetMatrix ();
+                canvas.DrawRect (0, 0, frame.Width, frame.Height, paint);
+            }
+
+            canvas.Flush ();
+        }
+
+        // ── File/folder pickers ──────────────────────────────────────────────────
+        // These need xdg-desktop-portal, which is not wired up yet.
+
+        public Task<string[]> ShowOpenFileDialog (OpenFileRequest request) => Task.FromResult (Array.Empty<string> ());
+
+        public Task<string?> ShowSaveFileDialog (SaveFileRequest request) => Task.FromResult<string?> (null);
+
+        public Task<string?> ShowOpenFolderDialog (FolderDialogRequest request) => Task.FromResult<string?> (null);
+
+        // ── Input ────────────────────────────────────────────────────────────────
+
+        private void Wire (Window window)
+        {
+            window.Render += Render;
+            window.Resized += _ => {
+                // The compositor's sizes only (the core lays out after its own). The next frame would lay out too;
+                // doing it now means code run before then sees the new sizes.
+                if (!_applyingSize) {
+                    _size = window.Size;
+                    _owner.SyncAdapterBounds ();
+                }
+            };
+            window.ScaleChanged += _ => window.Invalidate ();
+            window.FocusChanged += focused => {
+                if (focused) {
+                    if (_requestedState == FormWindowState.Minimized)
+                        _requestedState = FormWindowState.Normal;
+                    _owner.OnBackendActivated ();
+                } else {
+                    _owner.OnBackendDeactivated ();
+                }
+            };
+            window.PointerMoved += OnPointerMoved;
+            window.PointerButton += OnPointerButton;
+            window.PointerLeft += OnPointerLeft;
+            window.Scroll += OnScroll;
+            window.KeyDown += OnKeyDown;
+            window.KeyUp += OnKeyUp;
+            window.Touch += OnTouch;
+        }
+
+        // The core takes device pixels.
+        private Point Device (double x, double y)
+        {
+            var scale = Scaling;
+            return new Point ((int) Math.Round (x * scale), (int) Math.Round (y * scale));
+        }
+
+        private void OnPointerMoved (PointerMove move)
+        {
+            if (!Enabled)
+                return;
+
+            _pointer = Device (move.X, move.Y);
+            _owner.HandlePointerMoved (WaylandKeyInterop.ToButtons (move.Buttons), _pointer.X, _pointer.Y, WaylandKeyInterop.ToKeys (move.Modifiers));
+        }
+
+        private void OnPointerButton (PointerButtonInput input)
+        {
+            if (!Enabled)
+                return;
+
+            _pointer = Device (input.X, input.Y);
+            var button = WaylandKeyInterop.ToButton (input.Button);
+            var keys = WaylandKeyInterop.ToKeys (input.Modifiers);
+            if (input.Pressed) {
+                _pressed |= button;
+                _dragging = false;
+                _owner.HandlePointerPressed (button, _pointer.X, _pointer.Y, keys);
+            } else if ((_pressed & button) != 0) {
+                _pressed &= ~button;
+                _owner.HandlePointerReleased (button, _pointer.X, _pointer.Y, keys);
+            }
+        }
+
+        private void OnPointerLeft ()
+        {
+            // The compositor keeps the pointer once it starts a move or resize, and the release never
+            // arrives. Deliver it, or the core goes on believing the button is held.
+            if (_dragging && _pressed != MF.MouseButtons.None) {
+                var held = _pressed;
+                _pressed = MF.MouseButtons.None;
+                _dragging = false;
+                _owner.HandlePointerReleased (held, _pointer.X, _pointer.Y, MF.Keys.None);
+            }
+
+            _owner.HandlePointerExited (MF.MouseButtons.None, _pointer.X, _pointer.Y, MF.Keys.None);
+        }
+
+        private void OnScroll (ScrollInput input)
+        {
+            if (!Enabled)
+                return;
+
+            var point = Device (input.X, input.Y);
+            // WinForms: +120 per notch up (and left); Wayland counts down and right as positive.
+            var delta = new Point ((int) Math.Round (-input.DeltaX * 120), (int) Math.Round (-input.DeltaY * 120));
+            _owner.HandlePointerWheel (MF.MouseButtons.None, point.X, point.Y, delta, WaylandKeyInterop.ToKeys (input.Modifiers));
+        }
+
+        private void OnKeyDown (KeyInput input)
+        {
+            if (!Enabled)
+                return;
+
+            var keys = WaylandKeyInterop.ToKeys (input.KeySym, input.KeyCode) | WaylandKeyInterop.ToKeys (input.Modifiers);
+            _owner.HandleKeyDown (keys);
+
+            // Alt and Super combinations are shortcuts, not typing. (AltGr is neither.)
+            if (input.Text is { } text && (input.Modifiers & (Modifiers.Alt | Modifiers.Super)) == 0)
+                _owner.HandleTextInput (text);
+        }
+
+        private void OnKeyUp (KeyInput input)
+        {
+            if (Enabled)
+                _owner.HandleKeyUp (WaylandKeyInterop.ToKeys (input.KeySym, input.KeyCode) | WaylandKeyInterop.ToKeys (input.Modifiers));
+        }
+
+        // Forms has no touch input of its own, so the first finger acts as the left button.
+        private void OnTouch (TouchInput input)
+        {
+            if (!Enabled)
+                return;
+
+            if (input.Phase == TouchPhase.Down && _touch is null)
+                _touch = input.Id;
+            if (_touch != input.Id)
+                return;
+
+            var point = Device (input.X, input.Y);
+            _pointer = point;
+            if (input.Phase == TouchPhase.Down) {
+                _owner.HandlePointerMoved (MF.MouseButtons.None, point.X, point.Y, MF.Keys.None);
+                _owner.HandlePointerPressed (MF.MouseButtons.Left, point.X, point.Y, MF.Keys.None);
+            } else if (input.Phase == TouchPhase.Move) {
+                _owner.HandlePointerMoved (MF.MouseButtons.Left, point.X, point.Y, MF.Keys.None);
+            } else {
+                _touch = null;
+                _owner.HandlePointerReleased (MF.MouseButtons.Left, point.X, point.Y, MF.Keys.None);
+            }
+        }
+
+        private Size Clamp (Size size)
+        {
+            if (_maximum.Width > 0)
+                size.Width = Math.Min (size.Width, _maximum.Width);
+            if (_maximum.Height > 0)
+                size.Height = Math.Min (size.Height, _maximum.Height);
+            return new Size (Math.Max (1, Math.Max (size.Width, _minimum.Width)), Math.Max (1, Math.Max (size.Height, _minimum.Height)));
+        }
+
+        private static CursorImage ToCursor (SKBitmap source, Point hotSpot)
+        {
+            var info = new SKImageInfo (source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var converted = new SKBitmap (info);
+            using (var canvas = new SKCanvas (converted)) {
+                canvas.Clear (SKColors.Transparent);
+                canvas.DrawBitmap (source, 0, 0);
+            }
+
+            return new CursorImage (converted.GetPixelSpan (), new Size (info.Width, info.Height), hotSpot);
+        }
+    }
+}

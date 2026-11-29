@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.Wayland.Windowing\Majorsilence.Wayland.Windowing.csproj" />
+  </ItemGroup>
+
+  <!-- The backend uses the core's internal render and input entry points, so it needs a core that lists
+       Majorsilence.Forms.Wayland in InternalsVisibleTo. -->
+  <ItemGroup Condition=" Exists('$(MajorsilenceFormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj') ">
+    <ProjectReference Include="$(MajorsilenceFormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition=" !Exists('$(MajorsilenceFormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj') ">
+    <PackageReference Include="Majorsilence.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />
+  </ItemGroup>
+
+</Project>

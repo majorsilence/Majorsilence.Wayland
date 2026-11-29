@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A small Majorsilence.Forms app on the Wayland backend, published with Native AOT.
+       "FormsSmoke -smoke" exits 0 once the form and a drop-down menu have been presented;
+       "-menu" leaves the menu open. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Forms.Wayland\Majorsilence.Forms.Wayland.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -51,6 +51,7 @@ namespace Majorsilence.Wayland.Windowing
         private PopupPlacement _placement = new ();
         private Point _pendingPosition;
         private uint _repositionToken;
+        private bool _grabbed;
 
         internal Popup (Window parent) : base (parent.System) => Parent = parent;
 
@@ -78,6 +79,12 @@ namespace Majorsilence.Wayland.Windowing
         /// <summary>The compositor closed the popup, for example on a click elsewhere.</summary>
         public event Action? Dismissed;
 
+        /// <summary>
+        /// The popup was hidden to make way for another grabbing popup: Wayland allows only one chain of
+        /// them, each the child of the one before.
+        /// </summary>
+        public event Action? Displaced;
+
         private protected override void ValidateShow ()
         {
             if (!Parent.IsVisible)
@@ -86,6 +93,12 @@ namespace Majorsilence.Wayland.Windowing
 
         private protected override void CreateRole (XdgSurface surface)
         {
+            // A grab is only legal on a child of a toplevel or of another grabbing popup, and only at the top
+            // of the chain. Breaking either rule disconnects the client.
+            _grabbed = Grabs && System.InputSeat is not null && (Parent is Toplevel || Parent is Popup { _grabbed: true });
+            if (_grabbed)
+                System.MakeWayForGrab (this);
+
             using var positioner = new Positioner (this);
             _popup = surface.GetPopup (Parent.XdgSurface, positioner.Proxy);
             _popup.Configure += (x, y, width, height) => {
@@ -98,17 +111,31 @@ namespace Majorsilence.Wayland.Windowing
                 Dismissed?.Invoke ();
             };
 
-            if (Grabs && System.InputSeat is { } seat)
-                _popup.Grab (seat.Proxy, seat.LastPressSerial);
+            if (_grabbed) {
+                _popup.Grab (System.InputSeat!.Proxy, System.InputSeat.LastPressSerial);
+                System.GrabChain.Add (this);
+            }
 
             Parent.Add (this);
         }
 
         private protected override void DestroyRole ()
         {
+            if (_grabbed) {
+                // Whatever grabbed after this one has to go first.
+                System.CutGrabChain (this);
+                _grabbed = false;
+            }
+
             _popup?.Destroy ();
             _popup = null;
             Parent.Remove (this);
+        }
+
+        internal void Displace ()
+        {
+            Hide ();
+            Displaced?.Invoke ();
         }
 
         private protected override void OnConfigure () => Position = _pendingPosition;

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The whole Majorsilence.Forms control gallery on the Wayland backend. Needs a Majorsilence.Forms
+       checkout (MajorsilenceFormsRoot), which is where the gallery lives. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Forms.Wayland\Majorsilence.Forms.Wayland.csproj" />
+    <ProjectReference Include="$(MajorsilenceFormsRoot)/samples/ControlGallery/ControlGallery.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The gallery loads its pictures from an "Images" folder in the working directory. -->
+    <Content Include="$(MajorsilenceFormsRoot)/samples/ControlGallery/Images/**/*.png" Link="Images\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

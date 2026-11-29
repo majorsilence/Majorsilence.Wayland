@@ -74,7 +74,7 @@ namespace Majorsilence.Wayland.Windowing
             get => _size;
             set {
                 value = new Size (Math.Max (1, value.Width), Math.Max (1, value.Height));
-                if (value == _size)
+                if (value == _size || !AcceptsSize (value))
                     return;
 
                 _size = value;
@@ -359,6 +359,8 @@ namespace Majorsilence.Wayland.Windowing
         private protected abstract void DestroyRole ();
 
         private protected virtual void ValidateShow () { }
+
+        private protected virtual bool AcceptsSize (Size size) => true;
 
         private protected virtual void OnConfigure () { }
 

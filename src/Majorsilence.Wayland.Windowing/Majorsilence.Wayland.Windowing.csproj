@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />
   </ItemGroup>
 
 </Project>

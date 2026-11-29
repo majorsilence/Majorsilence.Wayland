@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Kept in step with ../Majorsilence.Forms. -->
+    <PackageVersion Include="Majorsilence.Forms" Version="26.11.19" />
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
     <!-- The oldest compiler the generator supports; a newer one would fail to load in older SDKs. -->
