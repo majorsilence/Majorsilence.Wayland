@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Runtime.ExceptionServices;
 using Majorsilence.Forms.Backends;
 using Majorsilence.Wayland.Windowing;
+using Tmds.DBus.Protocol;
 using MF = Majorsilence.Forms;
 
 namespace Majorsilence.Forms.Wayland
@@ -34,6 +35,9 @@ namespace Majorsilence.Forms.Wayland
 
         /// <inheritdoc/>
         public string Name => "Wayland";
+
+        // Where xdg-desktop-portal is looked for.
+        internal string? PortalBusAddress { get; set; } = DBusAddress.Session;
 
         internal WindowSystem System {
             get {

@@ -22,7 +22,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: build/checkout-forms.sh "$MajorsilenceFormsRoot"
       # libx11-data holds the compose tables the dead-key test needs.
-      - run: sudo apt-get update && sudo apt-get install -y libwayland-client0 libxkbcommon0 xkb-data libx11-data fonts-dejavu-core libfontconfig1
+      - run: sudo apt-get update && sudo apt-get install -y libwayland-client0 libxkbcommon0 xkb-data libx11-data fonts-dejavu-core libfontconfig1 dbus
       - run: dotnet build Majorsilence.Wayland.slnx -c Release
       - run: dotnet test Majorsilence.Wayland.slnx -c Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
@@ -36,7 +36,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: build/checkout-forms.sh "$MajorsilenceFormsRoot"
-      - run: sudo apt-get update && sudo apt-get install -y weston sway clang zlib1g-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
+      - run: sudo apt-get update && sudo apt-get install -y weston sway dbus clang zlib1g-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
       - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish/spike
       - run: dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo
       - run: dotnet publish samples/FormsSmoke -c Release -r linux-x64 -o publish/forms

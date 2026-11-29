@@ -385,13 +385,79 @@ namespace Majorsilence.Forms.Wayland
         }
 
         // ── File/folder pickers ──────────────────────────────────────────────────
-        // These need xdg-desktop-portal, which is not wired up yet.
 
-        public Task<string[]> ShowOpenFileDialog (OpenFileRequest request) => Task.FromResult (Array.Empty<string> ());
+        public Task<string[]> ShowOpenFileDialog (OpenFileRequest request)
+        {
+            ArgumentNullException.ThrowIfNull (request);
+            return Choose (new PortalRequest {
+                Title = request.Title,
+                Multiple = request.AllowMultiple,
+                Folder = request.InitialDirectory,
+                Filters = request.Filters,
+                FilterIndex = request.FilterIndex
+            });
+        }
 
-        public Task<string?> ShowSaveFileDialog (SaveFileRequest request) => Task.FromResult<string?> (null);
+        public async Task<string?> ShowSaveFileDialog (SaveFileRequest request)
+        {
+            ArgumentNullException.ThrowIfNull (request);
+            // The suggestion may carry a folder of its own.
+            var suggested = request.SuggestedFileName;
+            var chosen = await Choose (new PortalRequest {
+                Save = true,
+                Title = request.Title,
+                Folder = Path.GetDirectoryName (suggested) is { Length: > 0 } folder && Directory.Exists (folder) ? folder : request.InitialDirectory,
+                FileName = Path.GetFileName (suggested),
+                Filters = request.Filters,
+                FilterIndex = request.FilterIndex
+            });
+            return chosen.Length > 0 ? chosen[0] : null;
+        }
 
-        public Task<string?> ShowOpenFolderDialog (FolderDialogRequest request) => Task.FromResult<string?> (null);
+        public async Task<string?> ShowOpenFolderDialog (FolderDialogRequest request)
+        {
+            ArgumentNullException.ThrowIfNull (request);
+            var chosen = await Choose (new PortalRequest { Directory = true, Title = request.Title, Folder = request.InitialDirectory });
+            return chosen.Length > 0 ? chosen[0] : null;
+        }
+
+        // The desktop's own dialog, in another process. The window takes no input meanwhile, and the task
+        // completes on the UI thread.
+        private Task<string[]> Choose (PortalRequest request)
+        {
+            var done = new TaskCompletionSource<string[]> ();
+            var address = _backend.PortalBusAddress;
+            var wasEnabled = Enabled;
+            Enabled = false;
+            IDisposable? export = null;
+
+            void Start (string parent) => Task.Run (async () => {
+                string[] chosen = [];
+                Exception? failure = null;
+                try {
+                    chosen = await PortalFileChooser.ChooseAsync (address, parent, request).ConfigureAwait (false);
+                } catch (Exception ex) {
+                    failure = ex;
+                }
+
+                _backend.Post (() => {
+                    export?.Dispose ();
+                    Enabled = wasEnabled;
+                    if (failure is null)
+                        done.TrySetResult (chosen);
+                    else
+                        done.TrySetException (failure);
+                });
+            });
+
+            // The portal needs a name for the window to put its dialog over.
+            if (_window is Toplevel { IsVisible: true } toplevel)
+                export = toplevel.Export (handle => Start ("wayland:" + handle));
+            if (export is null)
+                Start (string.Empty);
+
+            return done.Task;
+        }
 
         // ── Input ────────────────────────────────────────────────────────────────
 

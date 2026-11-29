@@ -68,6 +68,8 @@ namespace Majorsilence.Wayland.Windowing
 
         internal WlDataDeviceManager? DataDeviceManager => _dataDeviceManager;
 
+        internal ZxdgExporterV2? Exporter { get; private set; }
+
         internal WpViewporter? Viewporter { get; private set; }
 
         internal WpFractionalScaleManagerV1? FractionalScaleManager { get; private set; }
@@ -203,6 +205,8 @@ namespace Majorsilence.Wayland.Windowing
                 DecorationManager = Bind<ZxdgDecorationManagerV1> (name, version, 1);
             else if (iface == WpCursorShapeManagerV1.InterfaceName)
                 CursorShapeManager = Bind<WpCursorShapeManagerV1> (name, version, 1);
+            else if (iface == ZxdgExporterV2.InterfaceName)
+                Exporter = Bind<ZxdgExporterV2> (name, version, 1);
             else if (iface == WlSeat.InterfaceName) {
                 // Version 10 moves key repeat to the compositor; stay below it and repeat here.
                 var added = new Seat (this, name, Bind<WlSeat> (name, version, 9));

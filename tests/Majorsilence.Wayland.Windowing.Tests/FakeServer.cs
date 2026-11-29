@@ -322,6 +322,9 @@ namespace Majorsilence.Wayland.Windowing.Tests
                 case ("wl_surface", "commit"):
                     Commit (request.Id);
                     break;
+                case ("zxdg_exporter_v2", "export_toplevel"):
+                    Emit ((uint) args[0], "handle", "exported-handle");
+                    break;
                 case ("wl_data_offer", "receive"):
                     Transfer ((string) args[0]);
                     break;

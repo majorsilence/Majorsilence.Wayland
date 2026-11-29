@@ -196,6 +196,28 @@ namespace Majorsilence.Wayland.Windowing
                 _toplevel.Resize (seat.Proxy, seat.LastPressSerial, (XdgToplevelResizeEdge) edge);
         }
 
+        /// <summary>
+        /// Names the window to other processes, such as a desktop portal that should put a dialog over it
+        /// (<c>xdg-foreign</c>). <paramref name="named"/> receives the handle on the window system's thread.
+        /// Keep the result until the handle is no longer needed. Null if the window is hidden or the
+        /// compositor cannot do this.
+        /// </summary>
+        public IDisposable? Export (Action<string> named)
+        {
+            ArgumentNullException.ThrowIfNull (named);
+            if (Surface is not { } surface || System.Exporter is not { } exporter)
+                return null;
+
+            var exported = exporter.ExportToplevel (surface);
+            exported.HandleEvent += handle => named (handle);
+            return new Exported (exported);
+        }
+
+        private sealed class Exported (ZxdgExportedV2 proxy) : IDisposable
+        {
+            public void Dispose () => proxy.Destroy ();
+        }
+
         private protected override void CreateRole (XdgSurface surface)
         {
             _toplevel = surface.GetToplevel ();
