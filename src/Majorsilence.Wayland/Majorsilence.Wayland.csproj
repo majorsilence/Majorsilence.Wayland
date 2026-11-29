@@ -11,4 +11,17 @@
     <InternalsVisibleTo Include="Majorsilence.Wayland.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <WaylandProtocol Include="..\..\protocols\*.xml" />
+  </ItemGroup>
+
+  <!-- Turns WaylandProtocol items into generator input. Other projects import the same file to add
+       protocols of their own. -->
+  <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />
+
 </Project>

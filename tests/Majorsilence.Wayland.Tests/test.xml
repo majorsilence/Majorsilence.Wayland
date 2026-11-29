@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="majorsilence_test">
+  <!-- Exercises every argument type, and refers to interfaces generated in the library. -->
+  <interface name="mswt_manager" version="3">
+    <request name="create_widget">
+      <arg name="id" type="new_id" interface="mswt_widget"/>
+      <arg name="surface" type="object" interface="wl_surface" allow-null="true"/>
+    </request>
+  </interface>
+
+  <interface name="mswt_widget" version="3">
+    <description summary="a widget &amp; its &lt;parts&gt;"/>
+    <enum name="mode">
+      <entry name="plain" value="0"/>
+      <entry name="90" value="0x5a"/>
+    </enum>
+    <enum name="flags" bitfield="true">
+      <entry name="first" value="1"/>
+      <entry name="second" value="2"/>
+    </enum>
+
+    <request name="destroy" type="destructor"/>
+    <request name="set_values">
+      <arg name="signed" type="int"/>
+      <arg name="fraction" type="fixed"/>
+      <arg name="name" type="string"/>
+      <arg name="hint" type="string" allow-null="true"/>
+      <arg name="data" type="array"/>
+      <arg name="mode" type="uint" enum="mode"/>
+      <arg name="transform" type="int" enum="wl_output.transform"/>
+    </request>
+    <request name="send_file">
+      <arg name="file" type="fd"/>
+    </request>
+    <request name="newer" since="3"/>
+    <request name="interface">
+      <arg name="object" type="uint"/>
+    </request>
+
+    <event name="values">
+      <arg name="signed" type="int"/>
+      <arg name="fraction" type="fixed"/>
+      <arg name="name" type="string"/>
+      <arg name="hint" type="string" allow-null="true"/>
+      <arg name="data" type="array"/>
+      <arg name="flags" type="uint" enum="flags"/>
+      <arg name="other" type="object" interface="mswt_widget" allow-null="true"/>
+    </event>
+    <event name="file">
+      <arg name="label" type="string"/>
+      <arg name="file" type="fd"/>
+    </event>
+    <event name="child">
+      <arg name="id" type="new_id" interface="mswt_widget"/>
+    </event>
+    <event name="newer"/>
+    <event name="gone" type="destructor"/>
+  </interface>
+</protocol>

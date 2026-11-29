@@ -1,0 +1,7 @@
+<Project>
+  <!-- Usage: <WaylandProtocol Include="my-protocol.xml" /> before importing this file. -->
+  <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="WaylandProtocol" />
+    <AdditionalFiles Include="@(WaylandProtocol)" WaylandProtocol="true" />
+  </ItemGroup>
+</Project>

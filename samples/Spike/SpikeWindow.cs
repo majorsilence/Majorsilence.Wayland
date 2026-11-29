@@ -1,17 +1,18 @@
 using Majorsilence.Wayland;
+using Majorsilence.Wayland.Protocols;
 using SkiaSharp;
 
 namespace Spike
 {
     internal sealed class SpikeWindow : IDisposable
     {
-        private const uint FormatArgb8888 = 0;
-
         private readonly WaylandConnection _connection = WaylandConnection.Connect ();
         private readonly Dictionary<string, (uint Name, uint Version)> _globals = new ();
 
-        private uint _compositor, _shm, _wmBase, _surface, _xdgSurface, _toplevel;
-        private uint _buffer;
+        private WlRegistry _registry = null!;
+        private WlShm _shm = null!;
+        private WlSurface _surface = null!;
+        private WlBuffer? _buffer;
         private SharedMemory? _memory;
         private int _width = 480, _height = 320;
         private int _drawnWidth, _drawnHeight;
@@ -19,34 +20,36 @@ namespace Spike
 
         public int Run (bool smoke)
         {
-            var registry = _connection.CreateObject (OnRegistry);
-            Writer.Begin (WaylandConnection.DisplayId, 1).UInt (registry);   // wl_display.get_registry
-            _connection.Send ();
+            _registry = _connection.Display.GetRegistry ();
+            _registry.Global += (name, iface, version) => _globals[iface] = (name, version);
             _connection.Roundtrip ();
 
-            _compositor = Bind (registry, "wl_compositor", 4);
-            _shm = Bind (registry, "wl_shm", 1);
-            _wmBase = Bind (registry, "xdg_wm_base", 1, OnWmBase);
+            var compositor = Bind<WlCompositor> (4);
+            _shm = Bind<WlShm> (1);
+            var wmBase = Bind<XdgWmBase> (1);
+            wmBase.Ping += wmBase.Pong;
 
-            _surface = _connection.CreateObject ();
-            Writer.Begin (_compositor, 0).UInt (_surface);                   // create_surface
-            _connection.Send ();
+            _surface = compositor.CreateSurface ();
+            var xdgSurface = wmBase.GetXdgSurface (_surface);
+            xdgSurface.Configure += serial => {
+                xdgSurface.AckConfigure (serial);
+                if (_width != _drawnWidth || _height != _drawnHeight)
+                    Draw ();
+                else
+                    _surface.Commit ();
+            };
 
-            _xdgSurface = _connection.CreateObject (OnXdgSurface);
-            Writer.Begin (_wmBase, 2).UInt (_xdgSurface).UInt (_surface);    // get_xdg_surface
-            _connection.Send ();
-
-            _toplevel = _connection.CreateObject (OnToplevel);
-            Writer.Begin (_xdgSurface, 1).UInt (_toplevel);                  // get_toplevel
-            _connection.Send ();
-
-            Writer.Begin (_toplevel, 2).String ("Majorsilence.Wayland spike"); // set_title
-            _connection.Send ();
-            Writer.Begin (_toplevel, 3).String ("com.majorsilence.wayland.spike"); // set_app_id
-            _connection.Send ();
+            var toplevel = xdgSurface.GetToplevel ();
+            toplevel.Configure += (width, height, _) => {
+                if (width > 0 && height > 0)   // zero means "you choose"
+                    (_width, _height) = (width, height);
+            };
+            toplevel.Close += () => _closed = true;
+            toplevel.SetTitle ("Majorsilence.Wayland spike");
+            toplevel.SetAppId ("com.majorsilence.wayland.spike");
 
             // The first commit has no buffer: it asks for the initial configure.
-            Commit ();
+            _surface.Commit ();
 
             var deadline = Environment.TickCount64 + 10_000;
             while (!_closed) {
@@ -76,71 +79,14 @@ namespace Spike
             _connection.Dispose ();
         }
 
-        private WaylandMessageWriter Writer => _connection.Writer;
-
-        private uint Bind (uint registry, string name, uint version, WaylandEventListener? handler = null)
+        private T Bind<T> (uint version) where T : WaylandProxy, IWaylandProxy<T>
         {
-            if (!_globals.TryGetValue (name, out var global))
-                throw new InvalidOperationException ($"The compositor does not offer {name}.");
+            if (!_globals.TryGetValue (T.InterfaceName, out var global))
+                throw new InvalidOperationException ($"The compositor does not offer {T.InterfaceName}.");
             if (global.Version < version)
-                throw new InvalidOperationException ($"{name} version {version} is required, found {global.Version}.");
+                throw new InvalidOperationException ($"{T.InterfaceName} version {version} is required, found {global.Version}.");
 
-            var id = _connection.CreateObject (handler);
-            // wl_registry.bind has an untyped new_id: interface name and version precede the id.
-            Writer.Begin (registry, 0).UInt (global.Name).String (name).UInt (version).UInt (id);
-            _connection.Send ();
-            return id;
-        }
-
-        private void OnRegistry (ushort opcode, ReadOnlySpan<byte> body)
-        {
-            if (opcode != 0)   // global
-                return;
-
-            var reader = new WaylandMessageReader (body);
-            var name = reader.UInt ();
-            var iface = reader.String ()!;
-            _globals[iface] = (name, reader.UInt ());
-        }
-
-        private void OnWmBase (ushort opcode, ReadOnlySpan<byte> body)
-        {
-            if (opcode != 0)   // ping
-                return;
-
-            Writer.Begin (_wmBase, 3).UInt (new WaylandMessageReader (body).UInt ());   // pong
-            _connection.Send ();
-        }
-
-        private void OnToplevel (ushort opcode, ReadOnlySpan<byte> body)
-        {
-            var reader = new WaylandMessageReader (body);
-            switch (opcode) {
-                case 0: {   // configure: zero means "you choose"
-                    var width = reader.Int ();
-                    var height = reader.Int ();
-                    if (width > 0 && height > 0)
-                        (_width, _height) = (width, height);
-                    break;
-                }
-                case 1:     // close
-                    _closed = true;
-                    break;
-            }
-        }
-
-        private void OnXdgSurface (ushort opcode, ReadOnlySpan<byte> body)
-        {
-            if (opcode != 0)   // configure
-                return;
-
-            Writer.Begin (_xdgSurface, 4).UInt (new WaylandMessageReader (body).UInt ());   // ack_configure
-            _connection.Send ();
-
-            if (_width != _drawnWidth || _height != _drawnHeight)
-                Draw ();
-            else
-                Commit ();
+            return _registry.Bind<T> (global.Name, version);
         }
 
         private void Draw ()
@@ -151,45 +97,21 @@ namespace Spike
             var memory = new SharedMemory (size);
             Paint (memory.Address, stride);
 
-            var pool = _connection.CreateObject ();
-            Writer.Begin (_shm, 0).UInt (pool).Descriptor (memory.Descriptor).Int (size);   // create_pool
-            _connection.Send ();
+            var pool = _shm.CreatePool (memory.Descriptor, size);
+            var buffer = pool.CreateBuffer (0, _width, _height, stride, WlShmFormat.Argb8888);
+            pool.Destroy ();   // the buffer keeps the memory alive
 
-            var buffer = _connection.CreateObject ();
-            Writer.Begin (pool, 0).UInt (buffer).Int (0).Int (_width).Int (_height).Int (stride).UInt (FormatArgb8888);
-            _connection.Send ();
-
-            Writer.Begin (pool, 1);   // destroy; the buffer keeps the memory alive
-            _connection.Send ();
-            _connection.RemoveHandler (pool);
-
-            Writer.Begin (_surface, 1).UInt (buffer).Int (0).Int (0);          // attach
-            _connection.Send ();
-            Writer.Begin (_surface, 2).Int (0).Int (0).Int (_width).Int (_height);   // damage
-            _connection.Send ();
-
-            var frame = _connection.CreateObject ((_, _) => _presented = true);
-            Writer.Begin (_surface, 3).UInt (frame);                           // frame
-            _connection.Send ();
-            Commit ();
+            _surface.Attach (buffer, 0, 0);
+            _surface.Damage (0, 0, _width, _height);
+            _surface.Frame ().Done += _ => _presented = true;
+            _surface.Commit ();
 
             // The new buffer has replaced the old one. Each frame has its own memory, so the spike never
             // writes into pixels the compositor might still be reading.
-            if (_buffer != 0) {
-                Writer.Begin (_buffer, 0);   // destroy
-                _connection.Send ();
-                _connection.RemoveHandler (_buffer);
-            }
-
+            _buffer?.Destroy ();
             _memory?.Dispose ();
             (_buffer, _memory) = (buffer, memory);
             (_drawnWidth, _drawnHeight) = (_width, _height);
-        }
-
-        private void Commit ()
-        {
-            Writer.Begin (_surface, 6);
-            _connection.Send ();
         }
 
         private void Paint (nint pixels, int stride)

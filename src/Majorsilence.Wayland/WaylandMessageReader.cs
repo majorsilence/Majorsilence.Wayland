@@ -17,6 +17,9 @@ namespace Majorsilence.Wayland
         /// <summary>Reads a <c>uint</c>, <c>object</c> or <c>new_id</c> argument.</summary>
         public uint UInt () => BinaryPrimitives.ReadUInt32LittleEndian (Take (4));
 
+        /// <summary>Reads a <c>fixed</c> argument: a signed 24.8 number.</summary>
+        public double Fixed () => Int () / 256.0;
+
         /// <summary>Reads a <c>string</c> argument; null when the peer sent a null string.</summary>
         public string? String ()
         {

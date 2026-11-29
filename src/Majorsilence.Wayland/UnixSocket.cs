@@ -16,6 +16,8 @@ namespace Majorsilence.Wayland
 
         private UnixSocket (int fd) => _fd = fd;
 
+        internal int Descriptor => _fd;
+
         /// <summary>Connects to the socket at <paramref name="path"/>.</summary>
         public static UnixSocket Connect (string path)
         {

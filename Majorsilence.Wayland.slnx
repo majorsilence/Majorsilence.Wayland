@@ -3,6 +3,7 @@
     <Project Path="samples/Spike/Spike.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Majorsilence.Wayland.Generator/Majorsilence.Wayland.Generator.csproj" />
     <Project Path="src/Majorsilence.Wayland/Majorsilence.Wayland.csproj" />
   </Folder>
   <Folder Name="/tests/">

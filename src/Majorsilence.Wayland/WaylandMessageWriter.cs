@@ -55,6 +55,22 @@ namespace Majorsilence.Wayland
             return this;
         }
 
+        /// <summary>Writes a null <c>string</c>, for arguments that allow one.</summary>
+        public WaylandMessageWriter NullString () => UInt (0);
+
+        /// <summary>Writes a <c>fixed</c> argument: a signed 24.8 number.</summary>
+        public WaylandMessageWriter Fixed (double value) => Int (checked ((int) Math.Round (value * 256)));
+
+        /// <summary>Writes an <c>array</c> argument: length, bytes, padding.</summary>
+        public WaylandMessageWriter Array (ReadOnlySpan<byte> value)
+        {
+            UInt ((uint) value.Length);
+            var target = Reserve (Pad (value.Length));
+            target.Clear ();
+            value.CopyTo (target);
+            return this;
+        }
+
         /// <summary>Attaches an <c>fd</c> argument. It takes no space in the message body.</summary>
         public WaylandMessageWriter Descriptor (int fd)
         {
@@ -71,6 +87,8 @@ namespace Majorsilence.Wayland
 
         /// <summary>The descriptors attached to the current message.</summary>
         public ReadOnlySpan<int> Descriptors => _descriptors.AsSpan (0, _descriptorCount);
+
+        internal ushort Opcode => _opcode;
 
         internal static int Pad (int length) => (length + 3) & ~3;
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Phase 0 spike: one window, drawn with Skia into wl_shm memory, published with Native AOT. The
-       hand-written opcodes here are replaced by generated proxies in phase 1.
+       protocol bindings are generated from the XML in protocols/.
        "Spike -smoke" exits 0 once the compositor has accepted and presented a frame. -->
 
   <PropertyGroup>
