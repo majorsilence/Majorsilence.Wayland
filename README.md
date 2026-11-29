@@ -4,8 +4,9 @@ A Wayland stack written in C# for Native AOT: client bindings, a windowing layer
 [Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell. It runs on the
 system's libwayland-client; everything above that is C#, with no C code of our own.
 
-**Status: phase 4, in progress.** There are generated bindings, a windowing layer with the system clipboard
-drag and drop, and a Forms backend with file dialogs. There is no input method support yet, and no server side.
+**Status: phase 4.** There are generated bindings, a windowing layer and a Forms backend with the desktop
+integration an application expects: clipboard, drag and drop in, input methods, file dialogs, modal dialogs,
+activation and window icons. There is no server side (compositor) yet.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
@@ -21,7 +22,7 @@ build/smoke.sh publish/demo/Demo                  # runs it under headless Westo
 |---|---|
 | `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
-| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, clipboard, cursors, scaling |
+| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
 
 ## Majorsilence.Forms
@@ -49,6 +50,7 @@ What behaves differently from a desktop with global window positions:
 | File and folder dialogs | The desktop's own, through `xdg-desktop-portal`; cancelled if none is installed or running |
 | Screen working area | Same as the screen bounds |
 | Drag and drop | Files and text can be dragged in from other applications; nothing can be dragged out to them |
+| Input methods | Text being composed is drawn by the backend over the caret. Surrounding text is not shared with the input method |
 | Touch | The first finger acts as the left button |
 
 ## Windowing
@@ -70,6 +72,9 @@ system.Loop.Run ();
   `Decorations = DecorationMode.None` to draw your own.
 - Wayland does not let an application position its windows or restore a minimized one.
 - `system.Clipboard` gets and sets text. Wayland allows that only while the application has the keyboard.
+- Handle `DragOver` and `Dropped` to take drags from other applications.
+- For input methods, call `StartTextInput` while a field is being edited and handle `TextCommitted` and
+  `PreeditChanged`.
 
 ## Bindings
 

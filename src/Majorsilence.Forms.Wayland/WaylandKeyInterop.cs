@@ -1,3 +1,4 @@
+using Majorsilence.Forms.Backends;
 using Majorsilence.Wayland.Windowing;
 using Majorsilence.Wayland.Windowing.Input;
 using CursorType = Majorsilence.Forms.Backends.CursorType;
@@ -152,6 +153,17 @@ namespace Majorsilence.Forms.Wayland
             WindowEdge.SouthWest => ResizeEdge.BottomLeft,
             WindowEdge.West => ResizeEdge.Left,
             _ => ResizeEdge.TopLeft
+        };
+
+        public static TextPurpose ToPurpose (TextInputKind kind) => kind switch {
+            TextInputKind.Multiline => TextPurpose.Multiline,
+            TextInputKind.Password => TextPurpose.Password,
+            TextInputKind.Email => TextPurpose.Email,
+            TextInputKind.Number => TextPurpose.Number,
+            TextInputKind.Url => TextPurpose.Url,
+            TextInputKind.Phone => TextPurpose.Phone,
+            TextInputKind.Pin => TextPurpose.Pin,
+            _ => TextPurpose.Normal
         };
     }
 }

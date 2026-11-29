@@ -66,6 +66,12 @@ namespace Majorsilence.Wayland.Windowing
         /// <summary>A touch point changed.</summary>
         public event Action<TouchInput>? Touch;
 
+        /// <summary>An input method composed text: insert it.</summary>
+        public event Action<string>? TextCommitted;
+
+        /// <summary>The text being composed changed; empty when there is none. Show it at the cursor.</summary>
+        public event Action<Preedit>? PreeditChanged;
+
         /// <summary>
         /// A drag from another application moved over the content. Set <see cref="Drag.Accept"/> to say what
         /// would happen to a drop.
@@ -148,6 +154,43 @@ namespace Majorsilence.Wayland.Windowing
                 System.CursorChanged (this);
             }
         }
+
+        /// <summary>
+        /// Says that text is being edited, so that an input method can compose into it, with the editing cursor
+        /// at <paramref name="cursor"/> (logical units in the content) for it to put its suggestions by. Call
+        /// again when editing moves to another field. Composed text arrives by <see cref="TextCommitted"/> and
+        /// <see cref="PreeditChanged"/>; ordinary typing still comes as key events.
+        /// </summary>
+        public void StartTextInput (TextPurpose purpose, Rectangle cursor)
+        {
+            TextInputRequest = (purpose, cursor);
+            foreach (var seat in System.Seats)
+                seat.TextInput?.Start (this);
+        }
+
+        /// <summary>Reports that the editing cursor moved. Cheap when it has not.</summary>
+        public void MoveTextCursor (Rectangle cursor)
+        {
+            if (TextInputRequest is not { } request)
+                return;
+
+            TextInputRequest = (request.Purpose, cursor);
+            foreach (var seat in System.Seats)
+                seat.TextInput?.Move (this);
+        }
+
+        /// <summary>Says that no text is being edited.</summary>
+        public void StopTextInput ()
+        {
+            if (TextInputRequest is null)
+                return;
+
+            TextInputRequest = null;
+            foreach (var seat in System.Seats)
+                seat.TextInput?.Start (this);
+        }
+
+        internal (TextPurpose Purpose, Rectangle Cursor)? TextInputRequest { get; private set; }
 
         /// <summary>The popups currently shown on this window, oldest first.</summary>
         public IReadOnlyList<Popup> Popups => _popups;
@@ -355,6 +398,10 @@ namespace Majorsilence.Wayland.Windowing
 
         internal virtual void OnScroll (double x, double y, double deltaX, double deltaY, Modifiers modifiers)
             => Scroll?.Invoke (new ScrollInput (x - Insets.Left, y - Insets.Top, deltaX, deltaY, modifiers));
+
+        internal void OnTextCommitted (string text) => TextCommitted?.Invoke (text);
+
+        internal void OnPreedit (Preedit preedit) => PreeditChanged?.Invoke (preedit);
 
         internal void OnDragOver (Drag drag) => DragOver?.Invoke (drag);
 

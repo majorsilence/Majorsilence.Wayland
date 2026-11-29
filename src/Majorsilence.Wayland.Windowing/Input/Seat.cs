@@ -53,6 +53,14 @@ namespace Majorsilence.Wayland.Windowing.Input
 
         public Window? KeyboardFocus => _keyboardFocus;
 
+        public TextInput? TextInput { get; private set; }
+
+        public void AttachTextInput ()
+        {
+            if (TextInput is null && _system.TextInputManager is { } manager)
+                TextInput = new TextInput (_system, manager.GetTextInput (Proxy));
+        }
+
         public void AttachDataDevice ()
         {
             if (DataDevice is null && _system.DataDeviceManager is { } manager)
@@ -66,6 +74,7 @@ namespace Majorsilence.Wayland.Windowing.Input
         public void Forget (Window window)
         {
             DataDevice?.Forget (window);
+            TextInput?.Forget (window);
 
             if (_pointerFocus == window) {
                 _pointerFocus = null;
@@ -106,6 +115,8 @@ namespace Majorsilence.Wayland.Windowing.Input
             _repeat.Dispose ();
             DataDevice?.Dispose ();
             DataDevice = null;
+            TextInput?.Dispose ();
+            TextInput = null;
             if (Proxy.Version >= 5)
                 Proxy.Release ();
         }

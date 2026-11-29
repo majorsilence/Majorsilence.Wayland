@@ -41,6 +41,8 @@ namespace Majorsilence.Forms.Wayland
         private MF.MouseButtons _pressed;
         private bool _dragging;
         private int? _touch;
+        private TextInputKind? _textInput;
+        private Preedit _preedit;
         private Drag? _dragged;
         private MF.DataObject? _draggedData;
 
@@ -50,6 +52,9 @@ namespace Majorsilence.Forms.Wayland
             _owner = owner;
             _isPopup = isPopup;
         }
+
+        // The window behind this one, once shown.
+        internal Window? PresentedWindow => _window;
 
         // ── Geometry ─────────────────────────────────────────────────────────────
 
@@ -235,6 +240,9 @@ namespace Majorsilence.Forms.Wayland
             else
                 window.Cursor = _cursor;
 
+            if (_textInput is { } kind)
+                window.StartTextInput (WaylandKeyInterop.ToPurpose (kind), CaretRectangle ());
+
             if (window is Toplevel toplevel) {
                 toplevel.MinimumSize = _minimum;
                 toplevel.MaximumSize = _maximum;
@@ -366,6 +374,71 @@ namespace Majorsilence.Forms.Wayland
             }
         }
 
+        // ── Input methods ────────────────────────────────────────────────────────
+
+        public void SetTextInputActive (bool active, TextInputKind kind)
+        {
+            _textInput = active ? kind : null;
+            _preedit = default;
+            if (_window is not { } window)
+                return;
+
+            if (active)
+                window.StartTextInput (WaylandKeyInterop.ToPurpose (kind), CaretRectangle ());
+            else
+                window.StopTextInput ();
+        }
+
+        private Rectangle CaretRectangle () => _owner.TryGetCaretRectangleLogical () ?? new Rectangle (0, 0, 1, 1);
+
+        private void OnTextCommitted (string text)
+        {
+            if (Enabled)
+                _owner.HandleTextInput (text);
+        }
+
+        private void OnPreeditChanged (Preedit preedit)
+        {
+            var had = !string.IsNullOrEmpty (_preedit.Text);
+            _preedit = preedit;
+            if (had || !string.IsNullOrEmpty (preedit.Text))
+                _window?.Invalidate ();
+        }
+
+        // Forms has nowhere to show text still being composed, so it is drawn here, over the caret.
+        private void DrawPreedit (SKCanvas canvas, double scale)
+        {
+            if (_textInput is null || string.IsNullOrEmpty (_preedit.Text))
+                return;
+
+            var caret = CaretRectangle ();
+            // The default face need not have the script being typed.
+            var character = _preedit.Text.EnumerateRunes ().FirstOrDefault (r => !r.IsAscii).Value;
+            using var typeface = character > 0 ? SKFontManager.Default.MatchCharacter (character) : null;
+            using var font = new SKFont (typeface ?? SKTypeface.Default, Math.Max (12, caret.Height * 0.7f));
+            using var paint = new SKPaint { IsAntialias = true };
+
+            var width = font.MeasureText (_preedit.Text);
+            var x = Math.Max (0, Math.Min (caret.X, Size.Width - width - 2));
+            var baseline = caret.Y + (caret.Height - font.Metrics.Ascent - font.Metrics.Descent) / 2;
+
+            canvas.Save ();
+            canvas.ResetMatrix ();
+            canvas.Scale ((float) scale);
+            paint.Color = SKColors.White;
+            canvas.DrawRect (x, caret.Y, width + 2, caret.Height, paint);
+            paint.Color = SKColors.Black;
+            canvas.DrawText (_preedit.Text, x + 1, baseline, SKTextAlign.Left, font, paint);
+            canvas.DrawRect (x, caret.Y + caret.Height - 1, width + 2, 1, paint);
+            // Where within it the next character goes.
+            if (_preedit.CursorBegin >= 0 && _preedit.CursorBegin <= _preedit.Text.Length) {
+                var cursor = x + 1 + font.MeasureText (_preedit.Text.AsSpan (0, _preedit.CursorBegin));
+                canvas.DrawRect (cursor, caret.Y + 2, 1, caret.Height - 4, paint);
+            }
+
+            canvas.Restore ();
+        }
+
         // ── Rendering ────────────────────────────────────────────────────────────
 
         public void Invalidate () => _window?.Invalidate ();
@@ -382,6 +455,12 @@ namespace Majorsilence.Forms.Wayland
             var canvas = surface.Canvas;
             canvas.Clear (SKColors.Transparent);
             _owner.RenderFrame (canvas, frame.Width, frame.Height, frame.Scale);
+
+            if (_textInput is not null) {
+                // Whatever moved the caret also asked for this frame.
+                _window?.MoveTextCursor (CaretRectangle ());
+                DrawPreedit (canvas, frame.Scale);
+            }
 
             if (_opacity < 1) {
                 using var paint = new SKPaint { BlendMode = SKBlendMode.DstIn, Color = SKColors.Black.WithAlpha ((byte) Math.Round (_opacity * 255)) };
@@ -497,6 +576,8 @@ namespace Majorsilence.Forms.Wayland
             window.KeyDown += OnKeyDown;
             window.KeyUp += OnKeyUp;
             window.Touch += OnTouch;
+            window.TextCommitted += OnTextCommitted;
+            window.PreeditChanged += OnPreeditChanged;
             window.DragOver += OnDragOver;
             window.DragLeave += OnDragLeave;
             window.Dropped += OnDropped;

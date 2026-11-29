@@ -73,6 +73,8 @@ namespace Majorsilence.Wayland.Windowing
 
         internal ZxdgExporterV2? Exporter { get; private set; }
 
+        internal ZwpTextInputManagerV3? TextInputManager { get; private set; }
+
         internal XdgActivationV1? Activation { get; private set; }
 
         internal XdgWmDialogV1? DialogManager { get; private set; }
@@ -219,7 +221,11 @@ namespace Majorsilence.Wayland.Windowing
                 CursorShapeManager = Bind<WpCursorShapeManagerV1> (name, version, 1);
             else if (iface == ZxdgExporterV2.InterfaceName)
                 Exporter = Bind<ZxdgExporterV2> (name, version, 1);
-            else if (iface == XdgActivationV1.InterfaceName)
+            else if (iface == ZwpTextInputManagerV3.InterfaceName) {
+                TextInputManager = Bind<ZwpTextInputManagerV3> (name, version, 1);
+                foreach (var seat in _seats)
+                    seat.AttachTextInput ();
+            } else if (iface == XdgActivationV1.InterfaceName)
                 Activation = Bind<XdgActivationV1> (name, version, 1);
             else if (iface == XdgWmDialogV1.InterfaceName)
                 DialogManager = Bind<XdgWmDialogV1> (name, version, 1);
@@ -230,6 +236,7 @@ namespace Majorsilence.Wayland.Windowing
                 var added = new Seat (this, name, Bind<WlSeat> (name, version, 9));
                 _seats.Add (added);
                 added.AttachDataDevice ();
+                added.AttachTextInput ();
             } else if (iface == WlDataDeviceManager.InterfaceName) {
                 _dataDeviceManager = Bind<WlDataDeviceManager> (name, version, 3);
                 foreach (var seat in _seats)
