@@ -5,7 +5,7 @@ A Wayland stack written in C# for Native AOT: client bindings, a windowing layer
 system's libwayland-client; everything above that is C#, with no C code of our own.
 
 **Status: phase 4, in progress.** There are generated bindings, a windowing layer with the system clipboard
-and a Forms backend with file dialogs. There is no drag and drop or input method support yet, and no server side.
+drag and drop, and a Forms backend with file dialogs. There is no input method support yet, and no server side.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
@@ -48,6 +48,7 @@ What behaves differently from a desktop with global window positions:
 | Clipboard | Text only. Reachable while the application has the keyboard; what it copied may go when it exits |
 | File and folder dialogs | The desktop's own, through `xdg-desktop-portal`; cancelled if none is installed or running |
 | Screen working area | Same as the screen bounds |
+| Drag and drop | Files and text can be dragged in from other applications; nothing can be dragged out to them |
 | Touch | The first finger acts as the left button |
 
 ## Windowing

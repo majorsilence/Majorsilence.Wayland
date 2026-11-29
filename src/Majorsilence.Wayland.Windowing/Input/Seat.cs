@@ -56,7 +56,7 @@ namespace Majorsilence.Wayland.Windowing.Input
         public void AttachDataDevice ()
         {
             if (DataDevice is null && _system.DataDeviceManager is { } manager)
-                DataDevice = new DataDevice (manager.GetDataDevice (Proxy));
+                DataDevice = new DataDevice (_system, manager.GetDataDevice (Proxy));
         }
 
         public PointerButtons PressedButtons { get; private set; }
@@ -65,6 +65,8 @@ namespace Majorsilence.Wayland.Windowing.Input
 
         public void Forget (Window window)
         {
+            DataDevice?.Forget (window);
+
             if (_pointerFocus == window) {
                 _pointerFocus = null;
                 PressedButtons = PointerButtons.None;

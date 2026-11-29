@@ -66,6 +66,21 @@ namespace Majorsilence.Wayland.Windowing
         /// <summary>A touch point changed.</summary>
         public event Action<TouchInput>? Touch;
 
+        /// <summary>
+        /// A drag from another application moved over the content. Set <see cref="Drag.Accept"/> to say what
+        /// would happen to a drop.
+        /// </summary>
+        public event Action<Drag>? DragOver;
+
+        /// <summary>The drag left the content, or was cancelled, without being dropped.</summary>
+        public event Action? DragLeave;
+
+        /// <summary>
+        /// The data was dropped. Read it here. <see cref="Drag.Accept"/> starts as what was agreed; set
+        /// <see cref="DragActions.None"/> if the drop failed.
+        /// </summary>
+        public event Action<Drag>? Dropped;
+
         /// <summary>The windowing system the window belongs to.</summary>
         public WindowSystem System { get; }
 
@@ -340,6 +355,18 @@ namespace Majorsilence.Wayland.Windowing
 
         internal virtual void OnScroll (double x, double y, double deltaX, double deltaY, Modifiers modifiers)
             => Scroll?.Invoke (new ScrollInput (x - Insets.Left, y - Insets.Top, deltaX, deltaY, modifiers));
+
+        internal void OnDragOver (Drag drag) => DragOver?.Invoke (drag);
+
+        internal void OnDragLeave () => DragLeave?.Invoke ();
+
+        internal void OnDrop (Drag drag)
+        {
+            if (Dropped is { } handler)
+                handler (drag);
+            else
+                drag.Accept = DragActions.None;
+        }
 
         internal void OnKey (in KeyInput input, bool pressed)
         {

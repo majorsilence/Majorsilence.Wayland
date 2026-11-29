@@ -40,13 +40,16 @@ namespace Majorsilence.Wayland.Windowing
             if (Seat ()?.DataDevice?.Selection is not { } offer)
                 return string.Empty;
 
-            var type = Array.Find (text_types, offer.MimeTypes.Contains);
+            var type = TextType (offer.MimeTypes);
             if (type is null)
                 return string.Empty;
 
             var data = DataTransfer.Receive (_system.Connection, fd => offer.Proxy.Receive (type, fd), TimeoutMilliseconds);
             return data is null ? string.Empty : Encoding.UTF8.GetString (data);
         }
+
+        // The best of the offered types to read text from.
+        internal static string? TextType (IReadOnlyList<string> offered) => Array.Find (text_types, offered.Contains);
 
         /// <summary>Puts text on the clipboard.</summary>
         public void SetText (string text)

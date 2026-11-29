@@ -41,6 +41,8 @@ namespace Majorsilence.Forms.Wayland
         private MF.MouseButtons _pressed;
         private bool _dragging;
         private int? _touch;
+        private Drag? _dragged;
+        private MF.DataObject? _draggedData;
 
         public WaylandWindowHost (WaylandPlatformBackend backend, MF.WindowBase owner, bool isPopup)
         {
@@ -495,6 +497,9 @@ namespace Majorsilence.Forms.Wayland
             window.KeyDown += OnKeyDown;
             window.KeyUp += OnKeyUp;
             window.Touch += OnTouch;
+            window.DragOver += OnDragOver;
+            window.DragLeave += OnDragLeave;
+            window.Dropped += OnDropped;
         }
 
         // The core takes device pixels.
@@ -598,6 +603,66 @@ namespace Majorsilence.Forms.Wayland
                 _owner.HandlePointerReleased (MF.MouseButtons.Left, point.X, point.Y, MF.Keys.None);
             }
         }
+
+        // ── Drags from other applications ────────────────────────────────────────
+
+        private void OnDragOver (Drag drag)
+        {
+            if (!Enabled)
+                return;
+
+            var point = Device (drag.X, drag.Y);
+            drag.Accept = ToActions (_owner.HandleExternalDragOver (Data (drag), ToEffects (drag.SourceActions), point.X, point.Y, MF.Keys.None));
+        }
+
+        private void OnDragLeave ()
+        {
+            (_dragged, _draggedData) = (null, null);
+            _owner.HandleExternalDragLeave ();
+        }
+
+        private void OnDropped (Drag drag)
+        {
+            if (!Enabled) {
+                drag.Accept = DragActions.None;
+                OnDragLeave ();
+                return;
+            }
+
+            var point = Device (drag.X, drag.Y);
+            var data = Data (drag);
+            (_dragged, _draggedData) = (null, null);
+            drag.Accept = ToActions (_owner.HandleExternalDrop (data, ToEffects (drag.Accept), point.X, point.Y, MF.Keys.None));
+        }
+
+        // Read once, as the drag arrives: handlers look at the data long before the drop, and some keep it
+        // after.
+        private MF.DataObject Data (Drag drag)
+        {
+            if (_dragged == drag && _draggedData is not null)
+                return _draggedData;
+
+            var data = new MF.DataObject ();
+            if (drag.ReadFiles () is { Count: > 0 } files)
+                data.SetData (MF.DataFormats.FileDrop.Name, files.ToArray ());
+            if (drag.ReadText () is { } text) {
+                data.SetData (MF.DataFormats.Text.Name, text);
+                data.SetData (MF.DataFormats.UnicodeText.Name, text);
+                data.SetData (typeof (string), text);
+            }
+
+            (_dragged, _draggedData) = (drag, data);
+            return data;
+        }
+
+        // Wayland has no "link", and the other two are numbered differently.
+        private static MF.DragDropEffects ToEffects (DragActions actions)
+            => (actions.HasFlag (DragActions.Copy) ? MF.DragDropEffects.Copy : MF.DragDropEffects.None)
+                | (actions.HasFlag (DragActions.Move) ? MF.DragDropEffects.Move : MF.DragDropEffects.None);
+
+        private static DragActions ToActions (MF.DragDropEffects effects)
+            => (effects.HasFlag (MF.DragDropEffects.Copy) ? DragActions.Copy : DragActions.None)
+                | (effects.HasFlag (MF.DragDropEffects.Move) ? DragActions.Move : DragActions.None);
 
         private Size Clamp (Size size)
         {

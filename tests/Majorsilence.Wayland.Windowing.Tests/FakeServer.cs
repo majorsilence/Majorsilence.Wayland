@@ -133,6 +133,21 @@ namespace Majorsilence.Wayland.Windowing.Tests
             }
         }
 
+        // Another client's drag, ready to enter a surface: offers these types and allows these actions.
+        public uint OfferDrag (uint actions, params string[] types)
+        {
+            lock (_gate) {
+                var device = Object ("wl_data_device");
+                var offer = _serverId++;
+                _objects[offer] = "wl_data_offer";
+                Emit (device, "data_offer", offer);
+                foreach (var type in types)
+                    Emit (offer, "offer", type);
+                Emit (offer, "source_actions", actions);
+                return offer;
+            }
+        }
+
         // Another client pastes: asks a data source of ours for a type. Returns the end to read.
         public unsafe int RequestData (uint source, string type)
         {
@@ -327,6 +342,10 @@ namespace Majorsilence.Wayland.Windowing.Tests
                     break;
                 case ("zxdg_exporter_v2", "export_toplevel"):
                     Emit ((uint) args[0], "handle", "exported-handle");
+                    break;
+                case ("wl_data_offer", "set_actions"):
+                    // The compositor settles on what the destination prefers.
+                    Emit (request.Id, "action", (uint) args[1]);
                     break;
                 case ("wl_data_offer", "receive"):
                     Transfer ((string) args[0]);

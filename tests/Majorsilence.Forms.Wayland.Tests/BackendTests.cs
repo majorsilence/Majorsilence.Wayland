@@ -138,6 +138,46 @@ namespace Majorsilence.Forms.Wayland.Tests
         }
 
         [Fact]
+        public void Files_dragged_in_from_outside_reach_the_control_under_the_pointer ()
+        {
+            using var harness = new Harness (new FakeServer ("wl_data_device_manager"));
+            var target = new MF.Panel { Left = 100, Top = 80, Width = 150, Height = 100, AllowDrop = true };
+            var events = new List<string> ();
+            string[]? files = null;
+            var effect = MF.DragDropEffects.None;
+            target.DragEnter += (_, e) => {
+                events.Add ("enter");
+                e.Effect = e.Data!.GetDataPresent (MF.DataFormats.FileDrop.Name) ? MF.DragDropEffects.Copy : MF.DragDropEffects.None;
+            };
+            target.DragLeave += (_, _) => events.Add ("leave");
+            target.DragDrop += (_, e) => {
+                events.Add ("drop");
+                files = (string[]?) e.Data!.GetData (MF.DataFormats.FileDrop.Name);
+                effect = e.Effect;
+            };
+            var form = harness.Show (Form (target));
+            harness.Server.OfferData["text/uri-list"] = "file:///etc/hostname\r\n"u8.ToArray ();
+            var (x, y) = Harness.Centre (target);
+
+            var offer = harness.Server.OfferDrag (3, "text/uri-list");
+            // Enters beside the panel, then moves onto it.
+            harness.Server.Send ("wl_data_device", "enter", harness.Server.NextSerial (), harness.Surface, 5.0, 5.0, offer);
+            harness.Pump ();
+            Assert.Empty (events);
+            harness.Server.Send ("wl_data_device", "motion", 0u, x, y);
+            harness.Pump ();
+            Assert.Equal (new object[] { 1u, 1u }, harness.Server.Requests ("wl_data_offer", "set_actions")[^1].Args);
+            harness.Server.Send ("wl_data_device", "drop");
+            harness.Pump ();
+
+            Assert.Equal (new[] { "enter", "drop" }, events);
+            Assert.Equal (new[] { "/etc/hostname" }, files);
+            Assert.Equal (MF.DragDropEffects.Copy, effect);
+            Assert.Single (harness.Server.Requests ("wl_data_offer", "finish"));
+            Assert.Single (harness.Server.Requests ("wl_data_offer", "receive"));
+        }
+
+        [Fact]
         public void Key_events_use_windows_virtual_keys ()
         {
             using var harness = new Harness ();
