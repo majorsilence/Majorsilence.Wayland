@@ -1,169 +1,158 @@
-using System.Buffers;
-using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Majorsilence.Wayland.Protocols;
 
 namespace Majorsilence.Wayland
 {
     /// <summary>
-    /// A client connection: object ids, message framing, buffering and dispatch. Not thread safe; one
-    /// thread owns it.
+    /// A client connection, over libwayland-client. Not thread safe: one thread owns it, and every event is
+    /// dispatched on that thread.
     /// </summary>
     /// <remarks>
     /// Requests are buffered and sent by <see cref="Flush"/>, which <see cref="Dispatch"/> and
-    /// <see cref="Roundtrip"/> call. Setting the <c>WAYLAND_DEBUG</c> environment variable logs every
-    /// request and event to standard error.
+    /// <see cref="Roundtrip"/> call. libwayland's own <c>WAYLAND_DEBUG</c>, <c>WAYLAND_DISPLAY</c> and
+    /// <c>WAYLAND_SOCKET</c> environment variables apply.
     /// </remarks>
-    public sealed class WaylandConnection : IDisposable
+    public sealed unsafe class WaylandConnection : IDisposable
     {
-        private const int HeaderSize = 8;
-        private const uint DisplayId = 1;
+        private readonly Dictionary<nint, WaylandProxy> _proxies = new ();
+        private readonly nint _display;
+        private GCHandle _self;
+        private ExceptionDispatchInfo? _failure;
+        private int _dispatching;
 
-        // Ids from here up are allocated by the compositor.
-        private const uint FirstServerId = 0xff000000;
-
-        private readonly UnixSocket _socket;
-        private readonly Dictionary<uint, WaylandProxy> _objects = new ();
-        private readonly Stack<uint> _freeIds = new ();
-        private readonly Queue<int> _descriptors = new ();
-        private readonly byte[] _input = new byte[ushort.MaxValue + 1];
-        private readonly byte[] _output = new byte[16 * 1024];
-        private int _inputStart;
-        private int _inputEnd;
-        private int _outputLength;
-        private uint _nextId = DisplayId + 1;
-        private bool _disposed;
-
-        /// <summary>Takes ownership of a connected socket.</summary>
-        public WaylandConnection (UnixSocket socket)
+        private WaylandConnection (nint display)
         {
-            ArgumentNullException.ThrowIfNull (socket);
-            _socket = socket;
-            Tracing = !string.IsNullOrEmpty (Environment.GetEnvironmentVariable ("WAYLAND_DEBUG"));
-
-            Display = WlDisplay.Create (this, DisplayId, 1);
-            Display.Error += (target, code, message) => throw new WaylandProtocolException (
-                $"Protocol error on {target?.ToString () ?? "an unknown object"}, code {code}: {message}");
-            Display.DeleteId += ReleaseId;
+            _display = display;
+            _self = GCHandle.Alloc (this, GCHandleType.Weak);
+            Request = new WaylandRequest { Connection = this };
+            // The display is a proxy too, but libwayland keeps its events for itself.
+            Display = WlDisplay.Create (this, display, 1);
         }
 
         /// <summary>The <c>wl_display</c> object, the root of every other object.</summary>
         public WlDisplay Display { get; }
 
-        /// <summary>The socket descriptor, for an event loop to <c>poll</c> alongside its other sources.</summary>
-        public int FileDescriptor => _socket.Descriptor;
-
-        internal WaylandMessageWriter Writer { get; } = new ();
-
-        internal bool Tracing { get; }
-
-        /// <summary>Connects to the compositor named by the environment, as libwayland does.</summary>
-        public static WaylandConnection Connect ()
-        {
-            var inherited = Environment.GetEnvironmentVariable ("WAYLAND_SOCKET");
-            if (int.TryParse (inherited, out var fd)) {
-                // Child processes must not try to reuse it.
-                Environment.SetEnvironmentVariable ("WAYLAND_SOCKET", null);
-                return new WaylandConnection (UnixSocket.FromDescriptor (fd));
+        /// <summary>The <c>struct wl_display*</c>, for native libraries such as EGL and Vulkan.</summary>
+        public nint Handle {
+            get {
+                ThrowIfDisposed ();
+                return _display;
             }
-
-            var display = Environment.GetEnvironmentVariable ("WAYLAND_DISPLAY");
-            if (string.IsNullOrEmpty (display))
-                display = "wayland-0";
-
-            if (!Path.IsPathRooted (display)) {
-                var runtime = Environment.GetEnvironmentVariable ("XDG_RUNTIME_DIR");
-                if (string.IsNullOrEmpty (runtime))
-                    throw new InvalidOperationException ("XDG_RUNTIME_DIR is not set; is this a Wayland session?");
-                display = Path.Combine (runtime, display);
-            }
-
-            return new WaylandConnection (UnixSocket.Connect (display));
         }
 
-        /// <summary>Sends every buffered request.</summary>
+        /// <summary>The socket descriptor, for an event loop to <c>poll</c> alongside its other sources.</summary>
+        public int FileDescriptor => LibWayland.wl_display_get_fd (Handle);
+
+        /// <summary>True after <see cref="Dispose"/>.</summary>
+        public bool IsDisposed { get; private set; }
+
+        internal WaylandRequest Request { get; }
+
+        /// <summary>Connects to the compositor named by the environment.</summary>
+        public static WaylandConnection Connect ()
+        {
+            var display = LibWayland.wl_display_connect (null);
+            return display != 0 ? new WaylandConnection (display) : throw LibC.Error ("Connecting to the Wayland compositor");
+        }
+
+        /// <summary>Connects over an already connected socket, which the connection then owns.</summary>
+        public static WaylandConnection ConnectToDescriptor (int fd)
+        {
+            var display = LibWayland.wl_display_connect_to_fd (fd);
+            return display != 0 ? new WaylandConnection (display) : throw LibC.Error ("Connecting to the Wayland compositor");
+        }
+
+        /// <summary>Sends every buffered request, waiting if the socket is full.</summary>
         public void Flush ()
         {
-            ObjectDisposedException.ThrowIf (_disposed, this);
-            if (_outputLength > 0)
-                Write (_output.AsSpan (0, _outputLength), []);
-            _outputLength = 0;
+            ThrowIfDisposed ();
+            while (LibWayland.wl_display_flush (_display) < 0) {
+                var error = Marshal.GetLastPInvokeError ();
+                if (error == LibC.EAGAIN) {
+                    LibC.Wait (FileDescriptor, LibC.POLLOUT, -1);
+                    continue;
+                }
+
+                // A compositor that rejects something sends an error event and hangs up. That event says
+                // far more than "broken pipe", so read and process it if it is there.
+                if (error == LibC.EPIPE) {
+                    if (PrepareRead ()) {
+                        if (LibC.Wait (FileDescriptor, LibC.POLLIN, 0))
+                            _ = LibWayland.wl_display_read_events (_display);
+                        else
+                            CancelRead ();
+                    }
+
+                    _ = Pump ();
+                    Rethrow ();
+                }
+
+                throw Failure ("sending requests", error);
+            }
         }
 
         /// <summary>Dispatches events already received, without touching the socket.</summary>
         /// <returns>True if at least one was dispatched.</returns>
+        /// <remarks>An exception thrown by an event handler is rethrown from here.</remarks>
         public bool DispatchPending ()
         {
-            ObjectDisposedException.ThrowIf (_disposed, this);
-
-            var any = false;
-            while (_inputEnd - _inputStart >= HeaderSize) {
-                var header = _input.AsSpan (_inputStart);
-                var id = BinaryPrimitives.ReadUInt32LittleEndian (header);
-                var word = BinaryPrimitives.ReadUInt32LittleEndian (header.Slice (4));
-                var size = (int) (word >> 16);
-                if (size < HeaderSize || size % 4 != 0)
-                    throw new WaylandProtocolException ($"Invalid message size {size}.");
-                if (_inputEnd - _inputStart < size)
-                    break;
-
-                // Copied out before dispatching: a handler may run a nested loop (a modal dialog),
-                // which reads into the input buffer while this message is still in use.
-                var length = size - HeaderSize;
-                var body = ArrayPool<byte>.Shared.Rent (Math.Max (1, length));
-                _input.AsSpan (_inputStart + HeaderSize, length).CopyTo (body);
-                _inputStart += size;
-                any = true;
-
-                try {
-                    if (_objects.TryGetValue (id, out var target)) {
-                        var reader = new WaylandMessageReader (body.AsSpan (0, length));
-                        target.Dispatch ((ushort) word, ref reader);
-                    }
-                } finally {
-                    ArrayPool<byte>.Shared.Return (body);
-                }
-            }
-
-            return any;
+            ThrowIfDisposed ();
+            var count = Pump ();
+            Rethrow ();
+            if (IsDisposed)
+                return true;
+            return count >= 0 ? count > 0 : throw Failure ("dispatching events");
         }
 
         /// <summary>
-        /// Reads from the socket once, blocking if there is nothing there. Follow with
-        /// <see cref="DispatchPending"/>.
+        /// Announces an intention to read, before waiting on <see cref="FileDescriptor"/>. False means events
+        /// are already queued: dispatch them first. After true, call exactly one of <see cref="ReadEvents"/>
+        /// or <see cref="CancelRead"/>.
         /// </summary>
+        public bool PrepareRead () => LibWayland.wl_display_prepare_read (Handle) == 0;
+
+        /// <summary>Reads what is on the socket. Follow with <see cref="DispatchPending"/>.</summary>
         public void ReadEvents ()
         {
-            ObjectDisposedException.ThrowIf (_disposed, this);
+            if (LibWayland.wl_display_read_events (Handle) < 0)
+                throw Failure ("reading events");
 
-            if (_inputStart > 0) {
-                _input.AsSpan (_inputStart, _inputEnd - _inputStart).CopyTo (_input);
-                _inputEnd -= _inputStart;
-                _inputStart = 0;
-            }
-
-            var read = _socket.Receive (_input.AsSpan (_inputEnd), _descriptors);
-            if (read == 0)
-                throw new IOException ("The compositor closed the connection.");
-
-            _inputEnd += read;
+            // A protocol error arrives as an event that libwayland consumes itself.
+            if (LibWayland.wl_display_get_error (_display) != 0)
+                throw Failure ("reading events");
         }
+
+        /// <summary>Withdraws <see cref="PrepareRead"/>.</summary>
+        public void CancelRead () => LibWayland.wl_display_cancel_read (Handle);
 
         /// <summary>Sends buffered requests, then dispatches events, waiting for some if none are queued.</summary>
         /// <param name="timeoutMilliseconds">How long to wait for data, or -1 to wait indefinitely.</param>
         /// <returns>False if nothing arrived before the timeout.</returns>
         public bool Dispatch (int timeoutMilliseconds = -1)
         {
-            if (!DispatchPending ()) {
-                Flush ();
-                if (!_socket.WaitForData (timeoutMilliseconds))
-                    return false;
+            if (!DispatchPending () && PrepareRead ()) {
+                var read = false;
+                try {
+                    Flush ();
+                    if (!LibC.Wait (FileDescriptor, LibC.POLLIN, timeoutMilliseconds))
+                        return false;
 
-                ReadEvents ();
-                DispatchPending ();
+                    read = true;
+                    ReadEvents ();
+                } finally {
+                    if (!read && !IsDisposed)
+                        CancelRead ();
+                }
+
+                if (!IsDisposed)
+                    DispatchPending ();
             }
 
             // Whatever the handlers asked for, such as a pong, should not wait for the next call.
-            Flush ();
+            if (!IsDisposed)
+                Flush ();
             return true;
         }
 
@@ -182,88 +171,91 @@ namespace Majorsilence.Wayland
         }
 
         /// <inheritdoc/>
+        /// <remarks>Safe from an event handler: the disconnect happens when dispatching returns.</remarks>
         public void Dispose ()
         {
-            if (_disposed)
+            if (IsDisposed)
                 return;
 
-            _disposed = true;
-            while (_descriptors.TryDequeue (out var fd))
-                CloseDescriptor (fd);
-            _socket.Dispose ();
+            IsDisposed = true;
+            if (_dispatching == 0)
+                Disconnect ();
         }
 
-        internal uint NextId () => _freeIds.TryPeek (out var free) ? free : _nextId;
+        // libwayland is still using the display and its proxies while it dispatches.
+        private int Pump ()
+        {
+            _dispatching++;
+            try {
+                return LibWayland.wl_display_dispatch_pending (_display);
+            } finally {
+                if (--_dispatching == 0 && IsDisposed)
+                    Disconnect ();
+            }
+        }
+
+        private void Disconnect ()
+        {
+            foreach (var proxy in _proxies.Values)
+                if (proxy != Display)
+                    proxy.Abandon ();
+            _proxies.Clear ();
+
+            LibWayland.wl_display_disconnect (_display);
+            _self.Free ();
+        }
+
+        internal void ThrowIfDisposed () => ObjectDisposedException.ThrowIf (IsDisposed, this);
 
         internal void Register (WaylandProxy proxy)
         {
-            var id = proxy.Id;
-            if (id < FirstServerId && id != DisplayId) {
-                if (_freeIds.TryPeek (out var free) && free == id)
-                    _freeIds.Pop ();
-                else if (id == _nextId)
-                    _nextId++;
-                else
-                    throw new InvalidOperationException ($"Object id {id} was not the next one to allocate.");
+            _proxies[proxy.Handle] = proxy;
+            if (proxy.Handle != _display
+                && LibWayland.wl_proxy_add_dispatcher (proxy.Handle, &Dispatcher, GCHandle.ToIntPtr (_self), 0) != 0)
+                throw new InvalidOperationException ($"{proxy} already has a listener.");
+        }
+
+        internal void Forget (WaylandProxy proxy) => _proxies.Remove (proxy.Handle);
+
+        internal WaylandProxy? Find (nint handle) => _proxies.GetValueOrDefault (handle);
+
+        internal Exception Failure (string operation, int fallback = 0)
+        {
+            var error = LibWayland.wl_display_get_error (_display);
+            if (error == LibC.EPROTO) {
+                LibWayland.Interface* failed = null;
+                uint id = 0;
+                var code = LibWayland.wl_display_get_protocol_error (_display, &failed, &id);
+                var name = failed is null ? "an unknown object" : Marshal.PtrToStringUTF8 ((nint) failed->Name);
+                // libwayland logs the compositor's message itself, to standard error.
+                return new WaylandProtocolException ($"Protocol error on {name}@{id}, code {code}, while {operation}.");
             }
 
-            // A destroyed object stays registered until its id is reused, so that events still in flight
-            // for it are decoded and their descriptors consumed.
-            _objects[id] = proxy;
+            return LibC.Error (char.ToUpperInvariant (operation[0]) + operation.Substring (1), error != 0 ? error : fallback);
         }
 
-        internal WaylandProxy? Find (uint id)
-            => _objects.TryGetValue (id, out var proxy) && !proxy.IsDestroyed ? proxy : null;
-
-        internal int TakeDescriptor ()
-            => _descriptors.TryDequeue (out var fd)
-                ? fd
-                : throw new WaylandProtocolException ("An event is missing its file descriptor.");
-
-        internal static void CloseDescriptor (int fd) => _ = LibC.Close (fd);
-
-        internal void Send ()
+        private void Rethrow ()
         {
-            ObjectDisposedException.ThrowIf (_disposed, this);
-            var message = Writer.Complete ();
-
-            // Descriptors are sent immediately rather than buffered, so the caller may close theirs as soon
-            // as the request returns.
-            if (!Writer.Descriptors.IsEmpty) {
-                Flush ();
-                Write (message, Writer.Descriptors);
-                return;
-            }
-
-            if (_outputLength + message.Length > _output.Length)
-                Flush ();
-            message.CopyTo (_output.AsSpan (_outputLength));
-            _outputLength += message.Length;
+            var failure = _failure;
+            _failure = null;
+            failure?.Throw ();
         }
 
-        internal void Trace (string line) => Console.Error.WriteLine ($"[{GetHashCode () & 0xffff:x4}] {line}");
-
-        private void ReleaseId (uint id)
+        // Called by libwayland for every event. Exceptions must not cross back into C, so the first one is
+        // kept and rethrown when the dispatch returns.
+        [UnmanagedCallersOnly]
+        private static int Dispatcher (nint implementation, nint target, uint opcode, nint message, LibWayland.Argument* arguments)
         {
-            if (id != DisplayId && _objects.Remove (id))
-                _freeIds.Push (id);
-        }
+            if (GCHandle.FromIntPtr (implementation).Target is not WaylandConnection { IsDisposed: false } connection)
+                return 0;
 
-        private void Write (ReadOnlySpan<byte> data, ReadOnlySpan<int> descriptors)
-        {
             try {
-                _socket.Send (data, descriptors);
-            } catch (IOException) {
-                // A compositor that rejects something sends an error event and hangs up. That event says
-                // far more than "broken pipe", so surface it if it is there.
-                _outputLength = 0;
-                while (_socket.WaitForData (0)) {
-                    ReadEvents ();
-                    DispatchPending ();
-                }
-
-                throw;
+                connection.Find (target)?.Dispatch (opcode, new WaylandEvent (connection, arguments));
+            } catch (Exception ex) {
+                connection._failure ??= ExceptionDispatchInfo.Capture (ex);
             }
+
+            return 0;
         }
     }
 }

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Wayland.Windowing\Majorsilence.Wayland.Windowing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The wire codec the fake compositors speak, shared with the library tests. -->
+    <Compile Include="..\Majorsilence.Wayland.Tests\Wire\*.cs" LinkBase="Wire" />
+    <!-- The fake compositor decodes requests from the same definitions the bindings come from. -->
+    <None Include="..\..\protocols\*.xml" LinkBase="protocols" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

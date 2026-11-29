@@ -2,53 +2,25 @@ using System.Runtime.InteropServices;
 
 namespace Majorsilence.Wayland
 {
-    // The system calls .NET does not expose: descriptor passing over a Unix socket and shared memory.
+    // The system calls .NET does not expose: shared memory, mapping and waiting on descriptors.
     // Constants and struct layouts are those of 64-bit Linux (x86_64 and aarch64 agree on all of them).
     internal static unsafe partial class LibC
     {
         private const string Library = "libc";
 
-        public const int AF_UNIX = 1;
-        public const int SOCK_STREAM = 1;
-        public const int SOCK_CLOEXEC = 0x80000;
-        public const int SOL_SOCKET = 1;
-        public const int SCM_RIGHTS = 1;
-        public const int MSG_CTRUNC = 0x8;
-        public const int MSG_NOSIGNAL = 0x4000;
-        public const int MSG_CMSG_CLOEXEC = 0x40000000;
         public const short POLLIN = 0x1;
+        public const short POLLOUT = 0x4;
         public const int EINTR = 4;
+        public const int EAGAIN = 11;
+        public const int EPIPE = 32;
+        public const int EPROTO = 71;
         public const uint MFD_CLOEXEC = 0x1;
         public const int PROT_READ = 0x1;
         public const int PROT_WRITE = 0x2;
         public const int MAP_SHARED = 0x1;
-
-        [StructLayout (LayoutKind.Sequential)]
-        public struct IoVec
-        {
-            public void* Base;
-            public nuint Length;
-        }
-
-        [StructLayout (LayoutKind.Sequential)]
-        public struct MsgHdr
-        {
-            public void* Name;
-            public uint NameLength;
-            public IoVec* Iov;
-            public nuint IovLength;
-            public void* Control;
-            public nuint ControlLength;
-            public int Flags;
-        }
-
-        [StructLayout (LayoutKind.Sequential)]
-        public struct CMsgHdr
-        {
-            public nuint Length;
-            public int Level;
-            public int Type;
-        }
+        public const int MAP_PRIVATE = 0x2;
+        public const int EFD_CLOEXEC = 0x80000;
+        public const int EFD_NONBLOCK = 0x800;
 
         [StructLayout (LayoutKind.Sequential)]
         public struct PollFd
@@ -57,21 +29,6 @@ namespace Majorsilence.Wayland
             public short Events;
             public short ReturnedEvents;
         }
-
-        [LibraryImport (Library, EntryPoint = "socket", SetLastError = true)]
-        public static partial int Socket (int domain, int type, int protocol);
-
-        [LibraryImport (Library, EntryPoint = "socketpair", SetLastError = true)]
-        public static partial int SocketPair (int domain, int type, int protocol, int* fds);
-
-        [LibraryImport (Library, EntryPoint = "connect", SetLastError = true)]
-        public static partial int Connect (int fd, byte* address, uint addressLength);
-
-        [LibraryImport (Library, EntryPoint = "sendmsg", SetLastError = true)]
-        public static partial nint SendMsg (int fd, MsgHdr* message, int flags);
-
-        [LibraryImport (Library, EntryPoint = "recvmsg", SetLastError = true)]
-        public static partial nint RecvMsg (int fd, MsgHdr* message, int flags);
 
         [LibraryImport (Library, EntryPoint = "poll", SetLastError = true)]
         public static partial int Poll (PollFd* fds, nuint count, int timeoutMilliseconds);
@@ -91,10 +48,35 @@ namespace Majorsilence.Wayland
         [LibraryImport (Library, EntryPoint = "munmap", SetLastError = true)]
         public static partial int Munmap (nint address, nuint length);
 
-        public static IOException Error (string operation)
+        [LibraryImport (Library, EntryPoint = "eventfd", SetLastError = true)]
+        public static partial int EventFd (uint initialValue, int flags);
+
+        [LibraryImport (Library, EntryPoint = "read", SetLastError = true)]
+        public static partial nint Read (int fd, void* buffer, nuint count);
+
+        [LibraryImport (Library, EntryPoint = "write", SetLastError = true)]
+        public static partial nint Write (int fd, void* buffer, nuint count);
+
+        public static IOException Error (string operation) => Error (operation, Marshal.GetLastPInvokeError ());
+
+        public static IOException Error (string operation, int error)
+            => new ($"{operation} failed: {Marshal.GetPInvokeErrorMessage (error)} (errno {error}).");
+
+        // Waits for one descriptor, riding out interrupting signals.
+        public static bool Wait (int fd, short events, int timeoutMilliseconds)
         {
-            var error = Marshal.GetLastPInvokeError ();
-            return new IOException ($"{operation} failed: {Marshal.GetPInvokeErrorMessage (error)} (errno {error}).");
+            var poll = new PollFd { Fd = fd, Events = events };
+            var started = Environment.TickCount64;
+            var remaining = timeoutMilliseconds;
+            while (true) {
+                var result = Poll (&poll, 1, remaining);
+                if (result >= 0)
+                    return result > 0;
+                if (Marshal.GetLastPInvokeError () != EINTR)
+                    throw Error ("poll");
+                if (timeoutMilliseconds >= 0)
+                    remaining = (int) Math.Max (0, timeoutMilliseconds - (Environment.TickCount64 - started));
+            }
         }
     }
 }

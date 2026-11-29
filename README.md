@@ -1,22 +1,47 @@
 # Majorsilence.Wayland
 
-A Wayland stack written in C# for Native AOT: a client library, a windowing layer, a
-[Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell.
-It speaks the Wayland wire protocol itself and does not use libwayland.
+A Wayland stack written in C# for Native AOT: client bindings, a windowing layer, and later a
+[Majorsilence.Forms](https://forms.majorsilence.com) backend, compositor and desktop shell. It runs on the
+system's libwayland-client; everything above that is C#, with no C code of our own.
 
-**Status: phase 1.** There is a transport, a client connection and typed bindings generated from the
-protocol XML, with a sample that shows one window. There is no windowing API yet, and no server side.
+**Status: phase 2.** There are generated bindings and a windowing layer. There is no Forms backend,
+clipboard, drag and drop or input method support yet, and no server side.
 
-Requires 64-bit Linux and the .NET 10 SDK.
+Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
 ```bash
 dotnet test -c Release
-dotnet run --project samples/Spike              # opens a window; close with Alt+F4
-dotnet publish samples/Spike -c Release -r linux-x64 -o publish   # needs clang and zlib1g-dev
-build/smoke.sh ./publish/Spike                  # runs it under headless Weston and Sway
+dotnet run --project samples/Demo                 # title bar, input, cursors, right-click menu
+dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs clang and zlib1g-dev
+build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
 ```
 
-## Using the bindings
+| Project | What it is |
+|---|---|
+| `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
+| `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
+| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, cursors, scaling |
+
+## Windows
+
+```csharp
+using var system = WindowSystem.Connect ();
+var window = system.CreateToplevel ();
+window.Title = "Hello";
+window.Render += frame => { /* draw premultiplied BGRA into frame.Pixels */ };
+window.CloseRequested += system.Loop.Stop;
+window.Show ();
+system.Loop.Run ();
+```
+
+- One thread creates and uses everything; `EventLoop.Post` is the way in from others.
+- Sizes and pointer positions are logical units; `Frame` is in physical pixels at `Frame.Scale`.
+- Draw the whole frame each time; buffers are reused without their old contents being meaningful.
+- GNOME draws no title bars for applications, so a basic one (no title text) is drawn here. Set
+  `Decorations = DecorationMode.None` to draw your own.
+- Wayland does not let an application position its windows or restore a minimized one.
+
+## Bindings
 
 ```csharp
 using var connection = WaylandConnection.Connect ();
@@ -32,11 +57,10 @@ var compositor = registry.Bind<WlCompositor> (found.Name, Math.Min (found.Versio
 var surface = compositor.CreateSurface ();
 ```
 
-Requests are methods and events are C# events. Requests are buffered until `Flush`, `Dispatch` or
-`Roundtrip`. One thread owns a connection. Set `WAYLAND_DEBUG=1` to log the traffic.
-
-A file descriptor received in an event belongs to the subscriber, which must close it; with no
-subscriber it is closed for you.
+Requests are methods and events are C# events. An exception thrown by a handler comes out of `Dispatch`.
+A file descriptor received in an event belongs to the subscriber, which must close it; with no subscriber
+it is closed for you. `WaylandConnection.Handle` and `WaylandProxy.Handle` are the native pointers, for
+EGL or Vulkan. `WAYLAND_DEBUG=1` logs the traffic.
 
 ## Adding a protocol
 

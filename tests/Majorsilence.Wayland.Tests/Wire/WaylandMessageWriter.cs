@@ -1,14 +1,14 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Majorsilence.Wayland
+namespace Majorsilence.Wayland.Tests.Wire
 {
     /// <summary>
     /// Builds one message: an 8-byte header (object id, then size and opcode) followed by 32-bit aligned
     /// arguments. Reused between messages so that sending does not allocate.
     /// </summary>
     /// <remarks>Only little-endian hosts are supported, so host byte order is written as little-endian.</remarks>
-    public sealed class WaylandMessageWriter
+    internal sealed class WaylandMessageWriter
     {
         // The size field is 16 bits, and libwayland refuses anything over 4096 by default.
         private const int MaxMessageSize = 4096;

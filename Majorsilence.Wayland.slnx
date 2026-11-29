@@ -1,12 +1,15 @@
 <Solution>
   <Folder Name="/samples/">
+    <Project Path="samples/Demo/Demo.csproj" />
     <Project Path="samples/Spike/Spike.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Majorsilence.Wayland.Generator/Majorsilence.Wayland.Generator.csproj" />
+    <Project Path="src/Majorsilence.Wayland.Windowing/Majorsilence.Wayland.Windowing.csproj" />
     <Project Path="src/Majorsilence.Wayland/Majorsilence.Wayland.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Majorsilence.Wayland.Tests/Majorsilence.Wayland.Tests.csproj" />
+    <Project Path="tests/Majorsilence.Wayland.Windowing.Tests/Majorsilence.Wayland.Windowing.Tests.csproj" />
   </Folder>
 </Solution>

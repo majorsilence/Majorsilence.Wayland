@@ -1,3 +1,4 @@
+using Majorsilence.Wayland.Tests.Wire;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace Majorsilence.Wayland.Tests
     public class TransportTests
     {
         [Fact]
-        public void Descriptor_arrives_and_refers_to_the_same_memory ()
+        public void Shared_memory_is_the_same_memory_for_whoever_receives_the_descriptor ()
         {
             var (near, far) = UnixSocket.CreatePair ();
             using var _ = near;
@@ -15,52 +16,31 @@ namespace Majorsilence.Wayland.Tests
             "shared"u8.CopyTo (memory.AsSpan ());
 
             near.Send ([1, 2, 3, 4], [memory.Descriptor]);
-            var buffer = new byte[64];
             var descriptors = new Queue<int> ();
-            var read = far.Receive (buffer, descriptors);
+            far.Receive (new byte[64], descriptors);
 
-            Assert.Equal (4, read);
-            var received = Assert.Single (descriptors);
-            Assert.NotEqual (memory.Descriptor, received);
-
-            using var handle = new SafeFileHandle (received, ownsHandle: true);
+            using var handle = new SafeFileHandle (Assert.Single (descriptors), ownsHandle: true);
             var contents = new byte[6];
             RandomAccess.Read (handle, contents, 0);
             Assert.Equal ("shared"u8.ToArray (), contents);
         }
 
-        // The peer sends one event a byte at a time, so the connection has to reassemble it across reads.
-        [Fact]
-        public async Task Message_split_across_reads_is_delivered_whole ()
-        {
-            using var fake = new FakeCompositor ();
-            var values = new List<uint> ();
-            var callback = fake.Client.Display.Sync ();
-            callback.Done += values.Add;
-            var message = new WaylandMessageWriter ().Begin (callback.Id, 0).UInt (0x01020304).Complete ().ToArray ();
-
-            var sender = Task.Run (() => {
-                foreach (var b in message) {
-                    fake.Socket.Send ([b], []);
-                    Thread.Sleep (2);
-                }
-            }, TestContext.Current.CancellationToken);
-
-            while (values.Count == 0)
-                fake.Dispatch ();
-            await sender;
-
-            Assert.Equal (0x01020304u, Assert.Single (values));
-        }
-
         [Fact]
         public void Closed_connection_is_reported ()
         {
-            var (near, far) = UnixSocket.CreatePair ();
-            using var connection = new WaylandConnection (near);
-            far.Dispose ();
+            using var fake = new FakeCompositor ();
+            fake.Socket.Dispose ();
 
-            Assert.Throws<IOException> (() => connection.Dispatch (1000));
+            Assert.Throws<IOException> (() => fake.Client.Dispatch (1000));
+        }
+
+        [Fact]
+        public void Silence_is_a_timeout ()
+        {
+            using var fake = new FakeCompositor ();
+
+            Assert.False (fake.Client.Dispatch (20));
+            Assert.Throws<TimeoutException> (() => fake.Client.Roundtrip (50));
         }
     }
 }

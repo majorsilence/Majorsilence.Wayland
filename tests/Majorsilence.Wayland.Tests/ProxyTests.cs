@@ -1,4 +1,5 @@
 using Majorsilence.Wayland.Protocols;
+using Majorsilence.Wayland.Tests.Wire;
 using Xunit;
 
 namespace Majorsilence.Wayland.Tests
@@ -84,22 +85,6 @@ namespace Majorsilence.Wayland.Tests
             var next = registry.Bind<WlCompositor> (1, 4);
 
             Assert.Equal (registry.Id + 1, next.Id);
-        }
-
-        [Fact]
-        public void Ids_are_reused_only_after_delete_id ()
-        {
-            using var fake = new FakeCompositor ();
-            var manager = fake.BindManager ();
-            var first = manager.CreateWidget (null);
-            first.Destroy ();
-            var second = manager.CreateWidget (null);
-            Assert.NotEqual (first.Id, second.Id);
-
-            fake.Send (1, 1, w => w.UInt (first.Id));   // wl_display.delete_id
-            fake.Dispatch ();
-
-            Assert.Equal (first.Id, manager.CreateWidget (null).Id);
         }
 
         [Fact]
@@ -201,24 +186,6 @@ namespace Majorsilence.Wayland.Tests
         }
 
         [Fact]
-        public void An_object_created_for_a_destroyed_parent_is_discarded ()
-        {
-            using var fake = new FakeCompositor ();
-            var widget = fake.CreateWidget ();
-            var manager = fake.BindManager ();
-            var probe = manager.CreateWidget (null);
-            MswtWidget? other = widget;
-            probe.Values += (_, _, _, _, _, _, o) => other = o;
-            widget.Destroy ();
-
-            fake.Send (widget.Id, 2, w => w.UInt (0xff000000));
-            fake.Send (probe.Id, 0, w => w.Int (0).Fixed (0).String ("").NullString ().Array ([]).UInt (0).UInt (0xff000000));
-            fake.Dispatch ();
-
-            Assert.Null (other);
-        }
-
-        [Fact]
         public void A_destructor_event_destroys_the_object ()
         {
             using var fake = new FakeCompositor ();
@@ -231,57 +198,134 @@ namespace Majorsilence.Wayland.Tests
         }
 
         [Fact]
-        public void An_unknown_event_is_a_protocol_error ()
+        public void An_unknown_event_fails_the_connection ()
         {
             using var fake = new FakeCompositor ();
             var widget = fake.CreateWidget ();
 
             fake.Send (widget.Id, 99);
 
-            Assert.Throws<WaylandProtocolException> (() => fake.Client.Dispatch (1000));
+            Assert.Throws<IOException> (() => fake.Client.Dispatch (1000));
         }
 
         [Fact]
-        public void Display_error_is_reported ()
+        public void A_protocol_error_names_the_object_and_code ()
         {
             using var fake = new FakeCompositor ();
-            fake.Send (1, 0, w => w.UInt (1).UInt (2).String ("bad buffer"));
+            var widget = fake.CreateWidget ();
+            fake.Send (1, 0, w => w.UInt (widget.Id).UInt (7).String ("bad widget"));   // wl_display.error
 
             var thrown = Assert.Throws<WaylandProtocolException> (() => fake.Client.Dispatch (1000));
 
-            Assert.Contains ("bad buffer", thrown.Message);
-            Assert.Contains ("wl_display@1", thrown.Message);
+            Assert.Contains ($"mswt_widget@{widget.Id}", thrown.Message);
+            Assert.Contains ("code 7", thrown.Message);
         }
 
         [Fact]
         public void An_error_sent_before_hanging_up_is_reported_when_flushing ()
         {
             using var fake = new FakeCompositor ();
-            fake.Client.Display.GetRegistry ();
-            fake.Send (1, 0, w => w.UInt (1).UInt (2).String ("go away"));
+            var widget = fake.CreateWidget ();
+            widget.Interface (1);
+            fake.Send (1, 0, w => w.UInt (widget.Id).UInt (3).String ("go away"));
             fake.Socket.Dispose ();
 
             var thrown = Assert.Throws<WaylandProtocolException> (fake.Client.Flush);
 
-            Assert.Contains ("go away", thrown.Message);
+            Assert.Contains ("code 3", thrown.Message);
+        }
+
+        [Fact]
+        public void An_exception_from_a_handler_surfaces_from_dispatch_and_the_connection_survives ()
+        {
+            using var fake = new FakeCompositor ();
+            var widget = fake.CreateWidget ();
+            var raised = 0;
+            widget.NewerEvent += () => {
+                if (++raised == 1)
+                    throw new NotSupportedException ("from a handler");
+            };
+
+            fake.Send (widget.Id, 3);
+            var thrown = Assert.Throws<NotSupportedException> (() => fake.Client.Dispatch (1000));
+            fake.Send (widget.Id, 3);
+            fake.Dispatch ();
+
+            Assert.Equal ("from a handler", thrown.Message);
+            Assert.Equal (2, raised);
+        }
+
+        [Fact]
+        public void A_handler_can_dispatch_again ()
+        {
+            using var fake = new FakeCompositor ();
+            var widget = fake.CreateWidget ();
+            var seen = new List<string> ();
+            widget.NewerEvent += () => {
+                seen.Add ("outer");
+                fake.Send (widget.Id, 2, w => w.UInt (0xff000000));
+                fake.Dispatch ();   // as a modal dialog's loop would
+                seen.Add ("outer done");
+            };
+            widget.Child += _ => seen.Add ("inner");
+
+            fake.Send (widget.Id, 3);
+            fake.Dispatch ();
+
+            Assert.Equal (["outer", "inner", "outer done"], seen);
+        }
+
+        [Fact]
+        public void After_disconnecting_requests_throw_and_destroying_does_nothing ()
+        {
+            using var fake = new FakeCompositor ();
+            var widget = fake.CreateWidget ();
+
+            fake.Client.Dispose ();
+
+            Assert.True (widget.IsDestroyed);
+            widget.Destroy ();
+            Assert.Throws<ObjectDisposedException> (widget.Newer);
+        }
+
+        [Fact]
+        public void A_handler_can_disconnect ()
+        {
+            using var fake = new FakeCompositor ();
+            var widget = fake.CreateWidget ();
+            var raised = 0;
+            widget.NewerEvent += () => {
+                raised++;
+                fake.Client.Dispose ();
+            };
+
+            fake.Send (widget.Id, 3);
+            fake.Send (widget.Id, 3);   // already received, but nobody is listening any more
+            fake.Dispatch ();
+
+            Assert.Equal (1, raised);
+            Assert.True (widget.IsDestroyed);
+            Assert.Throws<ObjectDisposedException> (() => fake.Client.Dispatch (10));
         }
 
         // An interface whose name cannot fit in a message.
         private sealed class LongName : WaylandProxy, IWaylandProxy<LongName>
         {
-            private LongName (WaylandConnection connection, uint id, uint version) : base (connection, id, version) { }
+            private static readonly WaylandInterface s_descriptor = new ("long", 1, static () => [], static () => []);
+
+            private LongName (WaylandConnection connection, nint handle, uint version) : base (connection, handle, version) { }
 
             public static string InterfaceName => new ('x', 5000);
 
             public static uint InterfaceVersion => 1;
 
+            public static WaylandInterface Descriptor => s_descriptor;
+
             public override string ProtocolName => "long";
 
-            public static LongName Create (WaylandConnection connection, uint id, uint version) => new (connection, id, version);
+            public static LongName Create (WaylandConnection connection, nint handle, uint version) => new (connection, handle, version);
 
-            protected override void DispatchEvent (ushort opcode, ref WaylandMessageReader reader) { }
-
-            protected override string GetMessageName (bool isEvent, ushort opcode) => "none";
+            protected override void DispatchEvent (uint opcode, in WaylandEvent message) { }
         }
     }
 }

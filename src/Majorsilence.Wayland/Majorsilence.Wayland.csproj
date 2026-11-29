@@ -5,10 +5,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
+    <!-- Needs libwayland-client.so.0 at run time. -->
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Wayland.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing" />
+    <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing.Tests" />
   </ItemGroup>
 
   <ItemGroup>

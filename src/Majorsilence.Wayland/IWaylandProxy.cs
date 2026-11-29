@@ -12,7 +12,10 @@ namespace Majorsilence.Wayland
         /// <summary>The highest version these bindings were generated from.</summary>
         static abstract uint InterfaceVersion { get; }
 
-        /// <summary>Wraps an object id.</summary>
-        static abstract TSelf Create (WaylandConnection connection, uint id, uint version);
+        /// <summary>The description libwayland needs.</summary>
+        static abstract WaylandInterface Descriptor { get; }
+
+        /// <summary>Wraps a <c>wl_proxy</c> that libwayland created.</summary>
+        static abstract TSelf Create (WaylandConnection connection, nint handle, uint version);
     }
 }

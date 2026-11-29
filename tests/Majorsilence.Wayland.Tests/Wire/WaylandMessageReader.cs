@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Majorsilence.Wayland
+namespace Majorsilence.Wayland.Tests.Wire
 {
     /// <summary>Reads the arguments of one received message, in order.</summary>
-    public ref struct WaylandMessageReader
+    internal ref struct WaylandMessageReader
     {
         private ReadOnlySpan<byte> _remaining;
 

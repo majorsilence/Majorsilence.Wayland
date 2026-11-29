@@ -12,10 +12,10 @@ namespace Majorsilence.Wayland.Generator
 
         // Members a generated class already has, which a request or event may not reuse.
         private static readonly string[] reserved = {
-            "Connection", "Id", "Version", "IsDestroyed", "ProtocolName", "InterfaceName", "InterfaceVersion",
-            "Create", "ToString", "Equals", "GetHashCode", "GetType", "DispatchEvent", "GetMessageName",
-            "BeginRequest", "SendRequest", "NextId", "IdOf", "Lookup", "TakeDescriptor", "CloseDescriptor",
-            "MarkDestroyed", "Discard"
+            "Connection", "Handle", "Id", "Version", "IsDestroyed", "IsGone", "ProtocolName", "InterfaceName",
+            "InterfaceVersion", "Descriptor", "Create", "ToString", "Equals", "GetHashCode", "GetType",
+            "DispatchEvent", "BeginRequest", "SendRequest", "SendDestructor", "SendConstructor",
+            "CloseDescriptor", "DestroyAfterEvent"
         };
 
         private static readonly char[] whitespace = { ' ', '\t', '\r', '\n' };
@@ -97,14 +97,15 @@ namespace Majorsilence.Wayland.Generator
             Doc (1, _interface.Summary, _interface.Name);
             Line (1, $"public sealed partial class {_class} : {Runtime}WaylandProxy, {Runtime}IWaylandProxy<{_class}>");
             Line (1, "{");
-            Line (2, $"private {_class} ({Runtime}WaylandConnection connection, uint id, uint version) : base (connection, id, version) {{ }}");
+            Line (2, $"private {_class} ({Runtime}WaylandConnection connection, nint handle, uint version) : base (connection, handle, version) {{ }}");
             Line (0, "");
             Line (2, "/// <inheritdoc/>");
             Line (2, $"public static string InterfaceName => \"{_interface.Name}\";");
             Line (2, "/// <inheritdoc/>");
             Line (2, $"public static uint InterfaceVersion => {_interface.Version};");
             Line (2, "/// <inheritdoc/>");
-            Line (2, $"public static {_class} Create ({Runtime}WaylandConnection connection, uint id, uint version) => new {_class} (connection, id, version);");
+            Line (2, $"public static {_class} Create ({Runtime}WaylandConnection connection, nint handle, uint version) => new {_class} (connection, handle, version);");
+            EmitDescriptor ();
             Line (2, "/// <inheritdoc/>");
             Line (2, "public override string ProtocolName => InterfaceName;");
 
@@ -114,7 +115,6 @@ namespace Majorsilence.Wayland.Generator
                 EmitRequest (_interface.Requests[i], i, requests[i]);
 
             EmitDispatch (events);
-            EmitMessageNames ();
             Line (1, "}");
             Line (0, "");
         }
@@ -195,9 +195,9 @@ namespace Majorsilence.Wayland.Generator
             Line (2, signature);
             Line (2, "{");
 
-            // Destroying twice is harmless, which makes cleanup code simpler.
+            // Destroying twice, or after disconnecting, is harmless, which makes cleanup code simpler.
             if (message.IsDestructor && created is null) {
-                Line (3, "if (IsDestroyed)");
+                Line (3, "if (IsGone)");
                 Line (4, "return;");
             }
 
@@ -205,10 +205,7 @@ namespace Majorsilence.Wayland.Generator
                 if (argument != created && !argument.AllowNull && argument.Type is "string" or "object")
                     Line (3, $"global::System.ArgumentNullException.ThrowIfNull ({Names.Camel (argument.Name)});");
 
-            if (created is not null)
-                Line (3, "var __id = NextId ();");
-
-            Line (3, $"var __writer = BeginRequest ({opcode}, {message.Since});");
+            Line (3, $"var __request = BeginRequest ({opcode}, {message.Since});");
             foreach (var argument in message.Arguments) {
                 var value = Names.Camel (argument.Name);
                 var write = argument.Type switch {
@@ -217,50 +214,103 @@ namespace Majorsilence.Wayland.Generator
                     "fixed" => $"Fixed ({value})",
                     "fd" => $"Descriptor ({value})",
                     "array" => $"Array ({value})",
-                    "object" => $"UInt (IdOf ({value}))",
+                    "object" => $"Object ({value})",
                     "string" => $"String ({value})",
-                    _ => "UInt (__id)"
+                    _ => "NewId ()"
                 };
 
                 if (argument == created && generic)
-                    Line (3, "__writer.String (T.InterfaceName).UInt (version).UInt (__id);");
+                    // On the wire an untyped new_id is preceded by the interface name and version.
+                    Line (3, "__request.String (T.InterfaceName).UInt (version).NewId ();");
                 else if (argument.Type == "string" && argument.AllowNull) {
                     Line (3, $"if ({value} is null)");
-                    Line (4, "__writer.NullString ();");
+                    Line (4, "__request.NullString ();");
                     Line (3, "else");
-                    Line (4, $"__writer.String ({value});");
+                    Line (4, $"__request.String ({value});");
                 } else
-                    Line (3, $"__writer.{write};");
+                    Line (3, $"__request.{write};");
             }
 
-            // The new object takes its id only now that the whole message encoded.
-            if (created is not null)
-                Line (3, generic
-                    ? "var __created = T.Create (Connection, __id, version);"
-                    : $"var __created = {ProxyType (created)}.Create (Connection, __id, Version);");
+            if (generic) {
+                Line (3, "var __handle = SendConstructor (__request, T.Descriptor, version);");
+                Line (3, "return T.Create (Connection, __handle, version);");
+            } else if (created is not null) {
+                var type = ProxyType (created);
+                Line (3, $"var __handle = SendConstructor (__request, {type}.Descriptor, Version);");
+                if (message.IsDestructor)
+                    throw new System.IO.InvalidDataException ($"'{message.Name}' both creates and destroys.");
+                Line (3, $"return {type}.Create (Connection, __handle, Version);");
+            } else {
+                Line (3, message.IsDestructor ? "SendDestructor (__request);" : "SendRequest (__request);");
+            }
 
-            Line (3, "SendRequest ();");
-            if (message.IsDestructor)
-                Line (3, "MarkDestroyed ();");
-            if (created is not null)
-                Line (3, "return __created;");
             Line (2, "}");
+        }
+
+        // The tables wayland-scanner would emit as C.
+        private void EmitDescriptor ()
+        {
+            Line (0, "");
+            Line (2, $"private static readonly {Runtime}WaylandInterface s_descriptor = new {Runtime}WaylandInterface (");
+            Line (3, $"\"{_interface.Name}\", {_interface.Version},");
+            Messages (_interface.Requests, ",");
+            Messages (_interface.Events, ");");
+            Line (0, "");
+            Line (2, "/// <inheritdoc/>");
+            Line (2, $"public static {Runtime}WaylandInterface Descriptor => s_descriptor;");
+
+            void Messages (List<Message> messages, string terminator)
+            {
+                Line (3, $"static () => new {Runtime}WaylandMessageDescriptor[] {{");
+                foreach (var message in messages) {
+                    var signature = new StringBuilder ();
+                    if (message.Since > 1)
+                        signature.Append (message.Since);
+                    var types = new List<string> ();
+                    foreach (var argument in message.Arguments) {
+                        if (argument.AllowNull)
+                            signature.Append ('?');
+                        if (argument.Type == "new_id" && argument.Interface is null) {
+                            signature.Append ("su");
+                            types.Add ("null");
+                            types.Add ("null");
+                        }
+
+                        signature.Append (argument.Type switch {
+                            "int" => 'i', "uint" => 'u', "fixed" => 'f', "string" => 's',
+                            "object" => 'o', "new_id" => 'n', "array" => 'a', _ => 'h'
+                        });
+                        types.Add (argument.Type is "object" or "new_id" && argument.Interface is not null
+                            ? Names.Pascal (argument.Interface) + ".Descriptor"
+                            : "null");
+                    }
+
+                    var list = types.Count == 0 ? "" : ", " + string.Join (", ", types);
+                    // A lone null would be read as a null params array.
+                    if (types.Count == 1 && types[0] == "null")
+                        list = $", ({Runtime}WaylandInterface?) null";
+                    Line (4, $"new {Runtime}WaylandMessageDescriptor (\"{message.Name}\", \"{signature}\"{list}),");
+                }
+
+                Line (3, "}" + terminator);
+            }
         }
 
         private void EmitDispatch (List<string> events)
         {
             Line (0, "");
             Line (2, "/// <inheritdoc/>");
-            Line (2, $"protected override void DispatchEvent (ushort opcode, ref {Runtime}WaylandMessageReader reader)");
+            Line (2, $"protected override void DispatchEvent (uint opcode, in {Runtime}WaylandEvent message)");
             Line (2, "{");
-            Line (3, "switch (opcode) {");
+            if (events.Count > 0)
+                Line (3, "switch (opcode) {");
 
             for (var opcode = 0; opcode < _interface.Events.Count; opcode++) {
                 var message = _interface.Events[opcode];
                 Line (4, $"case {opcode}: {{");
 
-                // Every argument is consumed whether or not anyone is listening: descriptors have to leave
-                // the queue and objects the compositor created have to be registered.
+                // Arguments are read whether or not anyone is listening: objects the compositor created have
+                // to be wrapped, and descriptors closed.
                 var values = new List<string> ();
                 for (var i = 0; i < message.Arguments.Count; i++) {
                     var argument = message.Arguments[i];
@@ -268,59 +318,41 @@ namespace Majorsilence.Wayland.Generator
                     values.Add (local);
                     var cast = argument.Enum is null ? "" : $"({Names.Enum (argument.Enum, _interface.Name)}) ";
                     var read = argument.Type switch {
-                        "int" => cast + "reader.Int ()",
-                        "uint" => cast + "reader.UInt ()",
-                        "fixed" => "reader.Fixed ()",
-                        "fd" => "TakeDescriptor ()",
-                        "array" => "reader.Array ()",
-                        "string" => argument.AllowNull ? "reader.String ()" : $"reader.String () ?? throw new {Runtime}WaylandProtocolException (\"Unexpected null string.\")",
-                        "object" => $"Lookup<{ProxyType (argument)}> (reader.UInt ())",
-                        _ => $"{ProxyType (argument)}.Create (Connection, reader.UInt (), Version)"
+                        "int" => $"{cast}message.Int ({i})",
+                        "uint" => $"{cast}message.UInt ({i})",
+                        "fixed" => $"message.Fixed ({i})",
+                        "fd" => $"message.Descriptor ({i})",
+                        "array" => $"message.Array ({i})",
+                        "string" => argument.AllowNull ? $"message.String ({i})" : $"message.String ({i}) ?? string.Empty",
+                        "object" => $"message.Object<{ProxyType (argument)}> ({i})",
+                        _ => $"{ProxyType (argument)}.Create (Connection, message.NewObject ({i}), Version)"
                     };
                     Line (5, $"var {local} = {read};");
                 }
 
                 var descriptors = values.Where ((_, i) => message.Arguments[i].Type == "fd").ToList ();
-                var created = values.Where ((_, i) => message.Arguments[i].Type == "new_id").ToList ();
 
-                Line (5, $"var __handler = {events[opcode]};");
-                Line (5, "if (IsDestroyed) {");
-                foreach (var value in created)
-                    Line (6, $"Discard ({value});");
-                foreach (var value in descriptors)
-                    Line (6, $"CloseDescriptor ({value});");
-                Line (5, "} else if (__handler is not null) {");
-                Line (6, $"__handler ({string.Join (", ", values)});");
-                if (descriptors.Count > 0) {
+                if (descriptors.Count == 0) {
+                    Line (5, $"{events[opcode]}?.Invoke ({string.Join (", ", values)});");
+                } else {
+                    Line (5, $"var __handler = {events[opcode]};");
+                    Line (5, "if (__handler is not null) {");
+                    Line (6, $"__handler ({string.Join (", ", values)});");
                     Line (5, "} else {");
                     foreach (var value in descriptors)
                         Line (6, $"CloseDescriptor ({value});");
+                    Line (5, "}");
                 }
 
-                Line (5, "}");
                 if (message.IsDestructor)
-                    Line (5, "MarkDestroyed ();");
+                    Line (5, "DestroyAfterEvent ();");
                 Line (5, "break;");
                 Line (4, "}");
             }
 
-            Line (4, "default:");
-            Line (5, $"throw new {Runtime}WaylandProtocolException ($\"{{this}} has no event {{opcode}}.\");");
-            Line (3, "}");
+            if (events.Count > 0)
+                Line (3, "}");
             Line (2, "}");
-        }
-
-        private void EmitMessageNames ()
-        {
-            Line (0, "");
-            Line (2, "/// <inheritdoc/>");
-            Line (2, "protected override string GetMessageName (bool isEvent, ushort opcode) => (isEvent, opcode) switch {");
-            for (var i = 0; i < _interface.Requests.Count; i++)
-                Line (3, $"(false, {i}) => \"{_interface.Requests[i].Name}\",");
-            for (var i = 0; i < _interface.Events.Count; i++)
-                Line (3, $"(true, {i}) => \"{_interface.Events[i].Name}\",");
-            Line (3, "_ => \"unknown\"");
-            Line (2, "};");
         }
     }
 }

@@ -6,14 +6,26 @@ namespace Majorsilence.Wayland.Protocols
     /// <summary>mswt_small</summary>
     public sealed partial class MswtSmall : global::Majorsilence.Wayland.WaylandProxy, global::Majorsilence.Wayland.IWaylandProxy<MswtSmall>
     {
-        private MswtSmall (global::Majorsilence.Wayland.WaylandConnection connection, uint id, uint version) : base (connection, id, version) { }
+        private MswtSmall (global::Majorsilence.Wayland.WaylandConnection connection, nint handle, uint version) : base (connection, handle, version) { }
 
         /// <inheritdoc/>
         public static string InterfaceName => "mswt_small";
         /// <inheritdoc/>
         public static uint InterfaceVersion => 2;
         /// <inheritdoc/>
-        public static MswtSmall Create (global::Majorsilence.Wayland.WaylandConnection connection, uint id, uint version) => new MswtSmall (connection, id, version);
+        public static MswtSmall Create (global::Majorsilence.Wayland.WaylandConnection connection, nint handle, uint version) => new MswtSmall (connection, handle, version);
+
+        private static readonly global::Majorsilence.Wayland.WaylandInterface s_descriptor = new global::Majorsilence.Wayland.WaylandInterface (
+            "mswt_small", 2,
+            static () => new global::Majorsilence.Wayland.WaylandMessageDescriptor[] {
+                new global::Majorsilence.Wayland.WaylandMessageDescriptor ("make", "n", MswtSmall.Descriptor),
+            },
+            static () => new global::Majorsilence.Wayland.WaylandMessageDescriptor[] {
+                new global::Majorsilence.Wayland.WaylandMessageDescriptor ("ping", "u", (global::Majorsilence.Wayland.WaylandInterface?) null),
+            });
+
+        /// <inheritdoc/>
+        public static global::Majorsilence.Wayland.WaylandInterface Descriptor => s_descriptor;
         /// <inheritdoc/>
         public override string ProtocolName => InterfaceName;
 
@@ -27,38 +39,23 @@ namespace Majorsilence.Wayland.Protocols
         /// <summary>make</summary>
         public MswtSmall Make ()
         {
-            var __id = NextId ();
-            var __writer = BeginRequest (0, 1);
-            __writer.UInt (__id);
-            var __created = MswtSmall.Create (Connection, __id, Version);
-            SendRequest ();
-            return __created;
+            var __request = BeginRequest (0, 1);
+            __request.NewId ();
+            var __handle = SendConstructor (__request, MswtSmall.Descriptor, Version);
+            return MswtSmall.Create (Connection, __handle, Version);
         }
 
         /// <inheritdoc/>
-        protected override void DispatchEvent (ushort opcode, ref global::Majorsilence.Wayland.WaylandMessageReader reader)
+        protected override void DispatchEvent (uint opcode, in global::Majorsilence.Wayland.WaylandEvent message)
         {
             switch (opcode) {
                 case 0: {
-                    var __a0 = reader.UInt ();
-                    var __handler = Ping;
-                    if (IsDestroyed) {
-                    } else if (__handler is not null) {
-                        __handler (__a0);
-                    }
+                    var __a0 = message.UInt (0);
+                    Ping?.Invoke (__a0);
                     break;
                 }
-                default:
-                    throw new global::Majorsilence.Wayland.WaylandProtocolException ($"{this} has no event {opcode}.");
             }
         }
-
-        /// <inheritdoc/>
-        protected override string GetMessageName (bool isEvent, ushort opcode) => (isEvent, opcode) switch {
-            (false, 0) => "make",
-            (true, 0) => "ping",
-            _ => "unknown"
-        };
     }
 
 }

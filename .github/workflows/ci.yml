@@ -18,10 +18,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # libx11-data holds the compose tables the dead-key test needs.
+      - run: sudo apt-get update && sudo apt-get install -y libwayland-client0 libxkbcommon0 xkb-data libx11-data
       - run: dotnet build Majorsilence.Wayland.slnx -c Release
       - run: dotnet test Majorsilence.Wayland.slnx -c Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
-  # Publishes with Native AOT (trim and AOT warnings are errors in Release) and runs the native binary
+  # Publishes with Native AOT (trim and AOT warnings are errors in Release) and runs the native binaries
   # against headless Weston and Sway.
   aot-smoke:
     runs-on: ubuntu-latest
@@ -30,6 +32,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: sudo apt-get update && sudo apt-get install -y weston sway clang zlib1g-dev
-      - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish
-      - run: build/smoke.sh ./publish/Spike
+      - run: sudo apt-get update && sudo apt-get install -y weston sway clang zlib1g-dev libxkbcommon0 xkb-data
+      - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish/spike
+      - run: dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo
+      - run: build/smoke.sh publish/spike/Spike
+      - run: build/smoke.sh publish/demo/Demo

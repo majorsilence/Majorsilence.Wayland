@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Majorsilence.Wayland.Protocols;
+using Majorsilence.Wayland.Tests.Wire;
 using Xunit;
 
 namespace Majorsilence.Wayland.Tests
@@ -13,7 +14,7 @@ namespace Majorsilence.Wayland.Tests
         {
             var (near, far) = UnixSocket.CreatePair ();
             Socket = far;
-            Client = new WaylandConnection (near);
+            Client = WaylandConnection.ConnectToDescriptor (near.Detach ());
         }
 
         public UnixSocket Socket { get; }
@@ -75,7 +76,7 @@ namespace Majorsilence.Wayland.Tests
         public void Dispose ()
         {
             while (Descriptors.TryDequeue (out var fd))
-                WaylandConnection.CloseDescriptor (fd);
+                Native.Close (fd);
             Client.Dispose ();
             Socket.Dispose ();
         }

@@ -1,0 +1,418 @@
+using System.Drawing;
+using Majorsilence.Wayland.Protocols;
+using Majorsilence.Wayland.Windowing.Input;
+
+namespace Majorsilence.Wayland.Windowing
+{
+    /// <summary>A window's states as the compositor last reported them.</summary>
+    [Flags]
+    public enum ToplevelStates
+    {
+        /// <summary>None of the below.</summary>
+        None = 0,
+        /// <summary>Maximized.</summary>
+        Maximized = 1,
+        /// <summary>Full screen.</summary>
+        Fullscreen = 2,
+        /// <summary>The user is resizing it.</summary>
+        Resizing = 4,
+        /// <summary>It is the active window.</summary>
+        Activated = 8,
+        /// <summary>At least one edge is tiled against something.</summary>
+        Tiled = 16,
+        /// <summary>Not visible to the user.</summary>
+        Suspended = 32
+    }
+
+    /// <summary>The edge or corner an interactive resize drags.</summary>
+    public enum ResizeEdge
+    {
+        /// <summary>Top.</summary>
+        Top = 1,
+        /// <summary>Bottom.</summary>
+        Bottom = 2,
+        /// <summary>Left.</summary>
+        Left = 4,
+        /// <summary>Top left.</summary>
+        TopLeft = 5,
+        /// <summary>Bottom left.</summary>
+        BottomLeft = 6,
+        /// <summary>Right.</summary>
+        Right = 8,
+        /// <summary>Top right.</summary>
+        TopRight = 9,
+        /// <summary>Bottom right.</summary>
+        BottomRight = 10
+    }
+
+    /// <summary>
+    /// A top-level window. Wayland gives applications no say in, or knowledge of, where it is on screen.
+    /// </summary>
+    public sealed class Toplevel : Window
+    {
+        private XdgToplevel? _toplevel;
+        private ZxdgToplevelDecorationV1? _decoration;
+        private bool _serverDecorated;
+        private DecorationMode _decorations = DecorationMode.Automatic;
+        private string _title = string.Empty;
+        private string _appId = string.Empty;
+        private Size _minimum;
+        private Size _maximum;
+        private bool _resizable = true;
+        private Toplevel? _parent;
+        private Size _pendingSize;
+        private ToplevelStates _pendingStates;
+        private Size _restoreSize;
+        private bool _wantMaximized;
+        private bool _wantFullscreen;
+        private FramePart _hover = FramePart.Content;
+        private bool _pointerInContent;
+
+        internal Toplevel (WindowSystem system) : base (system) { }
+
+        /// <summary>The user asked to close the window. Nothing happens unless a handler does it.</summary>
+        public event Action? CloseRequested;
+
+        /// <summary>Raised when <see cref="States"/> changes.</summary>
+        public event Action<ToplevelStates>? StatesChanged;
+
+        /// <summary>The states from the last configure.</summary>
+        public ToplevelStates States { get; private set; }
+
+        /// <summary>The title shown by the compositor.</summary>
+        public string Title {
+            get => _title;
+            set {
+                _title = value ?? string.Empty;
+                _toplevel?.SetTitle (_title);
+            }
+        }
+
+        /// <summary>Identifies the application, matching its <c>.desktop</c> file name; it picks the icon.</summary>
+        public string AppId {
+            get => _appId;
+            set {
+                _appId = value ?? string.Empty;
+                if (_appId.Length > 0)
+                    _toplevel?.SetAppId (_appId);
+            }
+        }
+
+        /// <summary>The smallest content size the user may resize to; empty for no limit.</summary>
+        public Size MinimumSize {
+            get => _minimum;
+            set {
+                _minimum = value;
+                ApplyLimits ();
+            }
+        }
+
+        /// <summary>The largest content size the user may resize to; empty for no limit.</summary>
+        public Size MaximumSize {
+            get => _maximum;
+            set {
+                _maximum = value;
+                ApplyLimits ();
+            }
+        }
+
+        /// <summary>Whether the user may resize the window.</summary>
+        public bool Resizable {
+            get => _resizable;
+            set {
+                _resizable = value;
+                ApplyLimits ();
+                Invalidate ();
+            }
+        }
+
+        /// <summary>The window this one stays above, such as a dialog's owner.</summary>
+        public Toplevel? Parent {
+            get => _parent;
+            set {
+                _parent = value;
+                _toplevel?.SetParent (value?._toplevel);
+            }
+        }
+
+        /// <summary>Who draws the title bar and border. Set before <see cref="Window.Show"/>.</summary>
+        public DecorationMode Decorations {
+            get => _decorations;
+            set {
+                if (IsVisible)
+                    throw new InvalidOperationException ("Decorations cannot change while the window is shown.");
+                _decorations = value;
+            }
+        }
+
+        /// <summary>True when this library is drawing the title bar and border.</summary>
+        public bool HasClientDecorations
+            => _decorations != DecorationMode.None && !_serverDecorated && !States.HasFlag (ToplevelStates.Fullscreen);
+
+        internal override Insets Insets => HasClientDecorations ? BasicDecorations.Insets : default;
+
+        /// <summary>Maximizes the window.</summary>
+        public void Maximize ()
+        {
+            _wantMaximized = true;
+            _toplevel?.SetMaximized ();
+        }
+
+        /// <summary>Restores a maximized window.</summary>
+        public void Unmaximize ()
+        {
+            _wantMaximized = false;
+            _toplevel?.UnsetMaximized ();
+        }
+
+        /// <summary>Fills a screen.</summary>
+        public void Fullscreen ()
+        {
+            _wantFullscreen = true;
+            _toplevel?.SetFullscreen (null);
+        }
+
+        /// <summary>Leaves full screen.</summary>
+        public void Unfullscreen ()
+        {
+            _wantFullscreen = false;
+            _toplevel?.UnsetFullscreen ();
+        }
+
+        /// <summary>Minimizes the window. Wayland offers no way to restore it or to learn that it was.</summary>
+        public void Minimize () => _toplevel?.SetMinimized ();
+
+        /// <summary>Lets the user drag the window. Call while handling a button press.</summary>
+        public void BeginMove ()
+        {
+            if (_toplevel is not null && System.InputSeat is { } seat)
+                _toplevel.Move (seat.Proxy, seat.LastPressSerial);
+        }
+
+        /// <summary>Lets the user resize the window. Call while handling a button press.</summary>
+        public void BeginResize (ResizeEdge edge)
+        {
+            if (_toplevel is not null && System.InputSeat is { } seat)
+                _toplevel.Resize (seat.Proxy, seat.LastPressSerial, (XdgToplevelResizeEdge) edge);
+        }
+
+        private protected override void CreateRole (XdgSurface surface)
+        {
+            _toplevel = surface.GetToplevel ();
+            _toplevel.Configure += OnToplevelConfigure;
+            _toplevel.Close += () => CloseRequested?.Invoke ();
+
+            if (_title.Length > 0)
+                _toplevel.SetTitle (_title);
+            if (_appId.Length > 0)
+                _toplevel.SetAppId (_appId);
+            if (_parent?._toplevel is { } parent)
+                _toplevel.SetParent (parent);
+
+            _serverDecorated = false;
+            if (_decorations != DecorationMode.Client && System.DecorationManager is { } manager) {
+                _decoration = manager.GetToplevelDecoration (_toplevel);
+                _decoration.Configure += mode => _serverDecorated = mode == ZxdgToplevelDecorationV1Mode.ServerSide;
+                // With None, asking for client side stops the compositor adding its own.
+                _decoration.SetMode (_decorations == DecorationMode.None
+                    ? ZxdgToplevelDecorationV1Mode.ClientSide
+                    : ZxdgToplevelDecorationV1Mode.ServerSide);
+            }
+
+            ApplyLimits ();
+            if (_wantMaximized)
+                _toplevel.SetMaximized ();
+            if (_wantFullscreen)
+                _toplevel.SetFullscreen (null);
+        }
+
+        private protected override void DestroyRole ()
+        {
+            _decoration?.Destroy ();
+            _toplevel?.Destroy ();
+            (_decoration, _toplevel) = (null, null);
+        }
+
+        private protected override void OnHidden ()
+        {
+            States = ToplevelStates.None;
+            _pendingStates = ToplevelStates.None;
+            _pendingSize = Size.Empty;
+        }
+
+        private protected override void OnSizeRequested () => ApplyLimits ();
+
+        private protected override void OnDisposed () => System.Forget (this);
+
+        private void OnToplevelConfigure (int width, int height, ReadOnlySpan<byte> states)
+        {
+            _pendingSize = new Size (width, height);
+            var result = ToplevelStates.None;
+            for (var i = 0; i + 4 <= states.Length; i += 4) {
+                result |= (XdgToplevelState) BitConverter.ToUInt32 (states.Slice (i)) switch {
+                    XdgToplevelState.Maximized => ToplevelStates.Maximized,
+                    XdgToplevelState.Fullscreen => ToplevelStates.Fullscreen,
+                    XdgToplevelState.Resizing => ToplevelStates.Resizing,
+                    XdgToplevelState.Activated => ToplevelStates.Activated,
+                    XdgToplevelState.TiledLeft or XdgToplevelState.TiledRight
+                        or XdgToplevelState.TiledTop or XdgToplevelState.TiledBottom => ToplevelStates.Tiled,
+                    XdgToplevelState.Suspended => ToplevelStates.Suspended,
+                    _ => ToplevelStates.None
+                };
+            }
+
+            _pendingStates = result;
+        }
+
+        // xdg_toplevel.configure only proposes; xdg_surface.configure is where it takes effect.
+        private protected override void OnConfigure ()
+        {
+            const ToplevelStates constrained = ToplevelStates.Maximized | ToplevelStates.Fullscreen | ToplevelStates.Tiled;
+            var previous = States;
+            if ((previous & constrained) == 0 && (_pendingStates & constrained) != 0)
+                _restoreSize = Size;
+
+            States = _pendingStates;
+
+            // The proposed size is for the whole window, decorations included. Zero means "you choose".
+            var insets = Insets;
+            var chosen = Size;
+            if (_pendingSize.Width > 0)
+                chosen.Width = Math.Max (1, _pendingSize.Width - insets.Left - insets.Right);
+            else if ((previous & constrained) != 0 && (States & constrained) == 0 && !_restoreSize.IsEmpty)
+                chosen.Width = _restoreSize.Width;
+            if (_pendingSize.Height > 0)
+                chosen.Height = Math.Max (1, _pendingSize.Height - insets.Top - insets.Bottom);
+            else if ((previous & constrained) != 0 && (States & constrained) == 0 && !_restoreSize.IsEmpty)
+                chosen.Height = _restoreSize.Height;
+
+            ApplySize (chosen);
+            if (previous != States)
+                StatesChanged?.Invoke (States);
+        }
+
+        private void ApplyLimits ()
+        {
+            if (_toplevel is null)
+                return;
+
+            var minimum = _resizable ? _minimum : Size;
+            var maximum = _resizable ? _maximum : Size;
+            var insets = Insets;
+            var horizontal = insets.Left + insets.Right;
+            var vertical = insets.Top + insets.Bottom;
+            _toplevel.SetMinSize (minimum.Width > 0 ? minimum.Width + horizontal : 0, minimum.Height > 0 ? minimum.Height + vertical : 0);
+            _toplevel.SetMaxSize (maximum.Width > 0 ? maximum.Width + horizontal : 0, maximum.Height > 0 ? maximum.Height + vertical : 0);
+        }
+
+        private protected override void PaintDecorations (nint pixels, int width, int height, int stride, double scale)
+            => BasicDecorations.Paint (pixels, width, height, stride, scale, States.HasFlag (ToplevelStates.Activated), _resizable);
+
+        // ── Pointer over our own frame ──────────────────────────────────────────
+
+        internal override void OnPointerMove (Seat seat, double x, double y, Modifiers modifiers)
+        {
+            var part = HitTest (x, y);
+            // A press that began in the content keeps the pointer there until released, as a drag must.
+            if (_pointerInContent && seat.PressedButtons != PointerButtons.None)
+                part = FramePart.Content;
+
+            var changed = part != _hover;
+            _hover = part;
+
+            if (part == FramePart.Content) {
+                if (changed || !_pointerInContent)
+                    seat.ShowCursor (this, null);
+                _pointerInContent = true;
+                base.OnPointerMove (seat, x, y, modifiers);
+                return;
+            }
+
+            if (_pointerInContent) {
+                _pointerInContent = false;
+                base.OnPointerLeave (seat);
+            }
+
+            seat.ShowCursor (this, part switch {
+                FramePart.Top => CursorShape.ResizeNorth,
+                FramePart.Bottom => CursorShape.ResizeSouth,
+                FramePart.Left => CursorShape.ResizeWest,
+                FramePart.Right => CursorShape.ResizeEast,
+                FramePart.TopLeft => CursorShape.ResizeNorthWest,
+                FramePart.TopRight => CursorShape.ResizeNorthEast,
+                FramePart.BottomLeft => CursorShape.ResizeSouthWest,
+                FramePart.BottomRight => CursorShape.ResizeSouthEast,
+                _ => CursorShape.Default
+            });
+        }
+
+        internal override void OnPointerLeave (Seat seat)
+        {
+            _hover = FramePart.Content;
+            if (_pointerInContent) {
+                _pointerInContent = false;
+                base.OnPointerLeave (seat);
+            }
+        }
+
+        internal override void OnPointerButton (Seat seat, double x, double y, PointerButtonCode button, bool pressed, Modifiers modifiers, uint serial)
+        {
+            var part = _pointerInContent ? FramePart.Content : HitTest (x, y);
+            if (part == FramePart.Content) {
+                base.OnPointerButton (seat, x, y, button, pressed, modifiers, serial);
+                return;
+            }
+
+            if (button == PointerButtonCode.Right && pressed && part == FramePart.Title) {
+                _toplevel?.ShowWindowMenu (seat.Proxy, serial, (int) x, (int) y);
+                return;
+            }
+
+            if (button != PointerButtonCode.Left)
+                return;
+
+            if (!pressed) {   // buttons act on release, like everywhere else
+                if (part == FramePart.Close)
+                    CloseRequested?.Invoke ();
+                else if (part == FramePart.Minimize)
+                    Minimize ();
+                else if (part == FramePart.Maximize) {
+                    if (States.HasFlag (ToplevelStates.Maximized))
+                        Unmaximize ();
+                    else
+                        Maximize ();
+                }
+
+                return;
+            }
+
+            switch (part) {
+                case FramePart.Title: BeginMove (); break;
+                case FramePart.Top: BeginResize (ResizeEdge.Top); break;
+                case FramePart.Bottom: BeginResize (ResizeEdge.Bottom); break;
+                case FramePart.Left: BeginResize (ResizeEdge.Left); break;
+                case FramePart.Right: BeginResize (ResizeEdge.Right); break;
+                case FramePart.TopLeft: BeginResize (ResizeEdge.TopLeft); break;
+                case FramePart.TopRight: BeginResize (ResizeEdge.TopRight); break;
+                case FramePart.BottomLeft: BeginResize (ResizeEdge.BottomLeft); break;
+                case FramePart.BottomRight: BeginResize (ResizeEdge.BottomRight); break;
+            }
+        }
+
+        internal override void OnScroll (double x, double y, double deltaX, double deltaY, Modifiers modifiers)
+        {
+            if (_pointerInContent)
+                base.OnScroll (x, y, deltaX, deltaY, modifiers);
+        }
+
+        private FramePart HitTest (double x, double y)
+        {
+            if (!HasClientDecorations)
+                return FramePart.Content;
+
+            var frame = FrameSize;
+            var maximized = (States & ToplevelStates.Maximized) != 0;
+            return BasicDecorations.HitTest (x, y, frame.Width, frame.Height, _resizable && !maximized);
+        }
+    }
+}
