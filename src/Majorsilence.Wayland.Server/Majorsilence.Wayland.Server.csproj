@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+    <!-- Needs libwayland-server.so.0 at run time. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.Wayland.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.Wayland\Majorsilence.Wayland.csproj" />
+    <ProjectReference Include="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The core protocols, from the compositor's side. -->
+    <WaylandProtocol Include="..\..\protocols\wayland.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-shell.xml" WaylandRole="Server" />
+  </ItemGroup>
+
+  <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />
+
+</Project>

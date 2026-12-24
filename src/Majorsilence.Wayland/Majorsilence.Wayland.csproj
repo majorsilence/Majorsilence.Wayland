@@ -11,6 +11,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Wayland.Tests" />
     <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing" />
+    <InternalsVisibleTo Include="Majorsilence.Wayland.Server" />
+    <InternalsVisibleTo Include="Majorsilence.Wayland.Server.Tests" />
     <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing.Tests" />
     <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />
   </ItemGroup>

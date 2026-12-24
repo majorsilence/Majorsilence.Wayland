@@ -2,13 +2,15 @@
 
 A Wayland stack written in C# for Native AOT: client bindings, a windowing layer, a
 [Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell. It runs on the
-system's libwayland-client; everything above that is C#, with no C code of our own.
+system's libwayland-client and libwayland-server; everything above that is C#, with no C code of our own.
 
-**Status: phase 4.** There are generated bindings, a windowing layer and a Forms backend with the desktop
+**Status: phase 5, started.** On the client side there are generated bindings, a windowing layer and a Forms backend with the desktop
 integration an application expects: clipboard, drag and drop in, input methods, file dialogs, modal dialogs,
-activation and window icons. There is no server side (compositor) yet.
+activation and window icons. On the server side there is a library to build a compositor on, but no
+compositor yet.
 
-Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0` and, for keyboards, `libxkbcommon.so.0`.
+Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0`, for the server library
+`libwayland-server.so.0` and, for keyboards, `libxkbcommon.so.0`.
 
 ```bash
 dotnet test -c Release                            # the dialog tests need dbus-daemon
@@ -24,6 +26,7 @@ build/smoke.sh publish/demo/Demo                  # runs it under headless Westo
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
+| `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources |
 
 ## Majorsilence.Forms
 
@@ -112,3 +115,7 @@ The bindings in this library come from `protocols/`. To generate more into your 
 ```
 
 Generated types are in `Majorsilence.Wayland.Protocols`.
+
+These are client classes. For the ones a compositor uses, add `WaylandRole="Server"` (or `"Both"`) to the
+`WaylandProtocol` item and reference `Majorsilence.Wayland.Server`. They are in
+`Majorsilence.Wayland.Server.Protocols`.

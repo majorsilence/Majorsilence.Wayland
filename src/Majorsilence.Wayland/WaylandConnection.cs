@@ -21,6 +21,8 @@ namespace Majorsilence.Wayland
         private GCHandle _self;
         private ExceptionDispatchInfo? _failure;
         private int _dispatching;
+        // Between a successful PrepareRead and the ReadEvents or CancelRead that must follow it.
+        private bool _reading;
 
         private WaylandConnection (nint display)
         {
@@ -78,11 +80,15 @@ namespace Majorsilence.Wayland
                 // A compositor that rejects something sends an error event and hangs up. That event says
                 // far more than "broken pipe", so read and process it if it is there.
                 if (error == LibC.EPIPE) {
+                    // Only one read may be prepared at a time; the caller's would be left unbalanced.
+                    CancelRead ();
                     if (PrepareRead ()) {
-                        if (LibC.Wait (FileDescriptor, LibC.POLLIN, 0))
+                        if (LibC.Wait (FileDescriptor, LibC.POLLIN, 0)) {
+                            _reading = false;
                             _ = LibWayland.wl_display_read_events (_display);
-                        else
+                        } else {
                             CancelRead ();
+                        }
                     }
 
                     _ = Pump ();
@@ -111,11 +117,17 @@ namespace Majorsilence.Wayland
         /// are already queued: dispatch them first. After true, call exactly one of <see cref="ReadEvents"/>
         /// or <see cref="CancelRead"/>.
         /// </summary>
-        public bool PrepareRead () => LibWayland.wl_display_prepare_read (Handle) == 0;
+        public bool PrepareRead ()
+        {
+            var prepared = LibWayland.wl_display_prepare_read (Handle) == 0;
+            _reading = prepared;
+            return prepared;
+        }
 
         /// <summary>Reads what is on the socket. Follow with <see cref="DispatchPending"/>.</summary>
         public void ReadEvents ()
         {
+            _reading = false;
             if (LibWayland.wl_display_read_events (Handle) < 0)
                 throw Failure ("reading events");
 
@@ -125,7 +137,15 @@ namespace Majorsilence.Wayland
         }
 
         /// <summary>Withdraws <see cref="PrepareRead"/>.</summary>
-        public void CancelRead () => LibWayland.wl_display_cancel_read (Handle);
+        /// <remarks>Does nothing if no read is prepared, so cleanup code need not know.</remarks>
+        public void CancelRead ()
+        {
+            if (!_reading)
+                return;
+
+            _reading = false;
+            LibWayland.wl_display_cancel_read (Handle);
+        }
 
         /// <summary>Sends buffered requests, then dispatches events, waiting for some if none are queued.</summary>
         /// <param name="timeoutMilliseconds">How long to wait for data, or -1 to wait indefinitely.</param>

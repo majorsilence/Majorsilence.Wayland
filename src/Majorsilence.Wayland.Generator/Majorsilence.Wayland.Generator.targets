@@ -1,7 +1,9 @@
 <Project>
-  <!-- Usage: <WaylandProtocol Include="my-protocol.xml" /> before importing this file. -->
+  <!-- Usage: <WaylandProtocol Include="my-protocol.xml" /> before importing this file. Add WaylandRole="Server" for
+       the classes a compositor uses, or Role="Both"; the default is the client's. -->
   <ItemGroup>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="WaylandProtocol" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="WaylandRole" />
     <AdditionalFiles Include="@(WaylandProtocol)" WaylandProtocol="true" />
   </ItemGroup>
 </Project>

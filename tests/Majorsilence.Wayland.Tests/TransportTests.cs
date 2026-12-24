@@ -35,6 +35,19 @@ namespace Majorsilence.Wayland.Tests
         }
 
         [Fact]
+        public async Task A_request_to_a_compositor_that_has_gone_fails_instead_of_waiting_for_ever ()
+        {
+            using var fake = new FakeCompositor ();
+            fake.Socket.Dispose ();
+
+            // Flushing finds the broken pipe while a read is prepared; that must not leave libwayland waiting
+            // for a reader that never finishes.
+            var roundtrip = Task.Run (() => Assert.ThrowsAny<IOException> (() => fake.Client.Roundtrip (2000)));
+
+            await roundtrip.WaitAsync (TimeSpan.FromSeconds (5), TestContext.Current.CancellationToken);
+        }
+
+        [Fact]
         public void Silence_is_a_timeout ()
         {
             using var fake = new FakeCompositor ();

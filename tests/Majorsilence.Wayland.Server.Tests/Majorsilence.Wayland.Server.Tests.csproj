@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Wayland.Server\Majorsilence.Wayland.Server.csproj" />
+    <ProjectReference Include="..\..\src\Majorsilence.Wayland\Majorsilence.Wayland.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The socket pair and descriptor passing the test clients use to misbehave. -->
+    <Compile Include="..\Majorsilence.Wayland.Tests\Wire\*.cs" LinkBase="Wire" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+</Project>

@@ -5,10 +5,9 @@ using System.Text;
 namespace Majorsilence.Wayland.Generator
 {
     /// <summary>Writes the client proxy class and enums for one interface.</summary>
-    internal sealed class ClientEmitter
+    internal sealed class ClientEmitter : EmitterBase
     {
         private const string Namespace = "Majorsilence.Wayland.Protocols";
-        private const string Runtime = "global::Majorsilence.Wayland.";
 
         // Members a generated class already has, which a request or event may not reuse.
         private static readonly string[] reserved = {
@@ -18,17 +17,7 @@ namespace Majorsilence.Wayland.Generator
             "CloseDescriptor", "DestroyAfterEvent"
         };
 
-        private static readonly char[] whitespace = { ' ', '\t', '\r', '\n' };
-
-        private readonly StringBuilder _out = new ();
-        private readonly InterfaceDefinition _interface;
-        private readonly string _class;
-
-        private ClientEmitter (InterfaceDefinition definition)
-        {
-            _interface = definition;
-            _class = Names.Pascal (definition.Name);
-        }
+        private ClientEmitter (InterfaceDefinition definition) : base (definition) { }
 
         public static string Emit (IEnumerable<InterfaceDefinition> interfaces)
         {
@@ -42,42 +31,11 @@ namespace Majorsilence.Wayland.Generator
                 var emitter = new ClientEmitter (definition);
                 emitter.EmitEnums ();
                 emitter.EmitClass ();
-                result.Append (emitter._out);
+                result.Append (emitter.Out);
             }
 
             result.AppendLine ("}");
             return result.ToString ();
-        }
-
-        private void Line (int indent, string text) => _out.Append (' ', indent * 4).AppendLine (text);
-
-        private void Doc (int indent, string? summary, string fallback)
-        {
-            var text = string.IsNullOrWhiteSpace (summary) ? fallback : summary!;
-            text = string.Join (" ", text.Split (whitespace, System.StringSplitOptions.RemoveEmptyEntries));
-            Line (indent, $"/// <summary>{text.Replace ("&", "&amp;").Replace ("<", "&lt;").Replace (">", "&gt;")}</summary>");
-        }
-
-        private void EmitEnums ()
-        {
-            foreach (var definition in _interface.Enums) {
-                var name = _class + Names.Pascal (definition.Name);
-                Doc (1, definition.Summary, $"{_interface.Name}.{definition.Name}");
-                if (definition.IsBitfield)
-                    Line (1, "[global::System.Flags]");
-                Line (1, $"public enum {name} : uint");
-                Line (1, "{");
-                foreach (var entry in definition.Entries) {
-                    var member = Names.Pascal (entry.Name);
-                    if (char.IsDigit (member[0]))
-                        member = Names.Pascal (definition.Name) + member;
-                    Doc (2, entry.Summary, entry.Name);
-                    Line (2, $"{member} = {entry.Value}u,");
-                }
-
-                Line (1, "}");
-                Line (0, "");
-            }
         }
 
         private void EmitClass ()
@@ -136,9 +94,6 @@ namespace Majorsilence.Wayland.Generator
             }
         }
 
-        private static string ProxyType (Argument argument)
-            => argument.Interface is null ? Runtime + "WaylandProxy" : Names.Pascal (argument.Interface);
-
         private void EmitEventDeclaration (Message message, string name, string delegateName)
         {
             Line (0, "");
@@ -153,9 +108,6 @@ namespace Majorsilence.Wayland.Generator
                 Line (2, "/// <remarks>A subscriber owns any descriptor it receives and must close it. With none, it is closed.</remarks>");
             Line (2, $"public event {delegateName}? {name};");
         }
-
-        private static string Escape (string? text)
-            => (text ?? "").Replace ("&", "&amp;").Replace ("<", "&lt;").Replace (">", "&gt;").Replace ("\n", " ");
 
         private void EmitRequest (Message message, int opcode, string name)
         {
@@ -245,55 +197,6 @@ namespace Majorsilence.Wayland.Generator
             }
 
             Line (2, "}");
-        }
-
-        // The tables wayland-scanner would emit as C.
-        private void EmitDescriptor ()
-        {
-            Line (0, "");
-            Line (2, $"private static readonly {Runtime}WaylandInterface s_descriptor = new {Runtime}WaylandInterface (");
-            Line (3, $"\"{_interface.Name}\", {_interface.Version},");
-            Messages (_interface.Requests, ",");
-            Messages (_interface.Events, ");");
-            Line (0, "");
-            Line (2, "/// <inheritdoc/>");
-            Line (2, $"public static {Runtime}WaylandInterface Descriptor => s_descriptor;");
-
-            void Messages (List<Message> messages, string terminator)
-            {
-                Line (3, $"static () => new {Runtime}WaylandMessageDescriptor[] {{");
-                foreach (var message in messages) {
-                    var signature = new StringBuilder ();
-                    if (message.Since > 1)
-                        signature.Append (message.Since);
-                    var types = new List<string> ();
-                    foreach (var argument in message.Arguments) {
-                        if (argument.AllowNull)
-                            signature.Append ('?');
-                        if (argument.Type == "new_id" && argument.Interface is null) {
-                            signature.Append ("su");
-                            types.Add ("null");
-                            types.Add ("null");
-                        }
-
-                        signature.Append (argument.Type switch {
-                            "int" => 'i', "uint" => 'u', "fixed" => 'f', "string" => 's',
-                            "object" => 'o', "new_id" => 'n', "array" => 'a', _ => 'h'
-                        });
-                        types.Add (argument.Type is "object" or "new_id" && argument.Interface is not null
-                            ? Names.Pascal (argument.Interface) + ".Descriptor"
-                            : "null");
-                    }
-
-                    var list = types.Count == 0 ? "" : ", " + string.Join (", ", types);
-                    // A lone null would be read as a null params array.
-                    if (types.Count == 1 && types[0] == "null")
-                        list = $", ({Runtime}WaylandInterface?) null";
-                    Line (4, $"new {Runtime}WaylandMessageDescriptor (\"{message.Name}\", \"{signature}\"{list}),");
-                }
-
-                Line (3, "}" + terminator);
-            }
         }
 
         private void EmitDispatch (List<string> events)
