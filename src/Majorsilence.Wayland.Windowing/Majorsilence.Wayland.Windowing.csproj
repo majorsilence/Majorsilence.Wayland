@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Wayland.Windowing.Tests" />
+    <!-- The nested compositor passes the desktop's keyboard on to its own clients. -->
+    <InternalsVisibleTo Include="Majorsilence.Compositor" />
     <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />
   </ItemGroup>
 

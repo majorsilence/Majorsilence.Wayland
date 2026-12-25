@@ -65,13 +65,15 @@ namespace Majorsilence.Compositor
         /// <summary>Where the top left of its window geometry is on the output.</summary>
         public abstract SKPointI Position { get; }
 
+        /// <summary>Where the top left of its surface is on the output.</summary>
+        public SKPointI Origin => new (Position.X - ShellSurface.Geometry.Left, Position.Y - ShellSurface.Geometry.Top);
+
         /// <summary>Its popups that are on screen.</summary>
         public List<Popup> Children { get; } = new ();
 
         public void Draw (SKCanvas canvas)
         {
-            var geometry = ShellSurface.Geometry;
-            Surface.Draw (canvas, Position.X - geometry.Left, Position.Y - geometry.Top);
+            Surface.Draw (canvas, Origin.X, Origin.Y);
         }
 
         /// <summary>Sends the role's configure events, then <c>xdg_surface.configure</c>.</summary>
@@ -163,6 +165,9 @@ namespace Majorsilence.Compositor
         public Shell Shell { get; }
 
         public Surface Surface { get; }
+
+        /// <summary>The window or popup it has become.</summary>
+        public ShellWindow? Window => _window;
 
         /// <summary>The part of the surface that is the window, without shadows and the like.</summary>
         public SKRectI Geometry => _geometry ?? SKRectI.Create (Surface.Size.Width, Surface.Size.Height);

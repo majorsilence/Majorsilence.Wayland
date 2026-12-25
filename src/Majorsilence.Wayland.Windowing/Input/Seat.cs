@@ -331,7 +331,10 @@ namespace Majorsilence.Wayland.Windowing.Input
                     window?.SetFocus (false);
                 };
                 _keyboard.Key += OnKey;
-                _keyboard.Modifiers += (_, depressed, latched, locked, group) => _layout?.UpdateModifiers (depressed, latched, locked, group);
+                _keyboard.Modifiers += (_, depressed, latched, locked, group) => {
+                    _layout?.UpdateModifiers (depressed, latched, locked, group);
+                    _system.OnModifiersReceived (depressed, latched, locked, group);
+                };
                 _keyboard.RepeatInfo += (rate, delay) => {
                     (_repeatRate, _repeatDelay) = (rate, delay);
                     if (rate <= 0)
@@ -358,7 +361,9 @@ namespace Majorsilence.Wayland.Windowing.Input
                     throw LibC.Error ("mmap of the keymap");
 
                 try {
-                    _layout?.LoadKeymap (new ReadOnlySpan<byte> ((void*) address, (int) size));
+                    var keymap = new ReadOnlySpan<byte> ((void*) address, (int) size);
+                    _layout?.LoadKeymap (keymap);
+                    _system.OnKeymapReceived (keymap);
                 } finally {
                     _ = LibC.Munmap (address, size);
                 }

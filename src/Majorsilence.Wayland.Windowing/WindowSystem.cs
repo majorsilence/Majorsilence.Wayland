@@ -101,6 +101,23 @@ namespace Majorsilence.Wayland.Windowing
 
         internal IReadOnlyList<Seat> Seats => _seats;
 
+        // The keyboard as the compositor describes it, for passing on: the last keymap, and each change to
+        // the modifiers.
+        internal byte[]? Keymap { get; private set; }
+
+        internal event Action<byte[]>? KeymapReceived;
+
+        internal event Action<uint, uint, uint, uint>? ModifiersReceived;
+
+        internal void OnKeymapReceived (ReadOnlySpan<byte> keymap)
+        {
+            Keymap = keymap.ToArray ();
+            KeymapReceived?.Invoke (Keymap);
+        }
+
+        internal void OnModifiersReceived (uint depressed, uint latched, uint locked, uint group)
+            => ModifiersReceived?.Invoke (depressed, latched, locked, group);
+
         /// <summary>The grabbing popups on screen, each the parent of the next.</summary>
         internal List<Popup> GrabChain { get; } = new ();
 

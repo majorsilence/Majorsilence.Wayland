@@ -102,12 +102,13 @@ namespace Majorsilence.Wayland.Windowing.Tests
             var window = harness.Show ();
             var (down, _) = Record (window);
             harness.FocusKeyboard ();
-            harness.Server.Send ("wl_keyboard", "repeat_info", 100, 20);
+            // A delay long enough that a busy machine gets the leave in before the first repeat is due.
+            harness.Server.Send ("wl_keyboard", "repeat_info", 100, 500);
             harness.Key (A, true);
 
             harness.Server.Send ("wl_keyboard", "leave", harness.Server.NextSerial (), harness.SurfaceId);
             harness.Pump ();
-            Thread.Sleep (60);
+            Thread.Sleep (600);
             harness.Pump ();
 
             Assert.Single (down);

@@ -1,0 +1,360 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Majorsilence.Wayland;
+using Majorsilence.Wayland.Server;
+using Majorsilence.Wayland.Server.Protocols;
+using SkiaSharp;
+
+namespace Majorsilence.Compositor
+{
+    /// <summary>
+    /// The one seat. Whatever supplies input calls the methods here, in the output's logical coordinates and
+    /// with Linux input event codes; this decides which client hears of it.
+    /// </summary>
+    internal sealed class Seat
+    {
+        private const uint FirstButton = 0x110;
+        // What libinput reports for one notch of a wheel.
+        private const double NotchDistance = 15;
+
+        private readonly Compositor _compositor;
+        private readonly List<WlPointer> _pointers = new ();
+        private readonly List<WlKeyboard> _keyboards = new ();
+        private readonly List<uint> _heldKeys = new ();
+        private readonly HashSet<uint> _heldButtons = new ();
+        private readonly long _started = Stopwatch.GetTimestamp ();
+
+        private byte[] _keymap = DefaultKeymap.Load ();
+        private (uint Depressed, uint Latched, uint Locked, uint Group) _modifiers;
+        private Surface? _pointerFocus;
+        private Surface? _keyboardFocus;
+        private bool _pointerPresent;
+        private double _x, _y;
+        private uint _enterSerial;
+        private uint _buttonSerial, _keySerial;
+        private Surface? _cursor;
+        private SKPointI _hotspot;
+        private (Toplevel Window, double X, double Y)? _move;
+
+        public Seat (Compositor compositor)
+        {
+            _compositor = compositor;
+            compositor.Server.CreateGlobal<WlSeat> (8, Bind);
+        }
+
+        /// <summary>True while the pointer is over a client that draws its own cursor.</summary>
+        public bool ClientCursor => _cursor is not null;
+
+        /// <summary>True if <paramref name="serial"/> is that of the last button or key press.</summary>
+        public bool IsPress (uint serial) => serial == _buttonSerial || serial == _keySerial;
+
+        private uint Time => (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
+
+        // ── Input ───────────────────────────────────────────────────────────────
+
+        public void PointerMoved (double x, double y)
+        {
+            _pointerPresent = true;
+            (_x, _y) = (x, y);
+            if (_move is { } move) {
+                move.Window.MoveTo (new SKPointI ((int) Math.Round (x - move.X), (int) Math.Round (y - move.Y)));
+            } else {
+                var before = _pointerFocus;
+                Refresh ();
+                if (_pointerFocus is { } focus && focus == before)
+                    foreach (var pointer in PointersOf (focus)) {
+                        pointer.Motion (Time, Local (focus).X, Local (focus).Y);
+                        pointer.Frame ();
+                    }
+            }
+
+            Done ();
+        }
+
+        public void PointerLeft ()
+        {
+            _pointerPresent = false;
+            _heldButtons.Clear ();
+            _move = null;
+            Refresh ();
+            Done ();
+        }
+
+        public void PointerButton (uint button, bool pressed)
+        {
+            if (button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
+                return;
+
+            if (_move is not null) {
+                if (_heldButtons.Count == 0) {
+                    _move = null;
+                    Refresh ();
+                }
+
+                Done ();
+                return;
+            }
+
+            if (pressed && _heldButtons.Count == 1) {
+                Refresh ();
+                // A press outside everything the grabbing client owns closes its menus, and goes no further.
+                if (_compositor.Grab is { } grab && (_pointerFocus is null || _pointerFocus.Resource.Client != grab.Surface.Resource.Client)) {
+                    _compositor.DismissGrab ();
+                    Done ();
+                    return;
+                }
+
+                if (_compositor.Grab is null && _pointerFocus?.Role is ShellSurface { Window: Toplevel window })
+                    _compositor.Activate (window);
+            }
+
+            if (_pointerFocus is { } focus) {
+                var serial = _compositor.Server.NextSerial ();
+                if (pressed)
+                    _buttonSerial = serial;
+                foreach (var pointer in PointersOf (focus)) {
+                    pointer.Button (serial, Time, button, pressed ? WlPointerButtonState.Pressed : WlPointerButtonState.Released);
+                    pointer.Frame ();
+                }
+            }
+
+            if (!pressed)
+                Refresh ();
+            Done ();
+        }
+
+        /// <summary>A scroll in wheel notches; positive is down and right.</summary>
+        public void PointerScroll (double x, double y)
+        {
+            if (_pointerFocus is not { } focus)
+                return;
+
+            foreach (var pointer in PointersOf (focus)) {
+                Axis (pointer, WlPointerAxis.HorizontalScroll, x);
+                Axis (pointer, WlPointerAxis.VerticalScroll, y);
+                pointer.Frame ();
+            }
+
+            Done ();
+        }
+
+        public void Key (uint code, bool pressed)
+        {
+            if (pressed) {
+                if (_heldKeys.Contains (code))
+                    return;
+                _heldKeys.Add (code);
+            } else if (!_heldKeys.Remove (code)) {
+                return;
+            }
+
+            if (_keyboardFocus is { } focus) {
+                var serial = _compositor.Server.NextSerial ();
+                if (pressed)
+                    _keySerial = serial;
+                foreach (var keyboard in KeyboardsOf (focus))
+                    keyboard.Key (serial, Time, code, pressed ? WlKeyboardKeyState.Pressed : WlKeyboardKeyState.Released);
+            }
+
+            Done ();
+        }
+
+        /// <summary>The modifier and layout state that goes with the keys, as XKB numbers it.</summary>
+        public void Modifiers (uint depressed, uint latched, uint locked, uint group)
+        {
+            _modifiers = (depressed, latched, locked, group);
+            if (_keyboardFocus is { } focus)
+                foreach (var keyboard in KeyboardsOf (focus))
+                    SendModifiers (keyboard);
+            Done ();
+        }
+
+        /// <summary>Keys can no longer be followed, so none of them is held.</summary>
+        public void KeyboardLost ()
+        {
+            foreach (var code in _heldKeys.ToArray ())
+                Key (code, false);
+        }
+
+        /// <summary>Replaces the keymap with one in XKB text format.</summary>
+        public void SetKeymap (ReadOnlySpan<byte> keymap)
+        {
+            _keymap = keymap.Length > 0 && keymap[^1] == 0 ? keymap.ToArray () : [.. keymap, 0];
+            foreach (var keyboard in _keyboards)
+                SendKeymap (keyboard);
+            Done ();
+        }
+
+        // ── What the compositor asks of it ──────────────────────────────────────
+
+        /// <summary>Brings the focus up to date with what is on screen.</summary>
+        public void Refresh ()
+        {
+            var keyboard = _compositor.KeyboardTarget;
+            if (keyboard != _keyboardFocus) {
+                if (_keyboardFocus is { Resource.IsDestroyed: false } old)
+                    foreach (var resource in KeyboardsOf (old))
+                        resource.Leave (_compositor.Server.NextSerial (), old.Resource);
+                _keyboardFocus = keyboard;
+                if (keyboard is not null)
+                    foreach (var resource in KeyboardsOf (keyboard))
+                        Enter (resource, keyboard);
+            }
+
+            // A press holds the pointer on the surface it began on, while that is still on screen.
+            if (_heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
+                return;
+
+            var target = _pointerPresent && _move is null ? _compositor.SurfaceAt (_x, _y) : null;
+            if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
+                target = null;
+            if (target == _pointerFocus)
+                return;
+
+            if (_pointerFocus is { Resource.IsDestroyed: false } left)
+                foreach (var pointer in PointersOf (left)) {
+                    pointer.Leave (_compositor.Server.NextSerial (), left.Resource);
+                    pointer.Frame ();
+                }
+
+            _pointerFocus = target;
+            _cursor = null;
+            if (target is not null) {
+                _enterSerial = _compositor.Server.NextSerial ();
+                foreach (var pointer in PointersOf (target)) {
+                    pointer.Enter (_enterSerial, target.Resource, Local (target).X, Local (target).Y);
+                    pointer.Frame ();
+                }
+            }
+
+            _compositor.ScheduleFrame ();
+        }
+
+        /// <summary>The client asked for its window to follow the pointer until the button is let go.</summary>
+        public void BeginMove (Toplevel window, uint serial)
+        {
+            if (serial != _buttonSerial || _heldButtons.Count == 0)
+                return;
+
+            _move = (window, _x - window.Position.X, _y - window.Position.Y);
+            // The pointer is the compositor's for the length of the move.
+            var buttons = _heldButtons.ToArray ();
+            _heldButtons.Clear ();
+            Refresh ();
+            _heldButtons.UnionWith (buttons);
+        }
+
+        public void Forget (Surface surface)
+        {
+            if (_pointerFocus == surface)
+                _pointerFocus = null;
+            if (_keyboardFocus == surface)
+                _keyboardFocus = null;
+            if (_cursor == surface)
+                _cursor = null;
+        }
+
+        public void DrawCursor (SKCanvas canvas)
+        {
+            if (_pointerPresent)
+                _cursor?.Draw (canvas, (int) _x - _hotspot.X, (int) _y - _hotspot.Y);
+        }
+
+        // ── Resources ───────────────────────────────────────────────────────────
+
+        private IEnumerable<WlPointer> PointersOf (Surface surface) => _pointers.Where (p => p.Client == surface.Resource.Client);
+
+        private IEnumerable<WlKeyboard> KeyboardsOf (Surface surface) => _keyboards.Where (k => k.Client == surface.Resource.Client);
+
+        private void Bind (WlSeat seat)
+        {
+            seat.GetPointer += pointer => {
+                _pointers.Add (pointer);
+                pointer.Destroyed += () => _pointers.Remove (pointer);
+                pointer.SetCursor += (serial, surface, x, y) => SetCursor (pointer, serial, surface, x, y);
+                if (_pointerFocus is { } focus && focus.Resource.Client == pointer.Client) {
+                    pointer.Enter (_enterSerial, focus.Resource, Local (focus).X, Local (focus).Y);
+                    pointer.Frame ();
+                }
+            };
+            seat.GetKeyboard += keyboard => {
+                _keyboards.Add (keyboard);
+                keyboard.Destroyed += () => _keyboards.Remove (keyboard);
+                SendKeymap (keyboard);
+                keyboard.RepeatInfo (25, 600);
+                if (_keyboardFocus is { } focus && focus.Resource.Client == keyboard.Client)
+                    Enter (keyboard, focus);
+            };
+            seat.GetTouch += _ => seat.PostError ((uint) WlSeatError.MissingCapability, "There is no touch screen.");
+            seat.Capabilities (WlSeatCapability.Pointer | WlSeatCapability.Keyboard);
+            seat.Name ("seat0");
+        }
+
+        private void SetCursor (WlPointer pointer, uint serial, WlSurface? resource, int x, int y)
+        {
+            // Only the client under the pointer may say what it looks like.
+            if (serial != _enterSerial || _pointerFocus?.Resource.Client != pointer.Client)
+                return;
+
+            var surface = resource is null ? null : _compositor.Find (resource);
+            if (surface is not null && surface.Role is not (null or CursorRole)) {
+                pointer.PostError ((uint) WlPointerError.Role, "The surface already has another role.");
+                return;
+            }
+
+            if (surface is not null)
+                surface.Role ??= new CursorRole ();
+            _cursor = surface;
+            _hotspot = new SKPointI (x, y);
+            _compositor.ScheduleFrame ();
+        }
+
+        private void Enter (WlKeyboard keyboard, Surface surface)
+        {
+            keyboard.Enter (_compositor.Server.NextSerial (), surface.Resource, MemoryMarshal.AsBytes (CollectionsMarshal.AsSpan (_heldKeys)));
+            SendModifiers (keyboard);
+        }
+
+        private void SendModifiers (WlKeyboard keyboard)
+            => keyboard.Modifiers (_compositor.Server.NextSerial (), _modifiers.Depressed, _modifiers.Latched, _modifiers.Locked, _modifiers.Group);
+
+        // A fresh file each time, so that no client can change what another one reads.
+        private void SendKeymap (WlKeyboard keyboard)
+        {
+            using var memory = new SharedMemory (_keymap.Length);
+            _keymap.CopyTo (memory.AsSpan ());
+            keyboard.Keymap (WlKeyboardKeymapFormat.XkbV1, memory.Descriptor, (uint) _keymap.Length);
+        }
+
+        private static void Axis (WlPointer pointer, WlPointerAxis axis, double notches)
+        {
+            if (notches == 0)
+                return;
+
+            if (pointer.Version >= 8)
+                pointer.AxisValue120 (axis, (int) Math.Round (notches * 120));
+            else if (Math.Round (notches) != 0)
+                pointer.AxisDiscrete (axis, (int) Math.Round (notches));
+            pointer.Axis ((uint) Environment.TickCount64, axis, notches * NotchDistance);
+        }
+
+        private (double X, double Y) Local (Surface surface)
+        {
+            var origin = _compositor.OriginOf (surface);
+            return (_x - origin.X, _y - origin.Y);
+        }
+
+        private void Done ()
+        {
+            if (_cursor is not null)
+                _compositor.ScheduleFrame ();
+            _compositor.Server.Flush ();
+        }
+    }
+
+    /// <summary>A surface used as a cursor; drawing it is all there is to do.</summary>
+    internal sealed class CursorRole : ISurfaceRole
+    {
+        public void Committed (bool attached) { }
+    }
+}

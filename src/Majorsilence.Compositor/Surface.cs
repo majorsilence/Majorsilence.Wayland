@@ -25,6 +25,8 @@ namespace Majorsilence.Compositor
         private WlBuffer? _pendingBuffer;
         private bool _attached;
         private int _pendingScale = 1;
+        private Region? _pendingInput;
+        private Region? _input;
 
         public Surface (Compositor compositor, WlSurface resource)
         {
@@ -41,6 +43,7 @@ namespace Majorsilence.Compositor
                 else
                     _pendingScale = scale;
             };
+            resource.SetInputRegion += region => _pendingInput = region is null ? null : compositor.Find (region)?.Copy ();
             resource.Commit += Commit;
         }
 
@@ -59,6 +62,10 @@ namespace Majorsilence.Compositor
         public bool HasBuffer => Content is not null || (_attached && _pendingBuffer is not null);
 
         public bool IsOnOutput { get; private set; }
+
+        /// <summary>Whether a point of the surface is one it takes the pointer at.</summary>
+        public bool TakesInput (int x, int y)
+            => x >= 0 && y >= 0 && x < Size.Width && y < Size.Height && (_input?.Contains (x, y) ?? true);
 
         public void EnterOutput ()
         {
@@ -101,6 +108,7 @@ namespace Majorsilence.Compositor
             _attached = false;
             _pendingBuffer = null;
             BufferScale = _pendingScale;
+            _input = _pendingInput;
 
             if (attached && !Take (buffer))
                 return;

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A headless Wayland compositor: it composites its clients into a picture in memory. -->
+  <!-- A Wayland compositor that composites its clients into a picture in memory, and with "nested" shows
+       that picture in a window on another desktop. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -14,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Majorsilence.Wayland.Server\Majorsilence.Wayland.Server.csproj" />
+    <ProjectReference Include="..\Majorsilence.Wayland.Windowing\Majorsilence.Wayland.Windowing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -9,7 +9,7 @@ namespace Majorsilence.Compositor
     {
         private readonly Compositor _compositor;
         private readonly XdgToplevel _resource;
-        private readonly SKPointI _position;
+        private SKPointI _position;
         private bool _maximized;
         private bool _fullscreen;
 
@@ -20,6 +20,10 @@ namespace Majorsilence.Compositor
             _position = compositor.NextPosition ();
             resource.SetTitle += title => Title = title;
             resource.SetAppId += appId => AppId = appId;
+            resource.Move += (_, serial) => {
+                if (!_maximized && !_fullscreen)
+                    compositor.Seat.BeginMove (this, serial);
+            };
             resource.SetMaximized += () => Change (ref _maximized, true);
             resource.UnsetMaximized += () => Change (ref _maximized, false);
             resource.SetFullscreen += _ => Change (ref _fullscreen, true);
@@ -31,6 +35,12 @@ namespace Majorsilence.Compositor
         public string AppId { get; private set; } = string.Empty;
 
         public override SKPointI Position => _maximized || _fullscreen ? default : _position;
+
+        public void MoveTo (SKPointI position)
+        {
+            _position = position;
+            _compositor.ScheduleFrame ();
+        }
 
         public override void Map () => _compositor.Map (this);
 

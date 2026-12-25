@@ -31,6 +31,10 @@ namespace Majorsilence.Wayland.Windowing
         // Runs after events and posted work, before waiting: where invalidated windows are drawn.
         internal Action? BeforeWait { get; set; }
 
+        // One more descriptor to wait for, and what to call while it is readable. For the nested
+        // compositor, which serves its own clients from the same thread.
+        internal (int Descriptor, Action Ready)? Watched { get; set; }
+
         /// <summary>True on the thread that owns the loop.</summary>
         public bool CheckAccess () => Environment.CurrentManagedThreadId == _threadId;
 
@@ -107,12 +111,15 @@ namespace Majorsilence.Wayland.Windowing
             try {
                 _connection.Flush ();
 
-                var fds = stackalloc LibC.PollFd[2];
+                var watched = Watched;
+                var fds = stackalloc LibC.PollFd[3];
                 fds[0] = new LibC.PollFd { Fd = _connection.FileDescriptor, Events = LibC.POLLIN };
                 fds[1] = new LibC.PollFd { Fd = _wakeFd, Events = LibC.POLLIN };
 
                 // An interrupted wait just returns early; the caller loops.
-                if (LibC.Poll (fds, 2, wait) > 0) {
+                fds[2] = new LibC.PollFd { Fd = watched?.Descriptor ?? -1, Events = LibC.POLLIN };   // -1 is skipped
+
+                if (LibC.Poll (fds, 3, wait) > 0) {
                     if (fds[1].ReturnedEvents != 0) {
                         ulong count;
                         _ = LibC.Read (_wakeFd, &count, sizeof (ulong));
@@ -122,6 +129,9 @@ namespace Majorsilence.Wayland.Windowing
                         read = true;
                         _connection.ReadEvents ();
                     }
+
+                    if (fds[2].ReturnedEvents != 0)
+                        watched?.Ready ();
                 }
             } finally {
                 if (reading && !read && !_connection.IsDisposed)

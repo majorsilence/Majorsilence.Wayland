@@ -17,9 +17,10 @@ namespace Majorsilence.Compositor.Tests
         private readonly List<IDisposable> _clients = new ();
         private volatile bool _stopping;
 
-        public CompositorHost (int width = 400, int height = 300, int scale = 1)
+        /// <param name="desktop">If given, the compositor runs nested in a window over this connection.</param>
+        public CompositorHost (int width = 400, int height = 300, int scale = 1, WaylandConnection? desktop = null)
         {
-            _thread = new Thread (() => Run (width, height, scale)) { IsBackground = true, Name = "compositor" };
+            _thread = new Thread (() => Run (width, height, scale, desktop)) { IsBackground = true, Name = "compositor" };
             _thread.Start ();
             Compositor = _ready.Task.GetAwaiter ().GetResult ();
         }
@@ -44,6 +45,11 @@ namespace Majorsilence.Compositor.Tests
                 throw new TimeoutException ("The compositor thread did not run the work.");
             return done.Task.GetAwaiter ().GetResult ();
         }
+
+        public void Do (Action<Compositor> action) => Invoke (() => {
+            action (Compositor);
+            return 0;
+        });
 
         public WaylandConnection Connect ()
         {
@@ -82,7 +88,7 @@ namespace Majorsilence.Compositor.Tests
             _directory.Delete (recursive: true);
         }
 
-        private void Run (int width, int height, int scale)
+        private void Run (int width, int height, int scale, WaylandConnection? connection)
         {
             Compositor compositor;
             try {
@@ -95,13 +101,20 @@ namespace Majorsilence.Compositor.Tests
                 return;
             }
 
+            var desktop = connection is null ? null : WindowSystem.Connect (connection);
+            var window = desktop is null ? null : new NestedWindow (compositor, desktop);
             while (!_stopping) {
                 while (_work.TryDequeue (out var action))
                     action ();
-                compositor.Dispatch (2);
+                if (desktop is null)
+                    compositor.Dispatch (2);
+                else
+                    desktop.Loop.RunOnce (2);
             }
 
+            window?.Dispose ();
             compositor.Dispose ();
+            desktop?.Dispose ();
         }
     }
 }

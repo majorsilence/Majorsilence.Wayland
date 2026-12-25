@@ -18,6 +18,7 @@ namespace Majorsilence.Compositor
         private readonly long _started = Stopwatch.GetTimestamp ();
         private readonly List<Surface> _surfaces = new ();
         private readonly Dictionary<WlSurface, Surface> _bySurface = new ();
+        private readonly Dictionary<WlRegion, Region> _regions = new ();
         private bool _frameScheduled;
         private int _placed;
 
@@ -34,10 +35,16 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<WlCompositor> (6, BindCompositor);
             Server.CreateGlobal<WlOutput> (4, BindOutput);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
+            Seat = new Seat (this);
             Present ();
         }
 
+        /// <summary>Raised when <see cref="Picture"/> has been drawn again.</summary>
+        public event Action? Presented;
+
         public WaylandServer Server { get; }
+
+        public Seat Seat { get; }
 
         public Output Output { get; }
 
@@ -52,7 +59,47 @@ namespace Majorsilence.Compositor
 
         public void Dispatch (int timeoutMilliseconds = -1) => Server.Dispatch (timeoutMilliseconds);
 
+        public Region? Find (WlRegion resource) => _regions.GetValueOrDefault (resource);
+
         public Surface? Find (WlSurface resource) => _bySurface.GetValueOrDefault (resource);
+
+        /// <summary>The topmost popup that has taken input for itself, if any.</summary>
+        public Popup? Grab => Popups.LastOrDefault (p => p.Grabbed);
+
+        /// <summary>Where the keyboard belongs: an open menu, or else the active window.</summary>
+        public Surface? KeyboardTarget => Grab?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
+
+        /// <summary>Closes every menu that holds the grab.</summary>
+        public void DismissGrab () => Popups.FirstOrDefault (p => p.Grabbed)?.Dismiss ();
+
+        /// <summary>Raises a window and gives it the keyboard.</summary>
+        public void Activate (Toplevel window)
+        {
+            if (Toplevels[^1] == window || !Toplevels.Remove (window))
+                return;
+
+            var previous = Toplevels[^1];
+            Toplevels.Add (window);
+            previous.Configure ();
+            window.Configure ();
+            Seat.Refresh ();
+            ScheduleFrame ();
+        }
+
+        /// <summary>The topmost surface that takes input at a point of the output.</summary>
+        public Surface? SurfaceAt (double x, double y)
+        {
+            foreach (var window in Windows ().Reverse ()) {
+                var origin = window.Origin;
+                if (window.Surface.TakesInput ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)))
+                    return window.Surface;
+            }
+
+            return null;
+        }
+
+        /// <summary>Where the top left of a window's surface is on the output.</summary>
+        public SKPointI OriginOf (Surface surface) => (surface.Role as ShellSurface)?.Window?.Origin ?? default;
 
         /// <summary>Asks for a frame: something on screen changed, or a client is waiting to draw.</summary>
         public void ScheduleFrame ()
@@ -79,6 +126,7 @@ namespace Majorsilence.Compositor
             previous?.Configure ();
             window.Configure ();
             window.Surface.EnterOutput ();
+            Seat.Refresh ();
             ScheduleFrame ();
         }
 
@@ -90,6 +138,7 @@ namespace Majorsilence.Compositor
 
             if (wasActive && Toplevels.Count > 0)
                 Toplevels[^1].Configure ();
+            Seat.Refresh ();
             ScheduleFrame ();
         }
 
@@ -101,8 +150,24 @@ namespace Majorsilence.Compositor
             Picture.Dispose ();
         }
 
+        // Bottom first: every popup is above every window, and above the one it came from.
+        private IEnumerable<ShellWindow> Windows () => Toplevels.Concat<ShellWindow> (Popups);
+
         private void BindCompositor (WlCompositor compositor)
         {
+            compositor.CreateRegion += resource => {
+                var region = new Region ();
+                _regions[resource] = region;
+                resource.Destroyed += () => _regions.Remove (resource);
+                resource.Add += (x, y, width, height) => Change (x, y, width, height, add: true);
+                resource.Subtract += (x, y, width, height) => Change (x, y, width, height, add: false);
+
+                void Change (int x, int y, int width, int height, bool add)
+                {
+                    if (!region.Change (x, y, width, height, add))
+                        resource.Client.PostNoMemory ();
+                }
+            };
             compositor.CreateSurface += resource => {
                 var surface = new Surface (this, resource);
                 _surfaces.Add (surface);
@@ -112,6 +177,7 @@ namespace Majorsilence.Compositor
                     _bySurface.Remove (resource);
                     // A window must not outlive its surface, in whatever order the client lets them go.
                     (surface.Role as ShellSurface)?.Detach ();
+                    Seat.Forget (surface);
                     surface.Dispose ();
                     ScheduleFrame ();
                 };
@@ -132,17 +198,19 @@ namespace Majorsilence.Compositor
             using (var canvas = new SKCanvas (Picture)) {
                 canvas.Clear (new SKColor (0x33, 0x41, 0x55));
                 canvas.Scale (Output.Scale);
-                foreach (var window in Toplevels)
+                foreach (var window in Windows ())
                     window.Draw (canvas);
-                // Above every window, each above the one it came from.
-                foreach (var popup in Popups)
-                    popup.Draw (canvas);
+                Seat?.DrawCursor (canvas);
             }
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
             foreach (var surface in _surfaces)
                 surface.FrameDone (time);
+
+            // Surfaces can appear and go under a pointer that is not moving. Not while being constructed.
+            Seat?.Refresh ();
+            Presented?.Invoke ();
         }
     }
 }

@@ -18,6 +18,13 @@ namespace Majorsilence.Compositor
             _resource = resource;
             Parent = parent;
             _area = Place (positioner);
+            resource.Grab += (_, serial) => {
+                // Only in answer to a press, or anything could take the input at any time.
+                if (compositor.Seat.IsPress (serial))
+                    Grabbed = true;
+                else
+                    Dismiss ();
+            };
             resource.Reposition += (rules, token) => {
                 _area = Place (shellSurface.Shell.Find (rules));
                 resource.Repositioned (token);
@@ -31,6 +38,9 @@ namespace Majorsilence.Compositor
         }
 
         public ShellWindow Parent { get; }
+
+        /// <summary>Whether it takes input for itself, as a menu does.</summary>
+        public bool Grabbed { get; private set; }
 
         /// <summary>Where it is, relative to its parent's window geometry.</summary>
         public SKRectI Area => _area;
@@ -51,6 +61,7 @@ namespace Majorsilence.Compositor
             Parent.Children.Add (this);
             _compositor.Popups.Add (this);
             Surface.EnterOutput ();
+            _compositor.Seat.Refresh ();
             _compositor.ScheduleFrame ();
         }
 
@@ -68,8 +79,10 @@ namespace Majorsilence.Compositor
         protected override void Forget ()
         {
             Parent.Children.Remove (this);
-            if (_compositor.Popups.Remove (this))
+            if (_compositor.Popups.Remove (this)) {
+                _compositor.Seat.Refresh ();
                 _compositor.ScheduleFrame ();
+            }
         }
 
         private SKRectI Place (Positioner positioner)

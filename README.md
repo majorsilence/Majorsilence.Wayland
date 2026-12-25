@@ -7,7 +7,8 @@ system's libwayland-client and libwayland-server; everything above that is C#, w
 **Status: phase 5, started.** On the client side there are generated bindings, a windowing layer and a Forms backend with the desktop
 integration an application expects: clipboard, drag and drop in, input methods, file dialogs, modal dialogs,
 activation and window icons. On the server side there is a library to build a compositor on, and a
-first compositor that works headless: it shows windows and popups, with no input yet.
+first compositor that works headless or in a window on another desktop: windows, popups, pointer and
+keyboard. It has no clipboard or subsurfaces yet.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0`, for the server library
 `libwayland-server.so.0` and, for keyboards, `libxkbcommon.so.0`.
@@ -18,7 +19,8 @@ dotnet run --project samples/Gallery.Wayland      # the Majorsilence.Forms contr
 dotnet run --project samples/Demo                 # the windowing layer alone
 dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs clang and zlib1g-dev
 build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
-dotnet run --project src/Majorsilence.Compositor -- --screenshot shot.png   # our compositor; Ctrl+C to stop
+dotnet run --project src/Majorsilence.Compositor -- --nested --socket inner    # our compositor, in a window
+WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        # an application inside it
 ```
 
 | Project | What it is |
@@ -27,7 +29,7 @@ dotnet run --project src/Majorsilence.Compositor -- --screenshot shot.png   # ou
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Headless compositor: `wl_compositor`, `wl_shm`, `wl_output` and `xdg-shell`, drawn into memory |
+| `Majorsilence.Compositor` | Compositor, headless or nested: `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat` and `xdg-shell`, drawn in memory |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## Majorsilence.Forms
