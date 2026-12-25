@@ -51,6 +51,64 @@ namespace Majorsilence.Wayland.Server
         public static partial int wl_event_loop_get_fd (nint loop);
 
         [LibraryImport (Library)]
+        public static partial uint wl_display_next_serial (nint display);
+
+        [LibraryImport (Library)]
+        public static partial uint wl_display_get_serial (nint display);
+
+        [LibraryImport (Library)]
+        public static partial nint wl_event_loop_add_fd (
+            nint loop, int fd, uint mask, delegate* unmanaged<int, uint, nint, int> callback, nint data);
+
+        [LibraryImport (Library)]
+        public static partial int wl_event_source_fd_update (nint source, uint mask);
+
+        [LibraryImport (Library)]
+        public static partial nint wl_event_loop_add_timer (nint loop, delegate* unmanaged<nint, int> callback, nint data);
+
+        [LibraryImport (Library)]
+        public static partial int wl_event_source_timer_update (nint source, int milliseconds);
+
+        [LibraryImport (Library)]
+        public static partial int wl_event_source_remove (nint source);
+
+        [LibraryImport (Library)]
+        public static partial int wl_display_init_shm (nint display);
+
+        [LibraryImport (Library)]
+        public static partial nint wl_shm_buffer_get (nint resource);
+
+        [LibraryImport (Library)]
+        public static partial void wl_shm_buffer_begin_access (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial void wl_shm_buffer_end_access (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial nint wl_shm_buffer_get_data (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial int wl_shm_buffer_get_stride (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial int wl_shm_buffer_get_width (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial int wl_shm_buffer_get_height (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial uint wl_shm_buffer_get_format (nint buffer);
+
+        [LibraryImport (Library)]
+        public static partial int wl_resource_get_version (nint resource);
+
+        [LibraryImport (Library)]
+        public static partial nint wl_resource_get_client (nint resource);
+
+        [LibraryImport (Library)]
+        public static partial void wl_resource_add_destroy_listener (nint resource, Listener* listener);
+
+        [LibraryImport (Library)]
         public static partial nint wl_client_create (nint display, int fd);
 
         [LibraryImport (Library)]

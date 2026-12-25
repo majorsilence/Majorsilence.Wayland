@@ -23,7 +23,9 @@ namespace Majorsilence.Wayland.Server
         private readonly LibWaylandServer.Listener* _created;
         private GCHandle _self;
         private int _dispatching;
+        private bool _disposing;
         private bool _disposed;
+        private bool _sharedMemory;
 
         private readonly record struct ExceptionInfo (WaylandClient? Client, Exception Exception);
 
@@ -59,6 +61,62 @@ namespace Majorsilence.Wayland.Server
         public int FileDescriptor => LibWaylandServer.wl_event_loop_get_fd (_loop);
 
         internal WaylandPost Post { get; }
+
+        /// <summary>The last serial handed out.</summary>
+        public uint Serial {
+            get {
+                ThrowIfDisposed ();
+                return LibWaylandServer.wl_display_get_serial (_display);
+            }
+        }
+
+        /// <summary>
+        /// A new serial, for an event that a client may later refer to, such as a button press or a configure.
+        /// </summary>
+        public uint NextSerial ()
+        {
+            ThrowIfDisposed ();
+            return LibWaylandServer.wl_display_next_serial (_display);
+        }
+
+        /// <summary>
+        /// Offers <c>wl_shm</c> with the <c>argb8888</c> and <c>xrgb8888</c> formats. libwayland handles the pools
+        /// and buffers; read what a client put in one with <see cref="Protocols.WlBuffer.TryAccessSharedMemory"/>.
+        /// </summary>
+        public void InitializeSharedMemory ()
+        {
+            ThrowIfDisposed ();
+            if (_sharedMemory)
+                return;
+
+            if (LibWaylandServer.wl_display_init_shm (_display) != 0)
+                throw new InvalidOperationException ("libwayland could not offer wl_shm.");
+            _sharedMemory = true;
+        }
+
+        /// <summary>
+        /// Calls <paramref name="ready"/> from <see cref="Dispatch"/> while <paramref name="fd"/> is ready. The
+        /// descriptor stays the caller's, to close once the source is disposed.
+        /// </summary>
+        public WaylandDescriptorSource WatchDescriptor (int fd, WaylandDescriptorEvents events, Action<WaylandDescriptorEvents> ready)
+        {
+            ArgumentNullException.ThrowIfNull (ready);
+            ThrowIfDisposed ();
+            var source = new WaylandDescriptorSource (this, ready);
+            source.Attach (LibWaylandServer.wl_event_loop_add_fd (
+                _loop, fd, (uint) events, &WaylandDescriptorSource.OnReady, source.Data));
+            return source;
+        }
+
+        /// <summary>A timer, not yet started, that calls <paramref name="elapsed"/> from <see cref="Dispatch"/>.</summary>
+        public WaylandTimer CreateTimer (Action elapsed)
+        {
+            ArgumentNullException.ThrowIfNull (elapsed);
+            ThrowIfDisposed ();
+            var timer = new WaylandTimer (this, elapsed);
+            timer.Attach (LibWaylandServer.wl_event_loop_add_timer (_loop, &WaylandTimer.OnElapsed, timer.Data));
+            return timer;
+        }
 
         /// <summary>Creates a compositor that is not yet listening anywhere.</summary>
         public static WaylandServer Create ()
@@ -152,6 +210,8 @@ namespace Majorsilence.Wayland.Server
         public void Dispatch (int timeoutMilliseconds = -1)
         {
             ThrowIfDisposed ();
+            // What was queued outside a handler must not wait for a client to send something first.
+            Flush ();
             _dispatching++;
             try {
                 if (LibWaylandServer.wl_event_loop_dispatch (_loop, timeoutMilliseconds) < 0)
@@ -174,10 +234,15 @@ namespace Majorsilence.Wayland.Server
         /// <summary>Disconnects every client and stops listening.</summary>
         public void Dispose ()
         {
-            if (_disposed)
+            if (_disposed || _disposing)
                 return;
 
+            _disposing = true;
+            // First, while the handlers that hear of it can still use the server. libwayland does not do this itself.
+            LibWaylandServer.wl_display_destroy_clients (_display);
             _disposed = true;
+            foreach (var source in _sources.ToArray ())
+                source.Dispose ();
             foreach (var global in _globals.ToArray ())
                 global.Release ();
             LibWaylandServer.wl_display_destroy (_display);
@@ -186,6 +251,11 @@ namespace Majorsilence.Wayland.Server
         }
 
         private readonly List<WaylandGlobal> _globals = new ();
+        private readonly List<WaylandEventSource> _sources = new ();
+
+        internal void Track (WaylandEventSource source) => _sources.Add (source);
+
+        internal void Untrack (WaylandEventSource source) => _sources.Remove (source);
 
         internal void Track (WaylandGlobal global) => _globals.Add (global);
 
@@ -194,6 +264,21 @@ namespace Majorsilence.Wayland.Server
         internal bool TryFindClient (nint handle, out WaylandClient client) => _clients.TryGetValue (handle, out client!);
 
         internal WaylandResource? Find (nint handle) => _resources.GetValueOrDefault (handle);
+
+        // An object named by a request. All were created here, except the buffers libwayland makes for wl_shm,
+        // which are wrapped the first time one is named.
+        internal T? FindArgument<T> (nint handle) where T : WaylandResource
+        {
+            if (Find (handle) is { } resource)
+                return resource as T;
+            if (handle == 0 || typeof (T) != typeof (Protocols.WlBuffer) || !TryFindClient (LibWaylandServer.wl_resource_get_client (handle), out var client))
+                return null;
+
+            var buffer = Protocols.WlBuffer.Create (this, client, handle, (uint) LibWaylandServer.wl_resource_get_version (handle));
+            _resources[handle] = buffer;
+            LibWaylandServer.wl_resource_add_destroy_listener (handle, NewListener (&OnBufferDestroyed, buffer));
+            return (T) (WaylandResource) buffer;
+        }
 
         internal void ThrowIfDisposed () => ObjectDisposedException.ThrowIf (_disposed, this);
 
@@ -267,6 +352,19 @@ namespace Majorsilence.Wayland.Server
                 server.ClientConnected?.Invoke (wrapper);
             } catch (Exception ex) {
                 server.Failed (wrapper, ex);
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void OnBufferDestroyed (LibWaylandServer.Listener* listener, nint handle)
+        {
+            var buffer = (WaylandResource) GCHandle.FromIntPtr (listener->Owner).Target!;
+            FreeListener (listener);
+            buffer.Server._resources.Remove (handle);
+            try {
+                buffer.MarkDestroyed ();
+            } catch (Exception ex) {
+                buffer.Server.Failed (buffer.Client.IsDisconnected ? null : buffer.Client, ex);
             }
         }
 

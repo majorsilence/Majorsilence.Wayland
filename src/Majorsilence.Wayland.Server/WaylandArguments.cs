@@ -41,6 +41,6 @@ namespace Majorsilence.Wayland.Server
         /// An <c>object</c>; null if absent. libwayland has checked that it exists and is of the right
         /// interface, so a client naming anything else has already been sent an error.
         /// </summary>
-        public T? Object<T> (int index) where T : WaylandResource => _server.Find (_arguments[index].Pointer) as T;
+        public T? Object<T> (int index) where T : WaylandResource => _server.FindArgument<T> (_arguments[index].Pointer);
     }
 }

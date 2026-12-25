@@ -26,7 +26,7 @@ build/smoke.sh publish/demo/Demo                  # runs it under headless Westo
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources |
+| `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## Majorsilence.Forms
 
