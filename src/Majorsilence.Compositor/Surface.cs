@@ -6,13 +6,14 @@ namespace Majorsilence.Compositor
     /// <summary>What a surface is for. A surface gets one of these and keeps it.</summary>
     internal interface ISurfaceRole
     {
-        /// <summary>The client committed; the surface's state is the new one.</summary>
+        /// <summary>The client's commit has taken effect.</summary>
         void Committed (bool attached);
     }
 
     /// <summary>
-    /// A <c>wl_surface</c>. Requests change pending state, which a commit makes current. The pixels are
-    /// copied at commit, so the client gets its buffer back at once.
+    /// A <c>wl_surface</c>. Requests change pending state, which a commit makes current; a synchronized
+    /// subsurface holds it back until its parent's does. Pixels are copied at commit, so the client gets its
+    /// buffer back at once.
     /// </summary>
     internal sealed class Surface : IDisposable
     {
@@ -21,20 +22,28 @@ namespace Majorsilence.Compositor
 
         private readonly Compositor _compositor;
         private readonly List<WlCallback> _pendingCallbacks = new ();
+        private readonly List<WlCallback> _heldCallbacks = new ();
         private readonly List<WlCallback> _callbacks = new ();
         private WlBuffer? _pendingBuffer;
-        private bool _attached;
+        private bool _pendingAttach;
         private int _pendingScale = 1;
         private Region? _pendingInput;
         private Region? _input;
+        // Committed but waiting for the parent: the newest content, if any was attached.
+        private bool _held;
+        private bool _heldAttach;
+        private SKBitmap? _heldContent;
+        private SKBitmap? _spare;
 
         public Surface (Compositor compositor, WlSurface resource)
         {
             _compositor = compositor;
             Resource = resource;
+            Stack.Add (this);
+            PendingStack.Add (this);
             resource.Attach += (buffer, _, _) => {
                 _pendingBuffer = buffer;
-                _attached = true;
+                _pendingAttach = true;
             };
             resource.Frame += _pendingCallbacks.Add;
             resource.SetBufferScale += scale => {
@@ -59,13 +68,41 @@ namespace Majorsilence.Compositor
         /// <summary>The size in logical units.</summary>
         public SKSizeI Size => Content is null ? default : new SKSizeI (Content.Width / BufferScale, Content.Height / BufferScale);
 
-        public bool HasBuffer => Content is not null || (_attached && _pendingBuffer is not null);
+        public bool HasBuffer => Content is not null || (_pendingAttach && _pendingBuffer is not null);
 
         public bool IsOnOutput { get; private set; }
+
+        /// <summary>This surface and its subsurfaces, bottom first.</summary>
+        public List<Surface> Stack { get; } = new ();
+
+        /// <summary>The order the next commit puts them in.</summary>
+        public List<Surface> PendingStack { get; } = new ();
+
+        /// <summary>The surface at the top of the tree this one is in.</summary>
+        public Surface Root => Role is Subsurface { Parent: { } parent } ? parent.Root : this;
 
         /// <summary>Whether a point of the surface is one it takes the pointer at.</summary>
         public bool TakesInput (int x, int y)
             => x >= 0 && y >= 0 && x < Size.Width && y < Size.Height && (_input?.Contains (x, y) ?? true);
+
+        /// <summary>The topmost surface of the tree that takes input at a point relative to this one.</summary>
+        public Surface? At (int x, int y)
+        {
+            if (Content is null)
+                return null;
+
+            for (var i = Stack.Count - 1; i >= 0; i--) {
+                var surface = Stack[i];
+                if (surface == this) {
+                    if (TakesInput (x, y))
+                        return this;
+                } else if (surface.Role is Subsurface child && surface.At (x - child.Position.X, y - child.Position.Y) is { } hit) {
+                    return hit;
+                }
+            }
+
+            return null;
+        }
 
         public void EnterOutput ()
         {
@@ -74,18 +111,32 @@ namespace Majorsilence.Compositor
                 Resource.Enter (output);
                 Resource.PreferredBufferScale (_compositor.Output.Scale);
             }
+
+            EnterChildren ();
         }
 
-        public void LeaveOutput () => IsOnOutput = false;
+        public void LeaveOutput ()
+        {
+            IsOnOutput = false;
+            foreach (var surface in Stack)
+                if (surface != this)
+                    surface.LeaveOutput ();
+        }
 
         public void Draw (SKCanvas canvas, int x, int y)
         {
             if (Content is null)
                 return;
 
-            var size = Size;
-            using var image = SKImage.FromPixels (Content.PeekPixels ());
-            canvas.DrawImage (image, SKRect.Create (x, y, size.Width, size.Height));
+            foreach (var surface in Stack) {
+                if (surface == this) {
+                    var size = Size;
+                    using var image = SKImage.FromPixels (Content.PeekPixels ());
+                    canvas.DrawImage (image, SKRect.Create (x, y, size.Width, size.Height));
+                } else if (surface.Role is Subsurface child) {
+                    surface.Draw (canvas, x + child.Position.X, y + child.Position.Y);
+                }
+            }
         }
 
         public void FrameDone (uint time)
@@ -95,40 +146,83 @@ namespace Majorsilence.Compositor
             _callbacks.Clear ();
         }
 
-        public void Dispose ()
+        /// <summary>Makes what was held back current, as the parent's commit or <c>set_desync</c> does.</summary>
+        public void ApplyHeld ()
         {
-            Content?.Dispose ();
-            Content = null;
-        }
-
-        private void Commit ()
-        {
-            var attached = _attached;
-            var buffer = _pendingBuffer;
-            _attached = false;
-            _pendingBuffer = null;
-            BufferScale = _pendingScale;
-            _input = _pendingInput;
-
-            if (attached && !Take (buffer))
+            if (!_held)
                 return;
 
+            _held = false;
+            var attached = _heldAttach;
+            _heldAttach = false;
+            if (attached) {
+                // The old picture's memory is kept for the next one.
+                _spare?.Dispose ();
+                _spare = Content;
+                Content = _heldContent;
+                _heldContent = null;
+            }
+
+            BufferScale = _pendingScale;
             if (Content is not null && (Content.Width % BufferScale != 0 || Content.Height % BufferScale != 0)) {
                 Resource.PostError ((uint) WlSurfaceError.InvalidSize, "The buffer size is not a multiple of the buffer scale.");
                 return;
             }
 
-            _callbacks.AddRange (_pendingCallbacks);
-            _pendingCallbacks.Clear ();
+            _input = _pendingInput;
+            _callbacks.AddRange (_heldCallbacks);
+            _heldCallbacks.Clear ();
+            Stack.Clear ();
+            Stack.AddRange (PendingStack);
             Role?.Committed (attached);
+
+            foreach (var surface in Stack)
+                if (surface != this && surface.Role is Subsurface child)
+                    child.ParentApplied ();
+            if (IsOnOutput)
+                EnterChildren ();
             _compositor.ScheduleFrame ();
+        }
+
+        public void Dispose ()
+        {
+            Content?.Dispose ();
+            _heldContent?.Dispose ();
+            _spare?.Dispose ();
+            Content = _heldContent = _spare = null;
+        }
+
+        private void EnterChildren ()
+        {
+            foreach (var surface in Stack)
+                if (surface != this && !surface.IsOnOutput && surface.Content is not null)
+                    surface.EnterOutput ();
+        }
+
+        private void Commit ()
+        {
+            var buffer = _pendingBuffer;
+            if (_pendingAttach) {
+                _pendingAttach = false;
+                _pendingBuffer = null;
+                if (!Take (buffer))
+                    return;
+                _heldAttach = true;
+            }
+
+            _heldCallbacks.AddRange (_pendingCallbacks);
+            _pendingCallbacks.Clear ();
+            _held = true;
+            if (Role is not Subsurface { IsSynchronized: true })
+                ApplyHeld ();
         }
 
         // Copies a newly attached buffer. False if the client is being disconnected over it.
         private unsafe bool Take (WlBuffer? buffer)
         {
             if (buffer is null) {
-                Dispose ();
+                _heldContent?.Dispose ();
+                _heldContent = null;
                 return true;
             }
 
@@ -143,16 +237,18 @@ namespace Majorsilence.Compositor
 
                 var alpha = access.Format == WlShmFormat.Xrgb8888 ? SKAlphaType.Opaque : SKAlphaType.Premul;
                 var info = new SKImageInfo (access.Width, access.Height, SKColorType.Bgra8888, alpha);
-                if (Content is null || Content.Info != info) {
-                    Content?.Dispose ();
-                    Content = new SKBitmap (info);
+                if (_heldContent is null && _spare?.Info == info)
+                    (_heldContent, _spare) = (_spare, null);
+                if (_heldContent is null || _heldContent.Info != info) {
+                    _heldContent?.Dispose ();
+                    _heldContent = new SKBitmap (info);
                 }
 
                 var row = access.Width * 4;
-                var target = (byte*) Content.GetPixels ();
+                var target = (byte*) _heldContent.GetPixels ();
                 for (var y = 0; y < access.Height; y++)
-                    access.Pixels.Slice (y * access.Stride, row).CopyTo (new Span<byte> (target + y * Content.RowBytes, row));
-                Content.NotifyPixelsChanged ();
+                    access.Pixels.Slice (y * access.Stride, row).CopyTo (new Span<byte> (target + y * _heldContent.RowBytes, row));
+                _heldContent.NotifyPixelsChanged ();
             }
 
             buffer.Release ();

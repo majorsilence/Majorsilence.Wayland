@@ -211,6 +211,97 @@ namespace Majorsilence.Compositor.Tests
             Until (system, () => _host.Pixel (51, 51) == SKColors.Red);
         }
 
+        [Theory]
+        // The corner dragged, where the window then begins and its size.
+        [InlineData (ResizeEdge.BottomRight, 0, 0, 130, 100)]
+        [InlineData (ResizeEdge.TopLeft, -30, -20, 130, 100)]
+        public void AWindowCanBeResizedByItsEdges (ResizeEdge edge, int left, int top, int width, int height)
+        {
+            var system = _host.ConnectWindows ();
+            var window = Show (system, _host, "one", SKColors.Red);
+            var starting = false;
+            window.PointerButton += input => {
+                if (input.Pressed && starting)
+                    window.BeginMove ();
+                else if (input.Pressed)
+                    window.BeginResize (edge);
+            };
+
+            // Away from the corner of the output, so there is room to grow up and left.
+            starting = true;
+            Drag (system, 10, 10, 110, 100);
+            // Sampled clear of the cursor.
+            Until (system, () => _host.Pixel (150, 130) == SKColors.Red);
+            starting = false;
+
+            var (dx, dy) = edge == ResizeEdge.TopLeft ? (-30, -20) : (30, 20);
+            Drag (system, 150, 130, 150 + dx, 130 + dy);
+
+            Until (system, () => window.Size == new Size (width, height));
+            Until (system, () => _host.Pixel (100 + left, 90 + top) == SKColors.Red && _host.Pixel (99 + left + width, 89 + top + height) == SKColors.Red);
+            Assert.NotEqual (SKColors.Red, _host.Pixel (99 + left, 90 + top));
+            Assert.NotEqual (SKColors.Red, _host.Pixel (100 + left + width, 89 + top + height));
+        }
+
+        // Presses at one point, waits for the compositor to take the pointer, and lets go at another.
+        private void Drag (WindowSystem system, double fromX, double fromY, double toX, double toY)
+        {
+            _log.Clear ();
+            _host.Do (compositor => {
+                compositor.Seat.PointerMoved (fromX, fromY);
+                compositor.Seat.PointerButton (Left, true);
+            });
+            Heard (system, "one left");
+            _host.Do (compositor => {
+                compositor.Seat.PointerMoved (toX, toY);
+                compositor.Seat.PointerButton (Left, false);
+            });
+        }
+
+        // Reading blocks until the other application has sent, so it needs this thread to run that one.
+        private static string Paste (WindowSystem into, WindowSystem from)
+        {
+            var paste = Task.Run (into.Clipboard.GetText);
+            Until (from, () => paste.IsCompleted);
+            return paste.Result;
+        }
+
+        [Fact]
+        public void TextCopiedInOneApplicationIsPastedInAnother ()
+        {
+            var first = _host.ConnectWindows ();
+            var one = Show (first, _host, "one", SKColors.Red);
+            Press (_host, KeyA);
+            Heard (first, "one key a");
+            first.Clipboard.SetText ("copied \u00e9");
+            first.Connection.Roundtrip ();
+
+            var second = _host.ConnectWindows ();
+            Show (second, _host, "two", SKColors.Blue);
+            Until (first, () => !one.HasFocus);
+
+            // Reading blocks until the other application has sent, so it needs this thread to run it.
+            Assert.Equal ("copied \u00e9", Paste (second, from: first));
+        }
+
+        [Fact]
+        public void OnlyTheApplicationBeingTypedIntoCanCopy ()
+        {
+            var first = _host.ConnectWindows ();
+            var one = Show (first, _host, "one", SKColors.Red);
+            Press (_host, KeyA);
+            Heard (first, "one key a");
+            var second = _host.ConnectWindows ();
+            var two = Show (second, _host, "two", SKColors.Blue);
+            Until (first, () => !one.HasFocus);
+
+            first.Clipboard.SetText ("from behind");
+            first.Connection.Roundtrip ();
+
+            Assert.Equal (string.Empty, Paste (second, from: first));
+            Assert.True (two.HasFocus);
+        }
+
         [Fact]
         public void ANestedCompositorPassesInputOnToItsClients ()
         {

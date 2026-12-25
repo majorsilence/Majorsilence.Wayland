@@ -35,6 +35,8 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<WlCompositor> (6, BindCompositor);
             Server.CreateGlobal<WlOutput> (4, BindOutput);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
+            Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
+            Clipboard = new Clipboard (this);
             Seat = new Seat (this);
             Present ();
         }
@@ -45,6 +47,8 @@ namespace Majorsilence.Compositor
         public WaylandServer Server { get; }
 
         public Seat Seat { get; }
+
+        public Clipboard Clipboard { get; }
 
         public Output Output { get; }
 
@@ -91,15 +95,23 @@ namespace Majorsilence.Compositor
         {
             foreach (var window in Windows ().Reverse ()) {
                 var origin = window.Origin;
-                if (window.Surface.TakesInput ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)))
-                    return window.Surface;
+                if (window.Surface.At ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)) is { } hit)
+                    return hit;
             }
 
             return null;
         }
 
         /// <summary>Where the top left of a window's surface is on the output.</summary>
-        public SKPointI OriginOf (Surface surface) => (surface.Role as ShellSurface)?.Window?.Origin ?? default;
+        public SKPointI OriginOf (Surface surface)
+        {
+            if (surface.Role is Subsurface { Parent: { } parent } child) {
+                var origin = OriginOf (parent);
+                return new SKPointI (origin.X + child.Position.X, origin.Y + child.Position.Y);
+            }
+
+            return (surface.Role as ShellSurface)?.Window?.Origin ?? default;
+        }
 
         /// <summary>Asks for a frame: something on screen changed, or a client is waiting to draw.</summary>
         public void ScheduleFrame ()
@@ -177,10 +189,33 @@ namespace Majorsilence.Compositor
                     _bySurface.Remove (resource);
                     // A window must not outlive its surface, in whatever order the client lets them go.
                     (surface.Role as ShellSurface)?.Detach ();
+                    (surface.Role as Subsurface)?.Remove ();
+                    foreach (var child in surface.PendingStack.Where (s => s != surface).ToArray ())
+                        (child.Role as Subsurface)?.Remove ();
                     Seat.Forget (surface);
                     surface.Dispose ();
                     ScheduleFrame ();
                 };
+            };
+        }
+
+        private void BindSubcompositor (WlSubcompositor subcompositor)
+        {
+            subcompositor.GetSubsurface += (created, wlSurface, wlParent) => {
+                var surface = Find (wlSurface)!;
+                var parent = Find (wlParent)!;
+                if (surface.Role is not null) {
+                    subcompositor.PostError ((uint) WlSubcompositorError.BadSurface, "The surface already has a role.");
+                    return;
+                }
+
+                // A tree, not a loop.
+                if (parent.Root == surface) {
+                    subcompositor.PostError ((uint) WlSubcompositorError.BadParent, "A surface cannot be inside itself.");
+                    return;
+                }
+
+                surface.Role = new Subsurface (this, created, surface, parent);
             };
         }
 

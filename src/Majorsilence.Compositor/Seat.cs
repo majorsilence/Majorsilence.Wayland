@@ -34,7 +34,8 @@ namespace Majorsilence.Compositor
         private uint _buttonSerial, _keySerial;
         private Surface? _cursor;
         private SKPointI _hotspot;
-        private (Toplevel Window, double X, double Y)? _move;
+        // The window being moved, or resized by the edges named, and where that began.
+        private (Toplevel Window, XdgToplevelResizeEdge Edges, double X, double Y, SKRectI Start)? _drag;
 
         public Seat (Compositor compositor)
         {
@@ -56,8 +57,8 @@ namespace Majorsilence.Compositor
         {
             _pointerPresent = true;
             (_x, _y) = (x, y);
-            if (_move is { } move) {
-                move.Window.MoveTo (new SKPointI ((int) Math.Round (x - move.X), (int) Math.Round (y - move.Y)));
+            if (_drag is { } drag) {
+                Drag (drag.Window, drag.Edges, (int) Math.Round (x - drag.X), (int) Math.Round (y - drag.Y), drag.Start);
             } else {
                 var before = _pointerFocus;
                 Refresh ();
@@ -75,7 +76,7 @@ namespace Majorsilence.Compositor
         {
             _pointerPresent = false;
             _heldButtons.Clear ();
-            _move = null;
+            EndDrag ();
             Refresh ();
             Done ();
         }
@@ -85,9 +86,9 @@ namespace Majorsilence.Compositor
             if (button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
 
-            if (_move is not null) {
+            if (_drag is not null) {
                 if (_heldButtons.Count == 0) {
-                    _move = null;
+                    EndDrag ();
                     Refresh ();
                 }
 
@@ -104,7 +105,7 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                if (_compositor.Grab is null && _pointerFocus?.Role is ShellSurface { Window: Toplevel window })
+                if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window })
                     _compositor.Activate (window);
             }
 
@@ -191,6 +192,8 @@ namespace Majorsilence.Compositor
         public void Refresh ()
         {
             var keyboard = _compositor.KeyboardTarget;
+            // What there is to paste must be known by the time the keyboard arrives.
+            _compositor.Clipboard.FocusChanged (keyboard?.Resource.Client);
             if (keyboard != _keyboardFocus) {
                 if (_keyboardFocus is { Resource.IsDestroyed: false } old)
                     foreach (var resource in KeyboardsOf (old))
@@ -205,7 +208,7 @@ namespace Majorsilence.Compositor
             if (_heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
                 return;
 
-            var target = _pointerPresent && _move is null ? _compositor.SurfaceAt (_x, _y) : null;
+            var target = _pointerPresent && _drag is null ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;
             if (target == _pointerFocus)
@@ -231,17 +234,48 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>The client asked for its window to follow the pointer until the button is let go.</summary>
-        public void BeginMove (Toplevel window, uint serial)
+        public void BeginMove (Toplevel window, uint serial) => Begin (window, XdgToplevelResizeEdge.None, serial);
+
+        /// <summary>The same, dragging an edge or corner of the window.</summary>
+        public void BeginResize (Toplevel window, XdgToplevelResizeEdge edges, uint serial)
+        {
+            if (edges != XdgToplevelResizeEdge.None)
+                Begin (window, edges, serial);
+        }
+
+        private void Begin (Toplevel window, XdgToplevelResizeEdge edges, uint serial)
         {
             if (serial != _buttonSerial || _heldButtons.Count == 0)
                 return;
 
-            _move = (window, _x - window.Position.X, _y - window.Position.Y);
-            // The pointer is the compositor's for the length of the move.
+            var position = window.Position;
+            var geometry = window.ShellSurface.Geometry;
+            _drag = (window, edges, _x, _y, SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height));
+            // The pointer is the compositor's for the length of the drag.
             var buttons = _heldButtons.ToArray ();
             _heldButtons.Clear ();
             Refresh ();
             _heldButtons.UnionWith (buttons);
+        }
+
+        private static void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
+        {
+            if (edges == XdgToplevelResizeEdge.None) {
+                window.MoveTo (new SKPointI (start.Left + x, start.Top + y));
+                return;
+            }
+
+            var bits = (uint) edges;
+            var width = start.Width + ((bits & (uint) XdgToplevelResizeEdge.Left) != 0 ? -x : (bits & (uint) XdgToplevelResizeEdge.Right) != 0 ? x : 0);
+            var height = start.Height + ((bits & (uint) XdgToplevelResizeEdge.Top) != 0 ? -y : (bits & (uint) XdgToplevelResizeEdge.Bottom) != 0 ? y : 0);
+            window.ResizeTo (width, height, edges, start);
+        }
+
+        private void EndDrag ()
+        {
+            if (_drag is { } drag && drag.Edges != XdgToplevelResizeEdge.None)
+                drag.Window.EndResize ();
+            _drag = null;
         }
 
         public void Forget (Surface surface)
@@ -252,6 +286,8 @@ namespace Majorsilence.Compositor
                 _keyboardFocus = null;
             if (_cursor == surface)
                 _cursor = null;
+            if (_drag?.Window.Surface == surface)
+                _drag = null;
         }
 
         public void DrawCursor (SKCanvas canvas)

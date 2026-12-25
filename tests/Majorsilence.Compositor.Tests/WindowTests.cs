@@ -190,6 +190,7 @@ namespace Majorsilence.Compositor.Tests
                 Compositor = registry.Bind<WlCompositor> (names["wl_compositor"], 6);
                 Shm = registry.Bind<WlShm> (names["wl_shm"], 1);
                 Shell = registry.Bind<XdgWmBase> (names["xdg_wm_base"], 6);
+                Subcompositor = registry.Bind<WlSubcompositor> (names["wl_subcompositor"], 1);
             }
 
             public WaylandConnection Connection { get; }
@@ -199,6 +200,8 @@ namespace Majorsilence.Compositor.Tests
             public WlShm Shm { get; }
 
             public XdgWmBase Shell { get; }
+
+            public WlSubcompositor Subcompositor { get; }
 
             public WlBuffer Buffer (SharedMemory memory)
                 => Shm.CreatePool (memory.Descriptor, memory.Size).CreateBuffer (0, 4, 4, 16, WlShmFormat.Argb8888);
@@ -213,6 +216,73 @@ namespace Majorsilence.Compositor.Tests
                 surface.Commit ();
                 Connection.Roundtrip ();
             }
+        }
+
+        private static unsafe SharedMemory Solid (SKColor color)
+        {
+            var memory = new SharedMemory (64);
+            new Span<uint> ((void*) memory.Address, 16).Fill ((uint) color);
+            return memory;
+        }
+
+        [Fact]
+        public void ASubsurfaceChangesWithItsParentUntilItIsDesynchronized ()
+        {
+            var client = new RawClient (_host);
+            using var red = Solid (SKColors.Red);
+            using var blue = Solid (SKColors.Blue);
+            using var lime = Solid (SKColors.Lime);
+            var parent = client.Compositor.CreateSurface ();
+            var shellSurface = client.Shell.GetXdgSurface (parent);
+            shellSurface.GetToplevel ();
+            client.Map (parent, shellSurface, red);
+
+            var child = client.Compositor.CreateSurface ();
+            var subsurface = client.Subcompositor.GetSubsurface (child, parent);
+            subsurface.SetPosition (2, 2);
+            void Commit (WlSurface surface, SharedMemory? memory)
+            {
+                if (memory is not null)
+                    surface.Attach (client.Buffer (memory), 0, 0);
+                surface.Commit ();
+                client.Connection.Roundtrip ();
+                // The output is drawn a frame later.
+                Thread.Sleep (100);
+            }
+
+            Commit (child, blue);
+            Assert.Equal (SKColors.Red, _host.Pixel (3, 3));
+            Commit (parent, null);
+            Assert.Equal (SKColors.Blue, _host.Pixel (3, 3));
+            // It may reach outside its parent.
+            Assert.Equal (SKColors.Blue, _host.Pixel (5, 5));
+            Assert.Equal (SKColors.Red, _host.Pixel (1, 1));
+
+            subsurface.SetDesync ();
+            Commit (child, lime);
+            Assert.Equal (SKColors.Lime, _host.Pixel (3, 3));
+
+            subsurface.PlaceBelow (parent);
+            Commit (parent, null);
+            Assert.Equal (SKColors.Red, _host.Pixel (3, 3));
+            Assert.Equal (SKColors.Lime, _host.Pixel (5, 5));
+
+            subsurface.Destroy ();
+            Commit (parent, null);
+            Assert.Equal (background, _host.Pixel (5, 5));
+        }
+
+        [Fact]
+        public void ASurfaceCannotBeMadeItsOwnAncestor ()
+        {
+            var client = new RawClient (_host);
+            var outer = client.Compositor.CreateSurface ();
+            var inner = client.Compositor.CreateSurface ();
+            client.Subcompositor.GetSubsurface (inner, outer);
+
+            client.Subcompositor.GetSubsurface (outer, inner);
+
+            Assert.Throws<WaylandProtocolException> (() => client.Connection.Roundtrip (2000));
         }
 
         [Fact]
