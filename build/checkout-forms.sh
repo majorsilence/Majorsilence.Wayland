@@ -3,14 +3,22 @@
 # adds the InternalsVisibleTo entries it needs if that commit does not have them yet.
 set -eu
 target="$1"
-commit="aa2ca376f65d98c5ac061e1fd107064f53389fc9"
+commit="c196391a7a7b9f7b078b9d6d22f29c494f000d48"
 
 git init -q "$target"
 git -C "$target" fetch -q --depth 1 https://github.com/majorsilence/Majorsilence.Forms.git "$commit"
 git -C "$target" checkout -q FETCH_HEAD
 
-project="$target/src/Majorsilence.Forms/Majorsilence.Forms.csproj"
-if ! grep -q 'InternalsVisibleTo Include="Majorsilence.Forms.Wayland"' "$project"; then
-    sed -i 's|^</Project>|  <ItemGroup>\n    <InternalsVisibleTo Include="Majorsilence.Forms.Wayland" />\n    <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />\n  </ItemGroup>\n\n</Project>|' "$project"
-    grep -q 'InternalsVisibleTo Include="Majorsilence.Forms.Wayland"' "$project"
-fi
+# add_friends <project> <assembly>...
+add_friends () {
+    project="$target/src/$1/$1.csproj"
+    shift
+    for name in "$@"; do
+        grep -q "InternalsVisibleTo Include=\"$name\"" "$project" && continue
+        sed -i "s|^</Project>|  <ItemGroup>\n    <InternalsVisibleTo Include=\"$name\" />\n  </ItemGroup>\n\n</Project>|" "$project"
+        grep -q "InternalsVisibleTo Include=\"$name\"" "$project"
+    done
+}
+
+add_friends Majorsilence.Forms Majorsilence.Forms.Wayland Majorsilence.Forms.Wayland.Tests
+add_friends Majorsilence.Forms.Drawing.Common Majorsilence.Forms.Wayland

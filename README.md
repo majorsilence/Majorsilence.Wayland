@@ -37,8 +37,9 @@ Application.Run (new MainForm ());
 
 The backend builds against a `Majorsilence.Forms` checkout beside this repository (or wherever
 `MajorsilenceFormsRoot` points), and falls back to the NuGet package. It uses internal members of the core,
-so the core must list `Majorsilence.Forms.Wayland` (and, for the tests, `Majorsilence.Forms.Wayland.Tests`)
-in `InternalsVisibleTo`. No released package does yet.
+so `Majorsilence.Forms` must list `Majorsilence.Forms.Wayland` (and, for the tests,
+`Majorsilence.Forms.Wayland.Tests`) in `InternalsVisibleTo`, and `Majorsilence.Forms.Drawing.Common` must
+list `Majorsilence.Forms.Wayland`. No released package does yet.
 
 What behaves differently from a desktop with global window positions:
 

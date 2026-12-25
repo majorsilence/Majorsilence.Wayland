@@ -454,7 +454,7 @@ namespace Majorsilence.Forms.Wayland
 
             var canvas = surface.Canvas;
             canvas.Clear (SKColors.Transparent);
-            _owner.RenderFrame (canvas, frame.Width, frame.Height, frame.Scale);
+            _owner.RenderFrame (new Majorsilence.Forms.Drawing.Rendering.RenderCanvas (canvas), frame.Width, frame.Height, frame.Scale);
 
             if (_textInput is not null) {
                 // Whatever moved the caret also asked for this frame.
