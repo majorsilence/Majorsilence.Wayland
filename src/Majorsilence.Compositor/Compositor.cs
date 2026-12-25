@@ -37,10 +37,12 @@ namespace Majorsilence.Compositor
             _frame = Server.CreateTimer (Present);
             Server.CreateGlobal<WlCompositor> (6, BindCompositor);
             Server.CreateGlobal<WlOutput> (4, BindOutput);
+            Server.CreateGlobal<ZxdgOutputManagerV1> (3, manager => manager.GetXdgOutput += Output.Extend);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
             Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
             Server.CreateGlobal<ZwlrLayerShellV1> (4, BindLayerShell);
+            Server.CreateGlobal<ZwlrScreencopyManagerV1> (3, BindScreencopy);
             WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
             Bindings = new KeyBindings (this);
@@ -282,16 +284,21 @@ namespace Majorsilence.Compositor
                     surface.Resource.Enter (resource);
         }
 
+        private void Paint (SKBitmap target, bool cursor)
+        {
+            using var canvas = new SKCanvas (target);
+            canvas.Clear (new SKColor (0x33, 0x41, 0x55));
+            canvas.Scale (Output.Scale);
+            foreach (var item in Scene ())
+                item.Draw (canvas);
+            if (cursor)
+                Seat?.DrawCursor (canvas);
+        }
+
         private void Present ()
         {
             _frameScheduled = false;
-            using (var canvas = new SKCanvas (Picture)) {
-                canvas.Clear (new SKColor (0x33, 0x41, 0x55));
-                canvas.Scale (Output.Scale);
-                foreach (var item in Scene ())
-                    item.Draw (canvas);
-                Seat?.DrawCursor (canvas);
-            }
+            Paint (Picture, cursor: true);
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
@@ -303,6 +310,7 @@ namespace Majorsilence.Compositor
             // Surfaces can appear and go under a pointer that is not moving. Not while being constructed.
             Seat?.Refresh ();
             Presented?.Invoke ();
+            CompleteWaiting ();
         }
     }
 }

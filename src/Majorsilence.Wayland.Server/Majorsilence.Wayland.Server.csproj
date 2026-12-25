@@ -24,6 +24,8 @@
     <WaylandProtocol Include="..\..\protocols\xdg-shell.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\xdg-decoration-unstable-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\wlr-layer-shell-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\wlr-screencopy-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-output-unstable-v1.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />

@@ -1,7 +1,7 @@
 namespace Majorsilence.Wayland.Server
 {
     /// <summary>
-    /// The pixels of a client's <c>wl_shm</c> buffer. Dispose it as soon as they have been read, and before
+    /// The pixels of a client's <c>wl_shm</c> buffer. Dispose it as soon as they have been used, and before
     /// releasing the buffer.
     /// </summary>
     /// <remarks>
@@ -34,6 +34,12 @@ namespace Majorsilence.Wayland.Server
 
         /// <summary><see cref="Height"/> rows of <see cref="Stride"/> bytes.</summary>
         public ReadOnlySpan<byte> Pixels { get; }
+
+        /// <summary>
+        /// The same memory, for a buffer the client has handed over to be written to, as in screen capture.
+        /// </summary>
+        public unsafe Span<byte> WritablePixels
+            => new ((void*) LibWaylandServer.wl_shm_buffer_get_data (_buffer), Pixels.Length);
 
         /// <summary>Ends the access.</summary>
         public void Dispose ()

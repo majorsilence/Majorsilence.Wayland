@@ -8,6 +8,8 @@ namespace Majorsilence.Compositor
     {
         private int _width = width, _height = height;
         private readonly List<WlOutput> _resources = new ();
+        // Those listening through xdg-output, with the wl_output each asked about.
+        private readonly List<(ZxdgOutputV1 Extended, WlOutput Output)> _extended = new ();
 
         public int Width => _width;
 
@@ -28,6 +30,8 @@ namespace Majorsilence.Compositor
         public void Resize (int width, int height)
         {
             (_width, _height) = (width, height);
+            foreach (var (extended, _) in _extended)
+                SendLogicalSize (extended);
             foreach (var resource in _resources) {
                 SendMode (resource);
                 resource.Done ();
@@ -45,6 +49,34 @@ namespace Majorsilence.Compositor
             resource.Scale (scale);
             resource.Name (_name);
             resource.Done ();
+        }
+
+        /// <summary>
+        /// Describes the output in logical units (<c>xdg-output</c>), which screenshot and panel programs ask for.
+        /// </summary>
+        public void Extend (ZxdgOutputV1 extended, WlOutput resource)
+        {
+            _extended.Add ((extended, resource));
+            extended.Destroyed += () => _extended.RemoveAll (e => e.Extended == extended);
+            extended.LogicalPosition (0, 0);
+            SendLogicalSize (extended);
+            if (extended.Version >= 2) {
+                extended.Name (_name);
+                extended.Description (_name);
+            }
+
+            // Newer clients take the wl_output's "done" for this one too.
+            if (extended.Version < 3)
+                extended.Done ();
+            else
+                resource.Done ();
+        }
+
+        private void SendLogicalSize (ZxdgOutputV1 extended)
+        {
+            extended.LogicalSize (_width, _height);
+            if (extended.Version < 3)
+                extended.Done ();
         }
 
         private void SendMode (WlOutput resource)

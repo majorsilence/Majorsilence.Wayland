@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using Majorsilence.Wayland.Server.Protocols;
+using SkiaSharp;
+
+namespace Majorsilence.Compositor
+{
+    // Screen capture (wlr-screencopy), for screenshot and recording programs. As in wlroots, any client of the
+    // compositor may ask.
+    internal sealed partial class Compositor
+    {
+        // Captures that wait for the screen to change.
+        private readonly List<Capture> _waiting = new ();
+
+        private void BindScreencopy (ZwlrScreencopyManagerV1 manager)
+        {
+            manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (Picture.Width, Picture.Height));
+            manager.CaptureOutputRegion += (frame, cursor, _, x, y, width, height) => {
+                // The region is in logical units; the pixels are the output's own.
+                var region = SKRectI.Intersect (
+                    SKRectI.Create (Scaled (x), Scaled (y), Scaled (Math.Max (0, width)), Scaled (Math.Max (0, height))),
+                    SKRectI.Create (Picture.Width, Picture.Height));
+                Offer (frame, cursor != 0, region);
+            };
+
+            int Scaled (int value) => (int) Math.Clamp ((long) value * Output.Scale, short.MinValue, short.MaxValue);
+        }
+
+        // Says what buffer to bring, then waits for it.
+        private void Offer (ZwlrScreencopyFrameV1 frame, bool cursor, SKRectI region)
+        {
+            if (region.Width <= 0 || region.Height <= 0) {
+                frame.Failed ();
+                return;
+            }
+
+            var capture = new Capture (frame, cursor, region);
+            frame.Copy += buffer => Take (capture, buffer, whenChanged: false);
+            frame.CopyWithDamage += buffer => Take (capture, buffer, whenChanged: true);
+            frame.Destroyed += () => _waiting.Remove (capture);
+            frame.Buffer (WlShmFormat.Xrgb8888, (uint) region.Width, (uint) region.Height, (uint) region.Width * 4);
+            if (frame.Version >= 3)
+                frame.BufferDone ();
+        }
+
+        private void Take (Capture capture, WlBuffer? buffer, bool whenChanged)
+        {
+            if (capture.Buffer is not null) {
+                capture.Frame.PostError ((uint) ZwlrScreencopyFrameV1Error.AlreadyUsed, "The frame has already been copied.");
+                return;
+            }
+
+            capture.Buffer = buffer;
+            capture.WithDamage = whenChanged;
+            if (whenChanged)
+                _waiting.Add (capture);
+            else
+                Complete (capture);
+        }
+
+        private unsafe void Complete (Capture capture)
+        {
+            var (frame, region) = (capture.Frame, capture.Region);
+            // The output may have shrunk since the size was given.
+            if (frame.IsDestroyed || region.Right > Picture.Width || region.Bottom > Picture.Height) {
+                if (!frame.IsDestroyed)
+                    frame.Failed ();
+                return;
+            }
+
+            if (!capture.Buffer!.TryAccessSharedMemory (out var access)) {
+                frame.PostError ((uint) ZwlrScreencopyFrameV1Error.InvalidBuffer, "The buffer must be shared memory.");
+                return;
+            }
+
+            using (access) {
+                if (access.Width != region.Width || access.Height != region.Height || access.Stride != region.Width * 4
+                    || access.Format != WlShmFormat.Xrgb8888) {
+                    frame.PostError ((uint) ZwlrScreencopyFrameV1Error.InvalidBuffer, "The buffer is not the size and format asked for.");
+                    return;
+                }
+
+                // Drawn afresh: current, and with or without the pointer as asked.
+                using var picture = new SKBitmap (Picture.Info);
+                Paint (picture, capture.Cursor);
+                var source = (byte*) picture.GetPixels ();
+                var row = region.Width * 4;
+                for (var y = 0; y < region.Height; y++)
+                    new ReadOnlySpan<byte> (source + (region.Top + y) * picture.RowBytes + region.Left * 4, row)
+                        .CopyTo (access.WritablePixels.Slice (y * access.Stride, row));
+            }
+
+            var now = Stopwatch.GetTimestamp ();
+            var seconds = (ulong) (now / Stopwatch.Frequency);
+            var nanoseconds = (uint) ((now % Stopwatch.Frequency) * 1_000_000_000 / Stopwatch.Frequency);
+            frame.Flags (0);
+            if (capture.WithDamage && frame.Version >= 2)
+                frame.Damage (0, 0, (uint) region.Width, (uint) region.Height);
+            frame.Ready ((uint) (seconds >> 32), (uint) seconds, nanoseconds);
+        }
+
+        private void CompleteWaiting ()
+        {
+            var due = _waiting.ToArray ();
+            _waiting.Clear ();
+            foreach (var capture in due)
+                Complete (capture);
+        }
+
+        private sealed class Capture (ZwlrScreencopyFrameV1 frame, bool cursor, SKRectI region)
+        {
+            public ZwlrScreencopyFrameV1 Frame { get; } = frame;
+            public bool Cursor { get; } = cursor;
+            public SKRectI Region { get; } = region;
+            public WlBuffer? Buffer { get; set; }
+            public bool WithDamage { get; set; }
+        }
+    }
+}
