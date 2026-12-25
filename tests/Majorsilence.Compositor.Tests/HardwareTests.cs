@@ -5,6 +5,27 @@ namespace Majorsilence.Compositor.Tests
 {
     public sealed class HardwareTests
     {
+        private static DrmDisplay.Monitor Monitor (uint connector, bool builtIn)
+            => new (connector, 1, default, "monitor", builtIn);
+
+        [Theory]
+        // Connectors with the built-in screen marked by a minus, the one in use, and the one to use.
+        [InlineData (new[] { -1 }, 0, 1)]
+        [InlineData (new[] { -1, 2 }, 1, 2)]
+        [InlineData (new[] { -1, 2, 3 }, 3, 3)]
+        [InlineData (new[] { -1 }, 2, 1)]
+        [InlineData (new[] { 2, 3 }, 3, 3)]
+        [InlineData (new[] { 2, 3 }, 4, 2)]
+        public void AnExternalMonitorIsPreferredAndOtherwiseTheOneInUseKept (int[] connected, int current, int expected)
+        {
+            var monitors = connected.Select (c => Monitor ((uint) Math.Abs (c), builtIn: c < 0)).ToList ();
+
+            Assert.Equal ((uint) expected, DrmDisplay.Choose (monitors, (uint) current)?.Connector);
+        }
+
+        [Fact]
+        public void WithNoMonitorThereIsNoneToUse () => Assert.Null (DrmDisplay.Choose ([], 1));
+
         // The numbers of drm.h carry the size of their structures, so a wrong layout shows here.
         [Fact]
         public void TheDisplayRequestsAreTheKernels ()

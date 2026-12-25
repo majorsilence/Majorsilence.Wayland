@@ -8,7 +8,7 @@ namespace Majorsilence.Compositor.Hardware
     {
         private readonly Seat _seat;
         private readonly Keyboard _keyboard;
-        private readonly int _width, _height;
+        private int _width, _height;
         private GCHandle _session;
         private readonly LibInput.Interface* _callbacks;
         private nint _udev;
@@ -54,6 +54,13 @@ namespace Majorsilence.Compositor.Hardware
                     LibInput.libinput_event_destroy (input);
                 }
             }
+        }
+
+        /// <summary>The output has another size: the pointer is kept within it.</summary>
+        public void Resize (int width, int height)
+        {
+            (_width, _height) = (width, height);
+            MoveTo (_x, _y);
         }
 
         /// <summary>Lets go of every device. Keys and buttons that were held are released.</summary>

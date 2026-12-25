@@ -135,6 +135,26 @@ namespace Majorsilence.Compositor.Tests
             Assert.Equal (new Size (100, 80), window.Size);
         }
 
+        [Fact]
+        public void TheOutputCanChangeSizeUnderItsWindows ()
+        {
+            var system = _host.ConnectWindows ();
+            var window = Window (system, 100, 80, SKColors.Red);
+            Shows (system, 0, 0, SKColors.Red);
+            var other = Window (system, 100, 80, SKColors.Blue);
+            Shows (system, 40, 40, SKColors.Blue);
+            other.Maximize ();
+            Shows (system, 399, 299, SKColors.Blue);
+
+            _host.Do (compositor => compositor.Resize (600, 400));
+            Until (system, () => other.Size == new Size (600, 400));
+            Shows (system, 599, 399, SKColors.Blue);
+
+            other.Hide ();
+            _host.Do (compositor => compositor.Resize (48, 40));
+            Shows (system, 47, 39, SKColors.Red);
+        }
+
         [Theory]
         // Room below: it hangs from the anchor.
         [InlineData (10, 10, 10, 11)]

@@ -223,9 +223,10 @@ fi
 (cd "$root" && find . | cpio -o -H newc --quiet | zstd -q -3) > "$out/initramfs"
 
 rm -f "$out/qmp" "$out/serial.log"
+# The second monitor comes up at 1024x768, so moving between the two changes the size of everything.
 qemu-system-x86_64 -enable-kvm -cpu host -m 1024 -nodefaults -display none -no-reboot \
     -kernel "$kernel" -initrd "$out/initramfs" -append "console=ttyS0 quiet rdinit=$start ${logging:-}" \
-    -device virtio-gpu-pci,xres=1024,yres=768 \
+    -device virtio-gpu-pci,id=gpu,max_outputs=2,xres=1280,yres=800 \
     -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-mouse-pci \
     -serial "file:$out/serial.log" -qmp "unix:$out/qmp,server=on,wait=off" &
 qemu=$!

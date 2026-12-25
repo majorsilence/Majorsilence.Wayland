@@ -52,8 +52,8 @@ namespace Majorsilence.Compositor
 
         public Output Output { get; }
 
-        /// <summary>What is on the output, as of the last frame.</summary>
-        public SKBitmap Picture { get; }
+        /// <summary>What is on the output, as of the last frame. Replaced when the output changes size.</summary>
+        public SKBitmap Picture { get; private set; }
 
         /// <summary>The windows on screen, bottom first.</summary>
         public List<Toplevel> Toplevels { get; } = new ();
@@ -152,6 +152,27 @@ namespace Majorsilence.Compositor
                 Toplevels[^1].Configure ();
             Seat.Refresh ();
             ScheduleFrame ();
+        }
+
+        /// <summary>Gives the output another size, in logical units.</summary>
+        public void Resize (int width, int height)
+        {
+            if (width == Output.Width && height == Output.Height)
+                return;
+
+            var picture = new SKBitmap (new SKImageInfo (checked (width * Output.Scale), checked (height * Output.Scale), SKColorType.Bgra8888, SKAlphaType.Premul));
+            Picture.Dispose ();
+            Picture = picture;
+            Output.Resize (width, height);
+            // Menus were placed for the old size; windows are brought back within reach.
+            while (Popups.Count > 0)
+                Popups[^1].Dismiss ();
+            foreach (var window in Toplevels)
+                window.OutputResized ();
+            // Now, so that there is a picture of the new size to show.
+            _frame.Stop ();
+            Present ();
+            Server.Flush ();
         }
 
         public void Dispose ()

@@ -83,6 +83,18 @@ namespace Majorsilence.Compositor
             Configure ();
         }
 
+        /// <summary>A maximized window takes the new size; any other stays where enough of it can be reached.</summary>
+        public void OutputResized ()
+        {
+            const int reach = 64;
+            _anchorRight = _anchorBottom = null;
+            _position = new SKPointI (
+                Math.Min (_position.X, Math.Max (0, _compositor.Output.Width - reach)),
+                Math.Min (_position.Y, Math.Max (0, _compositor.Output.Height - reach)));
+            if (_maximized || _fullscreen)
+                Configure ();
+        }
+
         public override void Map () => _compositor.Map (this);
 
         protected override void ConfigureRole ()

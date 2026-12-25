@@ -32,12 +32,37 @@ namespace Majorsilence.Compositor.Hardware
                 keyboard.QuitRequested += () => QuitRequested?.Invoke ();
                 var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height);
                 _owned.Add (input);
+                var hotplug = new Hotplug ();
+                _owned.Add (hotplug);
+
+                // While another console is in front, this waits until it is our turn again.
+                var (active, changed) = (true, false);
+                void Rescan ()
+                {
+                    changed = false;
+                    _display.Rescan (Compositor.Picture);
+                    Compositor.Output.Describe (_display.Name, _display.Refresh);
+                    Compositor.Resize (_display.Width / scale, _display.Height / scale);
+                    input.Resize (Compositor.Output.Width, Compositor.Output.Height);
+                    _display.Show (Compositor.Picture);
+                    Console.WriteLine (_display.Disconnected ? "No monitor is connected" : $"Now showing on {Description}");
+                }
+
+                hotplug.Changed += () => {
+                    if (active)
+                        Rescan ();
+                    else
+                        changed = true;
+                };
 
                 keyboard.SwitchRequested += session.SwitchTo;
-                session.ActiveChanged += active => {
+                session.ActiveChanged += now => {
+                    active = now;
                     if (active) {
                         _display.Resume (Compositor.Picture);
                         input.Resume ();
+                        if (changed)
+                            Rescan ();
                     } else {
                         _display.Suspend ();
                         input.Suspend ();
@@ -50,6 +75,7 @@ namespace Majorsilence.Compositor.Hardware
                 _display.Show (Compositor.Picture);
                 Watch (_display.Descriptor, _display.Dispatch);
                 Watch (input.Descriptor, input.Dispatch);
+                Watch (hotplug.Descriptor, hotplug.Dispatch);
                 input.Dispatch ();
             } catch {
                 Dispose ();

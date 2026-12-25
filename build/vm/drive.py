@@ -1,5 +1,5 @@
 # Types at the virtual machine started by run.sh, moves its pointer and takes pictures of its screen.
-import json, os, socket, sys, time
+import json, os, re, socket, sys, time
 
 out, mode = sys.argv[1], sys.argv[2]
 serial = os.path.join(out, "serial.log")
@@ -51,24 +51,25 @@ def text(string):
 
 def point(x, y):
     events(*({"type": "abs", "data": {"axis": axis, "value": int(value * 32767 / size)}}
-             for axis, value, size in (("x", x, 1024), ("y", y, 768))))
+             for axis, value, size in (("x", x, 1280), ("y", y, 800))))
 
 
 def button(down, name="left"):
     events({"type": "btn", "data": {"down": down, "button": name}})
 
 
-def picture(name):
+def picture(name, head=0):
     time.sleep(0.7)
-    command("screendump", filename=os.path.join(out, name), format="png")
+    command("screendump", filename=os.path.join(out, name), format="png", device="gpu", head=head)
 
 
+# Programs in the machine share its serial line, so what one says can land in the middle of another's line.
 def wait_for(line, count=1, seconds=30):
     until = time.time() + seconds
     while time.time() < until:
         try:
             with open(serial, errors="replace") as log:
-                if sum(line == found.strip() for found in log) >= count:
+                if log.read().count(line) >= count:
                     return
         except OSError:
             pass
@@ -139,13 +140,44 @@ if mode == "logind":
     for code in ("ctrl", "alt", "backspace"):
         key(code, False)
 else:
+    # Monitors come and go, as the kernel lets root pretend: foot runs as root here.
+    def connector(number, state):
+        text(f"echo {state} > /sys/class/drm/card0-")
+        tap("v", "shift")
+        text(f"irtual-{number}/status")
+        tap("ret")
+        # A forced status is not announced, as a real plug would be: udev is told to say so.
+        text("udevadm trigger /sys/class/drm/card0")
+        tap("ret")
+        time.sleep(2)
+
+    def size(name):
+        with open(os.path.join(out, name), "rb") as image:
+            header = image.read(24)
+        return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+
+    # A second monitor is left alone while the first stays; when that goes, the second takes over.
+    connector(2, "on")
+    connector(1, "off")
+    wait_for("Now showing on Virtual-2 at 1024x768")
+    picture("second.png", head=1)
+    type_command("second-ok")
+    print("second monitor:", size("second.png"))
+    connector(1, "on")
+    connector(2, "off")
+    wait_for("Now showing on Virtual-1 at 1280x800")
+    picture("first-again.png")
+    type_command("first-ok")
+    print("first monitor:", size("first-again.png"))
+    if size("first-again.png") != (1280, 800) or size("second.png") != (1024, 768):
+        sys.exit("the screen did not follow the monitor")
     # Nothing is let go: the machine is off as soon as the compositor is.
     quit_compositor()
 
 wait_for("vm-done")
 if mode == "logind":
     # The console's keyboard is off while the compositor runs, and on again after it leaves or is killed.
-    states = [line.strip() for line in open(serial, errors="replace") if line.startswith("keyboard ")]
-    if states != ["keyboard on", "keyboard off", "keyboard on", "keyboard off", "keyboard on"]:
+    states = re.findall("keyboard (on|off)", open(serial, errors="replace").read())
+    if states != ["on", "off", "on", "off", "on"]:
         sys.exit(f"the console's keyboard went: {states}")
 print(open(serial, errors="replace").read()[-1500:])
