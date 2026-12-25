@@ -26,6 +26,7 @@ WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        #
 # On the machine itself: from a text console (Ctrl+Alt+F3, say) after logging in. Ctrl+Alt+Backspace
 # leaves it. Early days: tried only in virtual machines so far.
 # It drives one monitor at a time: an external one takes over when plugged in.
+# Super+Enter opens a terminal, Super+1 to 9 switch workspaces; --help lists the rest.
 dotnet run --project src/Majorsilence.Compositor -c Release -- --hardware --run foot
 
 # In a virtual machine, with its own screen and input devices; needs qemu, busybox and foot.

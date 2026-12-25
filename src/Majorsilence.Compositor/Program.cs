@@ -9,17 +9,29 @@ using SkiaSharp;
 
 const string usage = """
     Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
-                                   [--run COMMAND] [--screenshot FILE.png]
+                                   [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
 
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
     --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
     Ctrl+Alt+F1 to F12 switch consoles and Ctrl+Alt+Backspace leaves it. --direct is the same without logind:
     it needs the rights to the devices, cannot switch consoles and is meant for test machines.
+
+    Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
+      Enter  open a terminal          Q      close the window          F  maximize or restore
+      Tab    next window (Shift: the one before)
+      1-9    show a workspace (Shift: send the window there)
+      drag with the left button to move a window, with the right one to resize it
     """;
 
 var (width, height, scale) = (1280, 720, 1);
-string? socket = null, screenshot = null, run = null;
+string? socket = null, screenshot = null, run = null, modifier = null;
+var terminal = "foot";
 var (nested, direct, logind) = (false, false, false);
+if (args.Contains ("--help")) {
+    Console.WriteLine (usage);
+    return 0;
+}
+
 for (var i = 0; i < args.Length; i += 2) {
     if (args[i] == "--nested") {
         nested = true;
@@ -57,6 +69,16 @@ for (var i = 0; i < args.Length; i += 2) {
 
     if (args[i] == "--run" && value is not null) {
         run = value;
+        continue;
+    }
+
+    if (args[i] == "--mod" && value is "super" or "alt") {
+        modifier = value;
+        continue;
+    }
+
+    if (args[i] == "--terminal" && value is not null) {
+        terminal = value;
         continue;
     }
 
@@ -100,6 +122,16 @@ try {
         Console.WriteLine ($"Showing on {hardware.Description}");
         hardware.QuitRequested += () => Volatile.Write (ref stopping, true);
     }
+
+    compositor.Bindings.Modifier = (modifier ?? (nested ? "alt" : "super")) == "alt" ? KeyBindings.Alt : KeyBindings.Super;
+    // Left to run: whatever it starts belongs to the person, not to us.
+    compositor.Bindings.OpenTerminal = () => {
+        try {
+            Start (terminal, socket)?.Dispose ();
+        } catch (System.ComponentModel.Win32Exception ex) {
+            Console.Error.WriteLine ($"Could not start the terminal: {ex.Message}");
+        }
+    };
 
     using var program = run is null ? null : Start (run, socket);
 

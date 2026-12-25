@@ -49,6 +49,11 @@ namespace Majorsilence.Compositor
             _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
             _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y);
 
+        /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>
+        public void Close () => _resource.Close ();
+
+        public void ToggleMaximized () => Change (ref _maximized, !_maximized);
+
         public void MoveTo (SKPointI position)
         {
             _anchorRight = _anchorBottom = null;

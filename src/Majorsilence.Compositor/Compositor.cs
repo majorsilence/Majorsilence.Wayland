@@ -9,7 +9,7 @@ namespace Majorsilence.Compositor
     /// A compositor with one output that exists only in memory. It belongs to one thread, which calls
     /// <see cref="Dispatch"/>.
     /// </summary>
-    internal sealed class Compositor : IDisposable
+    internal sealed partial class Compositor : IDisposable
     {
         private const int FrameMilliseconds = 16;
         private const int CascadeStep = 32;
@@ -37,6 +37,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
             Clipboard = new Clipboard (this);
+            Bindings = new KeyBindings (this);
             Seat = new Seat (this);
             Present ();
         }
@@ -50,13 +51,12 @@ namespace Majorsilence.Compositor
 
         public Clipboard Clipboard { get; }
 
+        public KeyBindings Bindings { get; }
+
         public Output Output { get; }
 
         /// <summary>What is on the output, as of the last frame. Replaced when the output changes size.</summary>
         public SKBitmap Picture { get; private set; }
-
-        /// <summary>The windows on screen, bottom first.</summary>
-        public List<Toplevel> Toplevels { get; } = new ();
 
         /// <summary>The popups on screen, in the order they appeared.</summary>
         public List<Popup> Popups { get; } = new ();
@@ -144,12 +144,14 @@ namespace Majorsilence.Compositor
 
         public void Unmap (Toplevel window)
         {
-            var wasActive = Toplevels.Count > 0 && Toplevels[^1] == window;
-            if (!Toplevels.Remove (window))
+            var list = _workspaces.FirstOrDefault (w => w.Contains (window));
+            if (list is null)
                 return;
 
-            if (wasActive && Toplevels.Count > 0)
-                Toplevels[^1].Configure ();
+            var wasActive = list[^1] == window;
+            list.Remove (window);
+            if (wasActive && list == Toplevels && list.Count > 0)
+                list[^1].Configure ();
             Seat.Refresh ();
             ScheduleFrame ();
         }
@@ -165,9 +167,8 @@ namespace Majorsilence.Compositor
             Picture = picture;
             Output.Resize (width, height);
             // Menus were placed for the old size; windows are brought back within reach.
-            while (Popups.Count > 0)
-                Popups[^1].Dismiss ();
-            foreach (var window in Toplevels)
+            DismissPopups ();
+            foreach (var window in AllToplevels)
                 window.OutputResized ();
             // Now, so that there is a picture of the new size to show.
             _frame.Stop ();
@@ -261,8 +262,10 @@ namespace Majorsilence.Compositor
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
+            // Those out of sight are not: they can rest until they are shown.
             foreach (var surface in _surfaces)
-                surface.FrameDone (time);
+                if (!IsHidden (surface))
+                    surface.FrameDone (time);
 
             // Surfaces can appear and go under a pointer that is not moving. Not while being constructed.
             Seat?.Refresh ();

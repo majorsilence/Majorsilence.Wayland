@@ -156,6 +156,19 @@ else:
             header = image.read(24)
         return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
 
+    # The compositor's own shortcuts: another terminal, another workspace and back, and close it again.
+    tap("ret", "meta_l")
+    time.sleep(3)
+    picture("two-terminals.png")
+    type_command("second-terminal-ok")
+    tap("2", "meta_l")
+    picture("workspace-2.png")
+    tap("1", "meta_l")
+    tap("q", "meta_l")
+    time.sleep(1)
+    picture("closed.png")
+    type_command("first-terminal-ok")
+
     # A second monitor is left alone while the first stays; when that goes, the second takes over.
     connector(2, "on")
     connector(1, "off")

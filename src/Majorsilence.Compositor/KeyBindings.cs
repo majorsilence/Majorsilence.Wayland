@@ -1,0 +1,97 @@
+using Majorsilence.Wayland.Server.Protocols;
+
+namespace Majorsilence.Compositor
+{
+    /// <summary>
+    /// The compositor's own shortcuts, made with one modifier held. Keys are taken by their place on the
+    /// keyboard, whatever the layout prints on them. What matches here never reaches a client.
+    /// </summary>
+    internal sealed class KeyBindings (Compositor compositor)
+    {
+        // As XKB numbers them in the usual keymaps.
+        public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
+
+        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33;
+
+        // The windows as they lay when cycling began, top first, and how far down it has got.
+        private List<Toplevel>? _cycle;
+        private int _step;
+
+        /// <summary>The modifier the shortcuts are made with.</summary>
+        public uint Modifier { get; set; } = Super;
+
+        /// <summary>Asked for with the modifier and Enter.</summary>
+        public Action? OpenTerminal { get; set; }
+
+        /// <summary>Acts on a key press, if it is one of ours.</summary>
+        public bool Press (uint key, uint modifiers)
+        {
+            var held = modifiers & (Shift | Control | Alt | Super);
+            if (held != Modifier && held != (Modifier | Shift))
+                return false;
+
+            var shift = held != Modifier;
+            var window = compositor.Toplevels.Count > 0 ? compositor.Toplevels[^1] : null;
+            switch (key) {
+                case >= Key1 and <= Key9:
+                    if (shift)
+                        compositor.MoveToWorkspace ((int) (key - Key1));
+                    else
+                        compositor.SwitchWorkspace ((int) (key - Key1));
+                    return true;
+                case Tab:
+                    Cycle (shift ? -1 : 1);
+                    return true;
+                case Enter when !shift:
+                    OpenTerminal?.Invoke ();
+                    return true;
+                case Q when !shift:
+                    window?.Close ();
+                    return true;
+                case F when !shift:
+                    window?.ToggleMaximized ();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>The modifier was let go: the window arrived at is the one wanted.</summary>
+        public void Release () => _cycle = null;
+
+        /// <summary>The same modifier with a mouse button: the left one moves a window, the right one resizes it.</summary>
+        public bool Drag (uint button, uint modifiers, Toplevel window, double x, double y)
+        {
+            const uint left = 0x110, right = 0x111;
+            if ((modifiers & (Shift | Control | Alt | Super)) != Modifier || button is not (left or right))
+                return false;
+
+            var edges = XdgToplevelResizeEdge.None;
+            if (button == right) {
+                // By the corner nearest the pointer.
+                var geometry = window.ShellSurface.Geometry;
+                var horizontal = x < window.Position.X + geometry.Width / 2 ? XdgToplevelResizeEdge.Left : XdgToplevelResizeEdge.Right;
+                var vertical = y < window.Position.Y + geometry.Height / 2 ? XdgToplevelResizeEdge.Top : XdgToplevelResizeEdge.Bottom;
+                edges = (XdgToplevelResizeEdge) ((uint) horizontal | (uint) vertical);
+            }
+
+            compositor.Seat.StartDrag (window, edges);
+            return true;
+        }
+
+        private void Cycle (int direction)
+        {
+            // Raising a window reorders the list, so the order to walk is the one found at the start.
+            if (_cycle is null || _cycle.Count != compositor.Toplevels.Count || !_cycle.All (compositor.Toplevels.Contains)) {
+                _cycle = Enumerable.Reverse (compositor.Toplevels).ToList ();
+                _step = 0;
+            }
+
+            if (_cycle.Count < 2)
+                return;
+
+            _step = (_step + direction + _cycle.Count) % _cycle.Count;
+            compositor.Activate (_cycle[_step]);
+        }
+    }
+}

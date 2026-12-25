@@ -21,6 +21,8 @@ namespace Majorsilence.Compositor
         private readonly List<WlPointer> _pointers = new ();
         private readonly List<WlKeyboard> _keyboards = new ();
         private readonly List<uint> _heldKeys = new ();
+        // Keys held that made a shortcut: the clients hear of neither end of them.
+        private readonly HashSet<uint> _shortcutKeys = new ();
         private readonly HashSet<uint> _heldButtons = new ();
         private readonly long _started = Stopwatch.GetTimestamp ();
 
@@ -112,8 +114,13 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window })
+                if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
                     _compositor.Activate (window);
+                    if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {
+                        Done ();
+                        return;
+                    }
+                }
             }
 
             if (_pointerFocus is { } focus) {
@@ -149,10 +156,17 @@ namespace Majorsilence.Compositor
         public void Key (uint code, bool pressed)
         {
             if (pressed) {
-                if (_heldKeys.Contains (code))
+                if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code))
                     return;
+
+                if (_compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
+                    _shortcutKeys.Add (code);
+                    Done ();
+                    return;
+                }
+
                 _heldKeys.Add (code);
-            } else if (!_heldKeys.Remove (code)) {
+            } else if (_shortcutKeys.Remove (code) || !_heldKeys.Remove (code)) {
                 return;
             }
 
@@ -171,6 +185,8 @@ namespace Majorsilence.Compositor
         public void Modifiers (uint depressed, uint latched, uint locked, uint group)
         {
             _modifiers = (depressed, latched, locked, group);
+            if (((depressed | latched) & _compositor.Bindings.Modifier) == 0)
+                _compositor.Bindings.Release ();
             if (_keyboardFocus is { } focus)
                 foreach (var keyboard in KeyboardsOf (focus))
                     SendModifiers (keyboard);
@@ -180,7 +196,7 @@ namespace Majorsilence.Compositor
         /// <summary>Keys can no longer be followed, so none of them is held.</summary>
         public void KeyboardLost ()
         {
-            foreach (var code in _heldKeys.ToArray ())
+            foreach (var code in _heldKeys.Concat (_shortcutKeys).ToArray ())
                 Key (code, false);
         }
 
@@ -253,9 +269,13 @@ namespace Majorsilence.Compositor
 
         private void Begin (Toplevel window, XdgToplevelResizeEdge edges, uint serial)
         {
-            if (serial != _buttonSerial || _heldButtons.Count == 0)
-                return;
+            if (serial == _buttonSerial && _heldButtons.Count > 0)
+                StartDrag (window, edges);
+        }
 
+        /// <summary>Takes the pointer to move or resize a window, while a button is held.</summary>
+        public void StartDrag (Toplevel window, XdgToplevelResizeEdge edges)
+        {
             var position = window.Position;
             var geometry = window.ShellSurface.Geometry;
             // From where the button went down: a client may ask only once the pointer has moved some way.
@@ -287,6 +307,9 @@ namespace Majorsilence.Compositor
                 drag.Window.EndResize ();
             _drag = null;
         }
+
+        /// <summary>Ends a drag where it has got to.</summary>
+        public void CancelDrag () => EndDrag ();
 
         public void Forget (Surface surface)
         {
