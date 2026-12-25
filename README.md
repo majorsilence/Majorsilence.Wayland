@@ -7,7 +7,8 @@ system's libwayland-client and libwayland-server; everything above that is C#, w
 **Status: phase 5, started.** On the client side there are generated bindings, a windowing layer and a Forms backend with the desktop
 integration an application expects: clipboard, drag and drop in, input methods, file dialogs, modal dialogs,
 activation and window icons. On the server side there is a library to build a compositor on, and a
-first compositor that works headless or in a window on another desktop: windows, popups, pointer and
+first compositor that works headless, in a window on another desktop, or (early days) on the hardware itself:
+windows, popups, pointer and
 keyboard, resizing, subsurfaces and the clipboard. `foot`, `weston-terminal` and GNOME Text Editor run in it.
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0`, for the server library
@@ -21,6 +22,10 @@ dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs cl
 build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
 dotnet run --project src/Majorsilence.Compositor -- --nested --socket inner    # our compositor, in a window
 WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        # an application inside it
+
+# On a virtual machine's own screen and input devices; needs qemu, busybox and foot.
+dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+build/vm/run.sh publish/compositor/Majorsilence.Compositor publish/vm             # pictures land in publish/vm
 ```
 
 | Project | What it is |
@@ -29,7 +34,7 @@ WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        #
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless or nested: `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and `xdg-shell`, drawn in memory |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS and libinput): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and `xdg-shell`, drawn in memory |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## Majorsilence.Forms

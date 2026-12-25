@@ -30,9 +30,12 @@ namespace Majorsilence.Compositor
         private Surface? _keyboardFocus;
         private bool _pointerPresent;
         private double _x, _y;
+        private double _pressX, _pressY;
         private uint _enterSerial;
         private uint _buttonSerial, _keySerial;
         private Surface? _cursor;
+        // True once the client under the pointer has said what it looks like, be it nothing at all.
+        private bool _cursorSet;
         private SKPointI _hotspot;
         // The window being moved, or resized by the edges named, and where that began.
         private (Toplevel Window, XdgToplevelResizeEdge Edges, double X, double Y, SKRectI Start)? _drag;
@@ -43,8 +46,11 @@ namespace Majorsilence.Compositor
             compositor.Server.CreateGlobal<WlSeat> (8, Bind);
         }
 
-        /// <summary>True while the pointer is over a client that draws its own cursor.</summary>
-        public bool ClientCursor => _cursor is not null;
+        /// <summary>True while the client under the pointer has its own say in how it looks.</summary>
+        public bool ClientCursor => _cursorSet;
+
+        /// <summary>Draw an arrow wherever no client says otherwise, there being no desktop to show one.</summary>
+        public bool DrawsPointer { get; set; }
 
         /// <summary>True if <paramref name="serial"/> is that of the last button or key press.</summary>
         public bool IsPress (uint serial) => serial == _buttonSerial || serial == _keySerial;
@@ -97,6 +103,7 @@ namespace Majorsilence.Compositor
             }
 
             if (pressed && _heldButtons.Count == 1) {
+                (_pressX, _pressY) = (_x, _y);
                 Refresh ();
                 // A press outside everything the grabbing client owns closes its menus, and goes no further.
                 if (_compositor.Grab is { } grab && (_pointerFocus is null || _pointerFocus.Resource.Client != grab.Surface.Resource.Client)) {
@@ -222,6 +229,7 @@ namespace Majorsilence.Compositor
 
             _pointerFocus = target;
             _cursor = null;
+            _cursorSet = false;
             if (target is not null) {
                 _enterSerial = _compositor.Server.NextSerial ();
                 foreach (var pointer in PointersOf (target)) {
@@ -250,12 +258,14 @@ namespace Majorsilence.Compositor
 
             var position = window.Position;
             var geometry = window.ShellSurface.Geometry;
-            _drag = (window, edges, _x, _y, SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height));
+            // From where the button went down: a client may ask only once the pointer has moved some way.
+            _drag = (window, edges, _pressX, _pressY, SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height));
             // The pointer is the compositor's for the length of the drag.
             var buttons = _heldButtons.ToArray ();
             _heldButtons.Clear ();
             Refresh ();
             _heldButtons.UnionWith (buttons);
+            Drag (window, edges, (int) Math.Round (_x - _pressX), (int) Math.Round (_y - _pressY), _drag.Value.Start);
         }
 
         private static void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
@@ -292,11 +302,29 @@ namespace Majorsilence.Compositor
 
         public void DrawCursor (SKCanvas canvas)
         {
-            if (_pointerPresent)
+            if (!_pointerPresent)
+                return;
+
+            if (_cursorSet)
                 _cursor?.Draw (canvas, (int) _x - _hotspot.X, (int) _y - _hotspot.Y);
+            else if (DrawsPointer)
+                DrawArrow (canvas, (float) _x, (float) _y);
         }
 
         // ── Resources ───────────────────────────────────────────────────────────
+
+        private static void DrawArrow (SKCanvas canvas, float x, float y)
+        {
+            using var path = new SKPath ();
+            path.AddPoly ([
+                new (x, y), new (x, y + 17), new (x + 4, y + 13), new (x + 7, y + 20), new (x + 10, y + 19),
+                new (x + 7, y + 12), new (x + 12, y + 12)
+            ]);
+            using var paint = new SKPaint { IsAntialias = true, Color = SKColors.White };
+            canvas.DrawPath (path, paint);
+            (paint.Style, paint.Color, paint.StrokeWidth) = (SKPaintStyle.Stroke, SKColors.Black, 1);
+            canvas.DrawPath (path, paint);
+        }
 
         private IEnumerable<WlPointer> PointersOf (Surface surface) => _pointers.Where (p => p.Client == surface.Resource.Client);
 
@@ -341,6 +369,7 @@ namespace Majorsilence.Compositor
             if (surface is not null)
                 surface.Role ??= new CursorRole ();
             _cursor = surface;
+            _cursorSet = true;
             _hotspot = new SKPointI (x, y);
             _compositor.ScheduleFrame ();
         }
@@ -382,7 +411,7 @@ namespace Majorsilence.Compositor
 
         private void Done ()
         {
-            if (_cursor is not null)
+            if (_cursor is not null || DrawsPointer)
                 _compositor.ScheduleFrame ();
             _compositor.Server.Flush ();
         }

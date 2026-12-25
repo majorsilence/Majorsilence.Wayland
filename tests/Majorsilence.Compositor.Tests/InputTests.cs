@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using Majorsilence.Compositor.Hardware;
 using Majorsilence.Wayland.Windowing;
 using Majorsilence.Wayland.Windowing.Input;
 using SkiaSharp;
@@ -15,7 +16,7 @@ namespace Majorsilence.Compositor.Tests
     public sealed class InputTests : IDisposable
     {
         private const uint Left = 0x110, Right = 0x111;
-        private const uint KeyA = 30;
+        private const uint KeyA = 30, BackSpace = 14, LeftControl = 29, LeftShift = 42, LeftAlt = 56;
         private const uint Shift = 1;
 
         private readonly CompositorHost _host = new ();
@@ -119,6 +120,38 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void KeysFromHardwareCarryTheirModifiers ()
+        {
+            var system = _host.ConnectWindows ();
+            Show (system, _host, "one", SKColors.Red);
+            var keyboard = _host.Invoke (() => new Keyboard (_host.Compositor.Seat, DefaultKeymap.Load ()));
+            var quits = 0;
+            keyboard.QuitRequested += () => quits++;
+            void Hold (uint key, bool down) => _host.Do (_ => keyboard.Key (key, down));
+            void Tap (uint key)
+            {
+                Hold (key, true);
+                Hold (key, false);
+            }
+
+            Hold (LeftShift, true);
+            Tap (KeyA);
+            Heard (system, "one key A");
+            Hold (LeftShift, false);
+            Tap (KeyA);
+            Heard (system, "one key a");
+
+            // Backspace alone is the application's.
+            Tap (BackSpace);
+            Assert.Equal (0, _host.Invoke (() => quits));
+            Hold (LeftControl, true);
+            Hold (LeftAlt, true);
+            Tap (BackSpace);
+            Assert.Equal (1, _host.Invoke (() => quits));
+            _host.Do (_ => keyboard.Dispose ());
+        }
+
+        [Fact]
         public void AClickRaisesAWindowAndGivesItTheKeyboard ()
         {
             var system = _host.ConnectWindows ();
@@ -193,6 +226,28 @@ namespace Majorsilence.Compositor.Tests
             Assert.NotEqual (SKColors.Red, _host.Pixel (199, 100));
             // The pointer is the window's again, where it was before.
             Heard (system, "one at 10,10");
+        }
+
+        [Fact]
+        public void ADragAskedForLateStartsFromWhereTheButtonWentDown ()
+        {
+            var system = _host.ConnectWindows ();
+            var window = Show (system, _host, "one", SKColors.Red);
+            var pressed = false;
+            window.PointerButton += input => pressed = input.Pressed;
+            window.PointerMoved += move => {
+                if (pressed)
+                    window.BeginMove ();
+            };
+
+            _host.Do (compositor => {
+                compositor.Seat.PointerMoved (10, 10);
+                compositor.Seat.PointerButton (Left, true);
+                compositor.Seat.PointerMoved (60, 40);
+            });
+            // Nothing more moves: the window catches up as soon as it asks.
+            Until (system, () => _host.Pixel (140, 100) == SKColors.Red);
+            Assert.NotEqual (SKColors.Red, _host.Pixel (49, 30));
         }
 
         [Fact]

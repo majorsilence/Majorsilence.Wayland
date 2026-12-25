@@ -1,19 +1,34 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Majorsilence.Compositor;
+using Majorsilence.Compositor.Hardware;
 using Majorsilence.Wayland;
 using Majorsilence.Wayland.Windowing;
 using SkiaSharp;
 
-const string usage = "Usage: Majorsilence.Compositor [--nested] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME] [--screenshot FILE.png]";
+const string usage = """
+    Usage: Majorsilence.Compositor [--nested | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
+                                   [--run COMMAND] [--screenshot FILE.png]
+
+    With neither --nested nor --direct it draws only in memory. --nested shows it in a window on this desktop.
+    --direct takes over the monitor, keyboard and mouse itself: it needs the rights to the devices and is meant
+    for test machines. Ctrl+Alt+Backspace leaves it.
+    """;
 
 var (width, height, scale) = (1280, 720, 1);
-string? socket = null, screenshot = null;
-var nested = false;
+string? socket = null, screenshot = null, run = null;
+var (nested, direct) = (false, false);
 for (var i = 0; i < args.Length; i += 2) {
     if (args[i] == "--nested") {
         nested = true;
         i--;   // no value follows it
+        continue;
+    }
+
+    if (args[i] == "--direct") {
+        direct = true;
+        i--;
         continue;
     }
 
@@ -33,6 +48,16 @@ for (var i = 0; i < args.Length; i += 2) {
         continue;
     }
 
+    if (args[i] == "--run" && value is not null) {
+        run = value;
+        continue;
+    }
+
+    Console.Error.WriteLine (usage);
+    return 2;
+}
+
+if (nested && direct) {
     Console.Error.WriteLine (usage);
     return 2;
 }
@@ -52,13 +77,22 @@ using var terminated = PosixSignalRegistration.Create (PosixSignal.SIGTERM, Stop
 try {
     // Connected before we listen, so that there is no mistaking ourselves for the desktop.
     using var desktop = nested ? WindowSystem.Connect () : null;
-    using var compositor = new Compositor (width, height, scale);
+    // On hardware the monitor decides the size.
+    using var hardware = direct ? new HardwareBackend (new DirectSession (), scale) : null;
+    using var owned = hardware is null ? new Compositor (width, height, scale) : null;
+    var compositor = hardware?.Compositor ?? owned!;
     compositor.Server.HandlerFailed += (client, ex) => Console.Error.WriteLine ($"{client}: {ex}");
     if (socket is null)
         socket = compositor.Server.AddSocketAuto ();
     else
         compositor.Server.AddSocket (socket);
     Console.WriteLine ($"WAYLAND_DISPLAY={socket}");
+    if (hardware is not null) {
+        Console.WriteLine ($"Showing on {hardware.Description}");
+        hardware.QuitRequested += () => Volatile.Write (ref stopping, true);
+    }
+
+    using var program = run is null ? null : Start (run, socket);
 
     if (desktop is null) {
         while (!Volatile.Read (ref stopping))
@@ -83,3 +117,12 @@ try {
 
 static bool Number (string text, out int number)
     => int.TryParse (text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number is > 0 and <= 8192;
+
+// A first application, so that there is something to use on a screen with nothing else on it.
+static Process? Start (string command, string socket)
+{
+    var start = new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } };
+    start.Environment["WAYLAND_DISPLAY"] = socket;
+    start.Environment.Remove ("DISPLAY");
+    return Process.Start (start);
+}

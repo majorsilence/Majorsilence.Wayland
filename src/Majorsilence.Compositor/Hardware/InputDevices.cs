@@ -1,0 +1,154 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Majorsilence.Compositor.Hardware
+{
+    /// <summary>Every keyboard, mouse and touchpad of the seat, those plugged in later included.</summary>
+    internal sealed unsafe class InputDevices : IDisposable
+    {
+        private readonly Seat _seat;
+        private readonly Keyboard _keyboard;
+        private readonly int _width, _height;
+        private GCHandle _session;
+        private readonly LibInput.Interface* _callbacks;
+        private nint _udev;
+        private nint _context;
+        private double _x, _y;
+
+        /// <param name="session">Opens the devices.</param>
+        /// <param name="seat">Hears of the pointer.</param>
+        /// <param name="keyboard">Hears of the keys.</param>
+        /// <param name="width">The output's width in logical units, which the pointer stays within.</param>
+        /// <param name="height">The same for its height.</param>
+        public InputDevices (ISession session, Seat seat, Keyboard keyboard, int width, int height)
+        {
+            _seat = seat;
+            _keyboard = keyboard;
+            (_width, _height) = (width, height);
+            (_x, _y) = (width / 2, height / 2);
+            _session = GCHandle.Alloc (session);
+            _callbacks = (LibInput.Interface*) NativeMemory.Alloc ((nuint) sizeof (LibInput.Interface));
+            _callbacks->Open = &OpenRestricted;
+            _callbacks->Close = &CloseRestricted;
+
+            _udev = LibInput.udev_new ();
+            _context = LibInput.libinput_udev_create_context (_callbacks, (void*) GCHandle.ToIntPtr (_session), _udev);
+            if (_context == 0 || LibInput.libinput_udev_assign_seat (_context, "seat0") != 0) {
+                Dispose ();
+                throw new IOException ("libinput could not take the input devices of seat0.");
+            }
+        }
+
+        /// <summary>Readable when <see cref="Dispatch"/> has something to do.</summary>
+        public int Descriptor => LibInput.libinput_get_fd (_context);
+
+        /// <summary>Passes on everything that has happened. Call it once at the start too.</summary>
+        public void Dispatch ()
+        {
+            _ = LibInput.libinput_dispatch (_context);
+            nint input;
+            while ((input = LibInput.libinput_get_event (_context)) != 0) {
+                try {
+                    Handle (input);
+                } finally {
+                    LibInput.libinput_event_destroy (input);
+                }
+            }
+        }
+
+        public void Dispose ()
+        {
+            if (_context != 0)
+                _ = LibInput.libinput_unref (_context);
+            if (_udev != 0)
+                _ = LibInput.udev_unref (_udev);
+            _context = _udev = 0;
+            if (_session.IsAllocated) {
+                _session.Free ();
+                NativeMemory.Free (_callbacks);
+            }
+        }
+
+        private void Handle (nint input)
+        {
+            var type = LibInput.libinput_event_get_type (input);
+            switch (type) {
+                case LibInput.DeviceAdded:
+                    var device = LibInput.libinput_event_get_device (input);
+                    if (LibInput.libinput_device_config_tap_get_finger_count (device) > 0)
+                        _ = LibInput.libinput_device_config_tap_set_enabled (device, LibInput.TapEnabled);
+                    break;
+                case LibInput.KeyboardKey: {
+                    var key = LibInput.libinput_event_get_keyboard_event (input);
+                    var pressed = LibInput.libinput_event_keyboard_get_key_state (key) == 1;
+                    // With two keyboards, a key is down until the last of them lets go.
+                    var count = LibInput.libinput_event_keyboard_get_seat_key_count (key);
+                    if (count == (pressed ? 1u : 0u))
+                        _keyboard.Key (LibInput.libinput_event_keyboard_get_key (key), pressed);
+                    break;
+                }
+                case LibInput.PointerMotion: {
+                    var motion = LibInput.libinput_event_get_pointer_event (input);
+                    MoveTo (_x + LibInput.libinput_event_pointer_get_dx (motion), _y + LibInput.libinput_event_pointer_get_dy (motion));
+                    break;
+                }
+                case LibInput.PointerMotionAbsolute: {
+                    var motion = LibInput.libinput_event_get_pointer_event (input);
+                    MoveTo (LibInput.libinput_event_pointer_get_absolute_x_transformed (motion, (uint) _width),
+                        LibInput.libinput_event_pointer_get_absolute_y_transformed (motion, (uint) _height));
+                    break;
+                }
+                case LibInput.PointerButton: {
+                    var button = LibInput.libinput_event_get_pointer_event (input);
+                    var pressed = LibInput.libinput_event_pointer_get_button_state (button) == 1;
+                    if (LibInput.libinput_event_pointer_get_seat_button_count (button) == (pressed ? 1u : 0u))
+                        _seat.PointerButton (LibInput.libinput_event_pointer_get_button (button), pressed);
+                    break;
+                }
+                case LibInput.ScrollWheel:
+                case LibInput.ScrollFinger:
+                case LibInput.ScrollContinuous: {
+                    var scroll = LibInput.libinput_event_get_pointer_event (input);
+                    _seat.PointerScroll (Notches (scroll, type, LibInput.HorizontalAxis), Notches (scroll, type, LibInput.VerticalAxis));
+                    break;
+                }
+            }
+        }
+
+        private static double Notches (nint scroll, int type, int axis)
+        {
+            if (LibInput.libinput_event_pointer_has_axis (scroll, axis) == 0)
+                return 0;
+
+            // A wheel counts 120 to the notch; fingers move distances, of which 15 pass for one.
+            return type == LibInput.ScrollWheel
+                ? LibInput.libinput_event_pointer_get_scroll_value_v120 (scroll, axis) / 120
+                : LibInput.libinput_event_pointer_get_scroll_value (scroll, axis) / 15;
+        }
+
+        private void MoveTo (double x, double y)
+        {
+            _x = Math.Clamp (x, 0, _width - 1);
+            _y = Math.Clamp (y, 0, _height - 1);
+            _seat.PointerMoved (_x, _y);
+        }
+
+        [UnmanagedCallersOnly]
+        private static int OpenRestricted (byte* path, int flags, void* data)
+        {
+            var session = (ISession) GCHandle.FromIntPtr ((nint) data).Target!;
+            try {
+                var descriptor = session.Open (Marshal.PtrToStringUTF8 ((nint) path)!);
+                // libinput wants a negative errno.
+                return descriptor >= 0 ? descriptor : -13;
+            } catch (Exception ex) {
+                Console.Error.WriteLine (ex.Message);
+                return -13;
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void CloseRestricted (int descriptor, void* data)
+            => ((ISession) GCHandle.FromIntPtr ((nint) data).Target!).Close (descriptor);
+    }
+}
