@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+
+namespace Majorsilence.Shell
+{
+    /// <summary>An installed application, as its <c>.desktop</c> file describes it.</summary>
+    /// <param name="Name">What to call it, in the user's language if the file says it.</param>
+    /// <param name="Command">The program and its arguments.</param>
+    /// <param name="Terminal">True for a program that needs a terminal around it.</param>
+    internal sealed record DesktopEntry (string Name, IReadOnlyList<string> Command, bool Terminal)
+    {
+        /// <summary>
+        /// The applications to offer, by name. Folders come in order of preference: a file in an earlier one
+        /// replaces, or hides, one of the same name later.
+        /// </summary>
+        public static IReadOnlyList<DesktopEntry> Load (IEnumerable<string> folders, string language)
+        {
+            var seen = new HashSet<string> (StringComparer.Ordinal);
+            var entries = new List<DesktopEntry> ();
+            foreach (var folder in folders) {
+                if (!Directory.Exists (folder))
+                    continue;
+
+                var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+                foreach (var file in Directory.EnumerateFiles (folder, "*.desktop", options)) {
+                    // The name it is known by, with folders inside as part of it.
+                    if (!seen.Add (Path.GetRelativePath (folder, file).Replace ('/', '-')))
+                        continue;
+
+                    try {
+                        if (Parse (File.ReadLines (file), language) is { } entry)
+                            entries.Add (entry);
+                    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                        // A broken link or the like: one application fewer.
+                    }
+                }
+            }
+
+            entries.Sort ((a, b) => string.Compare (a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+            return entries;
+        }
+
+        /// <summary>Where the system keeps them, the user's own first.</summary>
+        public static IEnumerable<string> Folders ()
+        {
+            var home = Environment.GetEnvironmentVariable ("XDG_DATA_HOME");
+            if (string.IsNullOrEmpty (home))
+                home = Path.Combine (Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), ".local", "share");
+            var system = Environment.GetEnvironmentVariable ("XDG_DATA_DIRS");
+            if (string.IsNullOrEmpty (system))
+                system = "/usr/local/share:/usr/share";
+
+            return system.Split (':', StringSplitOptions.RemoveEmptyEntries).Prepend (home).Select (f => Path.Combine (f, "applications"));
+        }
+
+        /// <summary>The entry a file describes, or null if it is not for showing in a menu.</summary>
+        public static DesktopEntry? Parse (IEnumerable<string> lines, string language)
+        {
+            var values = new Dictionary<string, string> (StringComparer.Ordinal);
+            var inside = false;
+            foreach (var line in lines) {
+                if (line.StartsWith ('[')) {
+                    inside = line.TrimEnd () == "[Desktop Entry]";
+                    continue;
+                }
+
+                var equals = line.IndexOf ('=', StringComparison.Ordinal);
+                if (inside && equals > 0 && !line.StartsWith ('#'))
+                    values[line[..equals].Trim ()] = line[(equals + 1)..].Trim ();
+            }
+
+            bool Is (string key) => values.GetValueOrDefault (key) == "true";
+
+            // Ones only for particular desktops are for their settings and the like, and we are none of them.
+            if (values.GetValueOrDefault ("Type") != "Application" || Is ("NoDisplay") || Is ("Hidden") || values.ContainsKey ("OnlyShowIn"))
+                return null;
+
+            var short_ = language.Split ('_', '.', '@')[0];
+            var name = values.GetValueOrDefault ($"Name[{language.Split ('.', '@')[0]}]") ?? values.GetValueOrDefault ($"Name[{short_}]")
+                ?? values.GetValueOrDefault ("Name");
+            var command = Split (values.GetValueOrDefault ("Exec") ?? string.Empty);
+            return name is { Length: > 0 } && command.Count > 0 ? new DesktopEntry (name, command, Is ("Terminal")) : null;
+        }
+
+        // Exec is split on spaces outside double quotes; %f and the like stand for files we have none of.
+        private static List<string> Split (string exec)
+        {
+            var arguments = new List<string> ();
+            var current = new StringBuilder ();
+            var (quoted, any) = (false, false);
+            for (var i = 0; i < exec.Length; i++) {
+                var c = exec[i];
+                if (c == '"') {
+                    quoted = !quoted;
+                    any = true;
+                } else if (c == '\\' && quoted && i + 1 < exec.Length) {
+                    current.Append (exec[++i]);
+                } else if (c == '%' && i + 1 < exec.Length) {
+                    if (exec[++i] == '%')
+                        current.Append ('%');
+                } else if (c == ' ' && !quoted) {
+                    if (current.Length > 0 || any)
+                        arguments.Add (current.ToString ());
+                    current.Clear ();
+                    any = false;
+                } else {
+                    current.Append (c);
+                }
+            }
+
+            if (current.Length > 0 || any)
+                arguments.Add (current.ToString ());
+            return arguments;
+        }
+
+        /// <summary>How to start it, in <paramref name="terminal"/> if it needs one.</summary>
+        public ProcessStartInfo StartInfo (string terminal)
+        {
+            var command = Terminal ? Command.Prepend (terminal) : Command;
+            var start = new ProcessStartInfo (command.First ());
+            foreach (var argument in command.Skip (1))
+                start.ArgumentList.Add (argument);
+            start.WorkingDirectory = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
+            return start;
+        }
+
+        /// <inheritdoc/>
+        public override string ToString () => Name.ToString (CultureInfo.CurrentCulture);
+    }
+}

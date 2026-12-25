@@ -42,6 +42,7 @@ jobs:
       - run: dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo
       - run: dotnet publish samples/FormsSmoke -c Release -r linux-x64 -o publish/forms
       - run: dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+      - run: dotnet publish src/Majorsilence.Shell -c Release -r linux-x64 -o publish/shell
       - run: echo "MAJORSILENCE_COMPOSITOR=publish/compositor/Majorsilence.Compositor" >> "$GITHUB_ENV"
       - run: build/smoke.sh publish/spike/Spike
       - run: build/smoke.sh publish/demo/Demo

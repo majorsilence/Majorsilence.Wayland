@@ -8,6 +8,7 @@
   <Folder Name="/src/">
     <Project Path="src/Majorsilence.Compositor/Majorsilence.Compositor.csproj" />
     <Project Path="src/Majorsilence.Forms.Wayland/Majorsilence.Forms.Wayland.csproj" />
+    <Project Path="src/Majorsilence.Shell/Majorsilence.Shell.csproj" />
     <Project Path="src/Majorsilence.Wayland.Generator/Majorsilence.Wayland.Generator.csproj" />
     <Project Path="src/Majorsilence.Wayland.Windowing/Majorsilence.Wayland.Windowing.csproj" />
     <Project Path="src/Majorsilence.Wayland.Server/Majorsilence.Wayland.Server.csproj" />
@@ -16,6 +17,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Majorsilence.Compositor.Tests/Majorsilence.Compositor.Tests.csproj" />
     <Project Path="tests/Majorsilence.Forms.Wayland.Tests/Majorsilence.Forms.Wayland.Tests.csproj" />
+    <Project Path="tests/Majorsilence.Shell.Tests/Majorsilence.Shell.Tests.csproj" />
     <Project Path="tests/Majorsilence.Wayland.Server.Tests/Majorsilence.Wayland.Server.Tests.csproj" />
     <Project Path="tests/Majorsilence.Wayland.Tests/Majorsilence.Wayland.Tests.csproj" />
     <Project Path="tests/Majorsilence.Wayland.Windowing.Tests/Majorsilence.Wayland.Windowing.Tests.csproj" />

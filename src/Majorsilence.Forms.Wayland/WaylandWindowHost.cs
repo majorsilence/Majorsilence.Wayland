@@ -56,6 +56,9 @@ namespace Majorsilence.Forms.Wayland
         // The window behind this one, once shown.
         internal Window? PresentedWindow => _window;
 
+        // Set for a form that is part of the desktop.
+        internal LayerOptions? Layer { get; set; }
+
         // ── Geometry ─────────────────────────────────────────────────────────────
 
         public Point Location {
@@ -154,8 +157,30 @@ namespace Majorsilence.Forms.Wayland
 
         public void Activate () => (_window as Toplevel)?.Activate ();
 
+        private void ShowLayer (LayerOptions options)
+        {
+            if (_window is not LayerSurface surface) {
+                surface = _backend.System.CreateLayerSurface (options.Layer, options.Name);
+                surface.Anchor = options.Anchor;
+                surface.Margin = options.Margin;
+                surface.ExclusiveZone = options.ExclusiveZone;
+                surface.Keyboard = options.Keyboard;
+                _window = surface;
+                surface.Closed += Close;
+                Wire (surface);
+                Apply (surface);
+            }
+
+            surface.Show ();
+        }
+
         private void ShowToplevel (WaylandWindowHost? owner, bool modal)
         {
+            if (Layer is { } layer) {
+                ShowLayer (layer);
+                return;
+            }
+
             if (_window is not Toplevel toplevel) {
                 toplevel = _backend.System.CreateToplevel ();
                 _window = toplevel;

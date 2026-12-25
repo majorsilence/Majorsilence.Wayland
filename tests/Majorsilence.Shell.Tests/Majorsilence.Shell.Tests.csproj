@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Shell\Majorsilence.Shell.csproj" />
+    <ProjectReference Include="..\..\src\Majorsilence.Compositor\Majorsilence.Compositor.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The compositor, running for real on a thread of the test's. -->
+    <Compile Include="..\Majorsilence.Compositor.Tests\CompositorHost.cs" LinkBase="Host" />
+  </ItemGroup>
+
+</Project>

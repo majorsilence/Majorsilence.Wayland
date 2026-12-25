@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Forms.Wayland.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.Shell.Tests" />
   </ItemGroup>
 
 </Project>
