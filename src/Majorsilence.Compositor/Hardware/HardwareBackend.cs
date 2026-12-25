@@ -15,7 +15,13 @@ namespace Majorsilence.Compositor.Hardware
         public HardwareBackend (ISession session, int scale)
         {
             _session = session;
-            _display = DrmDisplay.Open (session);
+            try {
+                _display = DrmDisplay.Open (session);
+            } catch {
+                session.Dispose ();
+                throw;
+            }
+
             try {
                 Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale);
                 Compositor.Output.Describe (_display.Name, _display.Refresh);
@@ -26,6 +32,19 @@ namespace Majorsilence.Compositor.Hardware
                 keyboard.QuitRequested += () => QuitRequested?.Invoke ();
                 var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height);
                 _owned.Add (input);
+
+                keyboard.SwitchRequested += session.SwitchTo;
+                session.ActiveChanged += active => {
+                    if (active) {
+                        _display.Resume (Compositor.Picture);
+                        input.Resume ();
+                    } else {
+                        _display.Suspend ();
+                        input.Suspend ();
+                    }
+                };
+                if (session.Descriptor >= 0)
+                    Watch (session.Descriptor, session.Dispatch);
 
                 Compositor.Presented += () => _display.Show (Compositor.Picture);
                 _display.Show (Compositor.Picture);

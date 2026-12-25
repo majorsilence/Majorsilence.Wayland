@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
-# Boots a virtual machine that has nothing but a kernel, udev, our compositor and foot, and drives the
-# compositor from outside with drive.py. The host's screen and input devices are not touched.
+# Boots a virtual machine made of the host's kernel and programs, runs our compositor and foot in it, and
+# drives them from outside with drive.py. The host's screen and input devices are not touched.
 #
-#   build/vm/run.sh COMPOSITOR OUTPUT_DIRECTORY
+#   build/vm/run.sh [--logind] COMPOSITOR OUTPUT_DIRECTORY
+#
+# Without --logind the machine has little more than udev, and the compositor runs as root with --direct. With
+# it, systemd, logind and D-Bus run too, and the compositor runs with --hardware as an ordinary user.
 #
 # COMPOSITOR is the published binary. KERNEL names the kernel to boot, if /boot/vmlinuz-$(uname -r) cannot
 # be read; its modules are taken from /lib/modules. Needs qemu-system-x86_64, busybox (static), cpio, zstd,
 # foot and a font.
 set -eu
+mode=direct
+if [ "$1" = --logind ]; then
+    mode=logind
+    shift
+fi
 here="$(cd "$(dirname "$0")" && pwd)"
 compositor="$(realpath "$1")"
 out="$(mkdir -p "$2" && realpath "$2")"
@@ -16,6 +24,8 @@ release="${KERNEL_RELEASE:-$(uname -r)}"
 [ -r "$kernel" ] || { echo "Cannot read $kernel; set KERNEL." >&2; exit 1; }
 
 root="$(mktemp -d)"
+# It becomes the root directory, which every user must get into.
+chmod 755 "$root"
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root"/{bin,proc,sys,dev,run,tmp,root,etc,modules,usr/lib/udev,usr/share}
 # As on the host, where these are one directory.
@@ -70,6 +80,7 @@ for name in virtio_dma_buf virtio-gpu virtio_input; do
     done
 done
 
+if [ $mode = direct ]; then
 cat > "$root/init" <<INIT
 #!/bin/sh
 export PATH=/bin:/usr/bin HOME=/root XDG_RUNTIME_DIR=/run/user LC_ALL=C.UTF-8
@@ -94,17 +105,132 @@ chmod +x "$root/init"
 mkdir -p "$root/usr/lib/systemd"
 ln -s /usr/bin/udevadm "$root/usr/lib/systemd/systemd-udevd"
 
+    start=/init
+else
+    # Where this merges with the host's, /bin is /usr/bin.
+    mkdir -p "$root/usr/lib/systemd" "$root/etc/pam.d" "$root/etc/systemd/system" "$root/usr/lib/sysusers.d" "$root/var/lib"
+    cp -a /usr/lib/systemd/. "$root/usr/lib/systemd/"
+    for program in /usr/lib/systemd/systemd /usr/lib/systemd/systemd-{executor,logind,journald,user-runtime-dir} \
+        /usr/lib/systemd/systemd-shutdown /usr/bin/{dbus-daemon,systemctl,chmod,udevadm,mount,umount}; do
+        add "$program"
+    done
+    for module in permit systemd; do add "$lib/security/pam_$module.so"; done
+    # systemd loads these only when it wants them.
+    for name in libmount.so.1 libblkid.so.1 libpam.so.0 libkmod.so.2 libacl.so.1 libcap.so.2; do
+        [ ! -e "$lib/$name" ] || add "$lib/$name"
+    done
+    cp -r /usr/share/dbus-1 "$root/usr/share/"
+    # logind asks polkit whether the user may switch consoles, as on any desktop.
+    add /usr/lib/polkit-1/polkitd
+    mkdir -p "$root/usr/share/polkit-1" "$root/etc/polkit-1/rules.d"
+    cp -r /usr/share/polkit-1/. "$root/usr/share/polkit-1/"
+    cat > "$root/etc/passwd" <<-'USERS'
+	root:x:0:0:root:/root:/bin/sh
+	messagebus:x:101:101::/nonexistent:/bin/false
+	tester:x:1000:1000::/tmp:/bin/sh
+	polkitd:x:979:979::/nonexistent:/bin/false
+	USERS
+    printf 'root:x:0:\ntty:x:5:\nvideo:x:44:\ninput:x:994:\nmessagebus:x:101:\npolkitd:x:979:\ntester:x:1000:\n' > "$root/etc/group"
+    printf 'passwd: files\ngroup: files\n' > "$root/etc/nsswitch.conf"
+    echo 'ID=vmtest' > "$root/etc/os-release"
+    : > "$root/etc/machine-id"
+    printf '%s\n' 'auth required pam_permit.so' 'account required pam_permit.so' \
+        'session required pam_systemd.so class=user type=wayland' > "$root/etc/pam.d/vmtest"
+    printf '%s\n' 'account required pam_permit.so' 'session required pam_permit.so' > "$root/etc/pam.d/systemd-user"
+
+    name="$(basename "$compositor")"
+    cat > "$root/opt/session.sh" <<SESSION
+#!/bin/sh
+run() { exec /opt/$name --hardware --socket test --run "foot -f monospace:size=12"; }
+(run)
+echo "compositor exit \$?"
+sleep 1
+# Again, and this time it is killed where it stands.
+run &
+sleep 4
+kill -9 \$!
+sleep 2
+echo vm-done
+SESSION
+    cat > "$root/opt/root.sh" <<ROOT
+#!/bin/sh
+for module in $order; do insmod /modules/\$module; done
+udevadm trigger --action=add
+udevadm settle
+chmod 666 /dev/ttyS0
+ROOT
+    cat > "$root/opt/consoles.sh" <<'CONSOLES'
+#!/bin/sh
+# Tells the driver which console is in front, and whether the first one's keyboard is on. Only root may look
+# once logind has given the console back.
+last="" mode=""
+while :; do
+    now="$(cat /sys/class/tty/tty0/active)"
+    [ "$now" = "$last" ] || echo "console $now" > /dev/ttyS0
+    last="$now"
+    case "$(kbd_mode -C /dev/tty1)" in *UTF-8*) keys=on ;; *) keys=off ;; esac
+    [ "$keys" = "$mode" ] || echo "keyboard $keys" > /dev/ttyS0
+    mode="$keys"
+    sleep 0.2
+done
+CONSOLES
+    chmod +x "$root"/opt/*.sh
+    units="$root/etc/systemd/system"
+    # There is no journal to read afterwards, so what the bus says goes to the serial line.
+    mkdir -p "$units/dbus.service.d"
+    printf '%s\n' '[Service]' 'StandardOutput=file:/dev/ttyS0' 'StandardError=file:/dev/ttyS0' > "$units/dbus.service.d/serial.conf"
+    cat > "$units/vm.target" <<-'UNIT'
+	[Unit]
+	Requires=basic.target
+	Wants=systemd-udevd.service systemd-logind.service dbus.service vm-root.service vm-consoles.service vm-session.service
+	UNIT
+    cat > "$units/vm-root.service" <<-'UNIT'
+	[Unit]
+	After=systemd-udevd.service
+	[Service]
+	Type=oneshot
+	RemainAfterExit=yes
+	ExecStart=/opt/root.sh
+	UNIT
+    cat > "$units/vm-consoles.service" <<-'UNIT'
+	[Unit]
+	After=vm-root.service
+	[Service]
+	ExecStart=/opt/consoles.sh
+	UNIT
+    cat > "$units/vm-session.service" <<-'UNIT'
+	[Unit]
+	After=vm-root.service systemd-logind.service dbus.service systemd-user-sessions.service
+	SuccessAction=poweroff-force
+	FailureAction=poweroff-force
+	[Service]
+	User=tester
+	PAMName=vmtest
+	TTYPath=/dev/tty1
+	StandardInput=tty
+	StandardOutput=file:/dev/ttyS0
+	StandardError=file:/dev/ttyS0
+	UtmpIdentifier=tty1
+	Environment=XDG_SEAT=seat0 XDG_VTNR=1 LC_ALL=C.UTF-8 SHELL=/bin/sh
+	ExecStart=/opt/session.sh
+	UNIT
+    ln -s /etc/systemd/system/vm.target "$units/default.target"
+    ln -s ../run "$root/var/run"
+    start=/usr/lib/systemd/systemd
+    logging="systemd.log_target=console systemd.log_level=warning systemd.show_status=0"
+fi
+
 (cd "$root" && find . | cpio -o -H newc --quiet | zstd -q -3) > "$out/initramfs"
 
 rm -f "$out/qmp" "$out/serial.log"
 qemu-system-x86_64 -enable-kvm -cpu host -m 1024 -nodefaults -display none -no-reboot \
-    -kernel "$kernel" -initrd "$out/initramfs" -append "console=ttyS0 quiet rdinit=/init" \
+    -kernel "$kernel" -initrd "$out/initramfs" -append "console=ttyS0 quiet rdinit=$start ${logging:-}" \
     -device virtio-gpu-pci,xres=1024,yres=768 \
     -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-mouse-pci \
     -serial "file:$out/serial.log" -qmp "unix:$out/qmp,server=on,wait=off" &
 qemu=$!
 status=0
-timeout 90 python3 -I "$here/drive.py" "$out" || status=$?
+timeout 120 python3 -I "$here/drive.py" "$out" $mode || status=$?
 kill "$qemu" 2>/dev/null || true
 wait "$qemu" 2>/dev/null || true
 exit $status

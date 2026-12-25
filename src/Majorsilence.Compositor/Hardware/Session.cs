@@ -7,6 +7,17 @@ namespace Majorsilence.Compositor.Hardware
         int Open (string path);
 
         void Close (int descriptor);
+
+        /// <summary>Readable when <see cref="Dispatch"/> has something to do; negative if it never has.</summary>
+        int Descriptor { get; }
+
+        void Dispatch ();
+
+        /// <summary>Raised when the machine's monitor and input go to another console, or come back.</summary>
+        event Action<bool>? ActiveChanged;
+
+        /// <summary>Brings another virtual console to the front.</summary>
+        void SwitchTo (uint console);
     }
 
     /// <summary>
@@ -34,6 +45,15 @@ namespace Majorsilence.Compositor.Hardware
                 _keyboardMode = -1;
             }
         }
+
+        public int Descriptor => -1;
+
+        public void Dispatch () { }
+
+        // Nothing takes this session's devices away: it cannot switch consoles.
+        public event Action<bool>? ActiveChanged { add { } remove { } }
+
+        public void SwitchTo (uint console) => Console.Error.WriteLine ("Switching consoles needs --hardware.");
 
         public int Open (string path) => Native.Open (path, Native.ReadWrite | Native.CloseOnExec | Native.NonBlocking);
 

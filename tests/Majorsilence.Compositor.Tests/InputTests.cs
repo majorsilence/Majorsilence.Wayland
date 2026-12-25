@@ -16,7 +16,7 @@ namespace Majorsilence.Compositor.Tests
     public sealed class InputTests : IDisposable
     {
         private const uint Left = 0x110, Right = 0x111;
-        private const uint KeyA = 30, BackSpace = 14, LeftControl = 29, LeftShift = 42, LeftAlt = 56;
+        private const uint KeyA = 30, F2 = 60, BackSpace = 14, LeftControl = 29, LeftShift = 42, LeftAlt = 56;
         private const uint Shift = 1;
 
         private readonly CompositorHost _host = new ();
@@ -127,6 +127,8 @@ namespace Majorsilence.Compositor.Tests
             var keyboard = _host.Invoke (() => new Keyboard (_host.Compositor.Seat, DefaultKeymap.Load ()));
             var quits = 0;
             keyboard.QuitRequested += () => quits++;
+            var consoles = new List<uint> ();
+            keyboard.SwitchRequested += consoles.Add;
             void Hold (uint key, bool down) => _host.Do (_ => keyboard.Key (key, down));
             void Tap (uint key)
             {
@@ -148,6 +150,8 @@ namespace Majorsilence.Compositor.Tests
             Hold (LeftAlt, true);
             Tap (BackSpace);
             Assert.Equal (1, _host.Invoke (() => quits));
+            Tap (F2);
+            Assert.Equal ([2u], consoles);
             _host.Do (_ => keyboard.Dispose ());
         }
 

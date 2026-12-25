@@ -1,7 +1,7 @@
 # Types at the virtual machine started by run.sh, moves its pointer and takes pictures of its screen.
 import json, os, socket, sys, time
 
-out = sys.argv[1]
+out, mode = sys.argv[1], sys.argv[2]
 serial = os.path.join(out, "serial.log")
 
 connection = socket.socket(socket.AF_UNIX)
@@ -63,12 +63,12 @@ def picture(name):
     command("screendump", filename=os.path.join(out, name), format="png")
 
 
-def wait_for(line, seconds=30):
+def wait_for(line, count=1, seconds=30):
     until = time.time() + seconds
     while time.time() < until:
         try:
             with open(serial, errors="replace") as log:
-                if any(line == found.strip() for found in log):
+                if sum(line == found.strip() for found in log) >= count:
                     return
         except OSError:
             pass
@@ -111,8 +111,41 @@ picture("resized.png")
 events({"type": "rel", "data": {"axis": "x", "value": 60}}, {"type": "rel", "data": {"axis": "y", "value": 40}})
 picture("pointer.png")
 
-# Nothing is let go: the machine is off as soon as the compositor is.
-for code in ("ctrl", "alt", "backspace"):
-    key(code, True)
+def type_command(word):
+    text(f"echo {word} > /dev/ttys")
+    tap("backspace")
+    tap("s", "shift")
+    tap("0")
+    tap("ret")
+    wait_for(word)
+
+
+def quit_compositor():
+    for code in ("ctrl", "alt", "backspace"):
+        key(code, True)
+
+
+if mode == "logind":
+    # To another console and back: the screen and the devices are handed over, and returned.
+    tap("f2", "ctrl", "alt")
+    wait_for("console tty2")
+    picture("away.png")
+    tap("f1", "ctrl", "alt")
+    wait_for("console tty1", count=2)
+    picture("back.png")
+    type_command("back-ok")
+    quit_compositor()
+    wait_for("compositor exit 0")
+    for code in ("ctrl", "alt", "backspace"):
+        key(code, False)
+else:
+    # Nothing is let go: the machine is off as soon as the compositor is.
+    quit_compositor()
+
 wait_for("vm-done")
+if mode == "logind":
+    # The console's keyboard is off while the compositor runs, and on again after it leaves or is killed.
+    states = [line.strip() for line in open(serial, errors="replace") if line.startswith("keyboard ")]
+    if states != ["keyboard on", "keyboard off", "keyboard on", "keyboard off", "keyboard on"]:
+        sys.exit(f"the console's keyboard went: {states}")
 print(open(serial, errors="replace").read()[-1500:])

@@ -8,21 +8,28 @@ using Majorsilence.Wayland.Windowing;
 using SkiaSharp;
 
 const string usage = """
-    Usage: Majorsilence.Compositor [--nested | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
+    Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
                                    [--run COMMAND] [--screenshot FILE.png]
 
-    With neither --nested nor --direct it draws only in memory. --nested shows it in a window on this desktop.
-    --direct takes over the monitor, keyboard and mouse itself: it needs the rights to the devices and is meant
-    for test machines. Ctrl+Alt+Backspace leaves it.
+    With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
+    --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
+    Ctrl+Alt+F1 to F12 switch consoles and Ctrl+Alt+Backspace leaves it. --direct is the same without logind:
+    it needs the rights to the devices, cannot switch consoles and is meant for test machines.
     """;
 
 var (width, height, scale) = (1280, 720, 1);
 string? socket = null, screenshot = null, run = null;
-var (nested, direct) = (false, false);
+var (nested, direct, logind) = (false, false, false);
 for (var i = 0; i < args.Length; i += 2) {
     if (args[i] == "--nested") {
         nested = true;
         i--;   // no value follows it
+        continue;
+    }
+
+    if (args[i] == "--hardware") {
+        logind = true;
+        i--;
         continue;
     }
 
@@ -57,7 +64,7 @@ for (var i = 0; i < args.Length; i += 2) {
     return 2;
 }
 
-if (nested && direct) {
+if ((nested ? 1 : 0) + (direct ? 1 : 0) + (logind ? 1 : 0) > 1) {
     Console.Error.WriteLine (usage);
     return 2;
 }
@@ -78,7 +85,9 @@ try {
     // Connected before we listen, so that there is no mistaking ourselves for the desktop.
     using var desktop = nested ? WindowSystem.Connect () : null;
     // On hardware the monitor decides the size.
-    using var hardware = direct ? new HardwareBackend (new DirectSession (), scale) : null;
+    using var hardware = direct || logind
+        ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale)
+        : null;
     using var owned = hardware is null ? new Compositor (width, height, scale) : null;
     var compositor = hardware?.Compositor ?? owned!;
     compositor.Server.HandlerFailed += (client, ex) => Console.Error.WriteLine ($"{client}: {ex}");

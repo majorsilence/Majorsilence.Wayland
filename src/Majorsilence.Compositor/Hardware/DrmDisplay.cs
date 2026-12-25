@@ -18,6 +18,7 @@ namespace Majorsilence.Compositor.Hardware
         private readonly Buffer[] _buffers = new Buffer[2];
         private int _front;
         private bool _flipping;
+        private bool _suspended;
         private SKBitmap? _waiting;
 
         private DrmDisplay (ISession session, int card, uint connector, uint crtc, Drm.Mode mode, string name)
@@ -74,7 +75,7 @@ namespace Majorsilence.Compositor.Hardware
         /// </summary>
         public void Show (SKBitmap picture)
         {
-            if (_flipping) {
+            if (_flipping || _suspended) {
                 _waiting = picture;
                 return;
             }
@@ -84,6 +85,21 @@ namespace Majorsilence.Compositor.Hardware
             var flip = new Drm.Flip { CrtcId = _crtc, FramebufferId = back.Framebuffer, Flags = Drm.PageFlipEvent };
             // Refused while the console is elsewhere; the next frame tries again.
             _flipping = Native.TryControl (_card, Drm.PageFlip, &flip);
+        }
+
+        /// <summary>Another console has the monitor: nothing is sent to it until <see cref="Resume"/>.</summary>
+        public void Suspend () => _suspended = true;
+
+        /// <summary>The monitor is ours again, in whatever mode it was left.</summary>
+        public void Resume (SKBitmap picture)
+        {
+            _suspended = false;
+            // A flip that was under way when it went may never be reported.
+            _flipping = false;
+            _waiting = null;
+            if (!SetMode (_buffers[_front].Framebuffer))
+                Console.Error.WriteLine (Native.Error ($"Restoring the mode of {Name}").Message);
+            Show (picture);
         }
 
         /// <summary>Reads what the card has to say.</summary>
@@ -134,16 +150,22 @@ namespace Majorsilence.Compositor.Hardware
             if (Native.TryControl (_card, Drm.GetCrtc, &previous))
                 _previous = previous;
 
+            if (!SetMode (_buffers[0].Framebuffer))
+                throw Native.Error ($"Setting the mode of {Name} (is another compositor running?)");
+        }
+
+        private bool SetMode (uint framebuffer)
+        {
             var connector = _connector;
             var crtc = new Drm.Crtc {
                 Id = _crtc,
-                FramebufferId = _buffers[0].Framebuffer,
+                FramebufferId = framebuffer,
                 Connectors = (ulong) &connector,
                 ConnectorCount = 1,
                 ModeValid = 1,
                 Mode = _mode
             };
-            Native.Control (_card, Drm.SetCrtc, &crtc, $"Setting the mode of {Name} (is another compositor running?)");
+            return Native.TryControl (_card, Drm.SetCrtc, &crtc);
         }
 
         private static DrmDisplay? Find (ISession session, int card)

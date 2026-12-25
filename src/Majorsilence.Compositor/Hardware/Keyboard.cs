@@ -11,6 +11,8 @@ namespace Majorsilence.Compositor.Hardware
         private const string Library = "libxkbcommon.so.0";
         private const int Depressed = 1 << 0, Latched = 1 << 1, Locked = 1 << 2, Effective = 1 << 3, Layout = 1 << 7;
         private const uint BackSpace = 0xff08;
+        // What Ctrl+Alt+F1 to F12 make of those keys.
+        private const uint FirstConsole = 0x1008fe01, LastConsole = 0x1008fe0c;
         // Key codes in the keymap are those of the kernel, raised by eight.
         private const uint Offset = 8;
 
@@ -35,12 +37,21 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>Ctrl+Alt+Backspace: the way out when nothing on screen offers one.</summary>
         public event Action? QuitRequested;
 
+        /// <summary>Ctrl+Alt+F1 and its neighbours, with the number of the console asked for.</summary>
+        public event Action<uint>? SwitchRequested;
+
         /// <summary>A key, by its Linux input event code.</summary>
         public void Key (uint code, bool pressed)
         {
-            if (pressed && xkb_state_key_get_one_sym (_state, code + Offset) == BackSpace && IsHeld ("Control"u8) && IsHeld ("Mod1"u8)) {
-                _swallowed.Add (code);
-                QuitRequested?.Invoke ();
+            if (pressed) {
+                var symbol = xkb_state_key_get_one_sym (_state, code + Offset);
+                if (symbol is >= FirstConsole and <= LastConsole) {
+                    _swallowed.Add (code);
+                    SwitchRequested?.Invoke (symbol - FirstConsole + 1);
+                } else if (symbol == BackSpace && IsHeld ("Control"u8) && IsHeld ("Mod1"u8)) {
+                    _swallowed.Add (code);
+                    QuitRequested?.Invoke ();
+                }
             }
 
             _ = xkb_state_update_key (_state, code + Offset, pressed ? 1 : 0);

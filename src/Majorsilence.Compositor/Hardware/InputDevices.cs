@@ -56,6 +56,21 @@ namespace Majorsilence.Compositor.Hardware
             }
         }
 
+        /// <summary>Lets go of every device. Keys and buttons that were held are released.</summary>
+        public void Suspend ()
+        {
+            LibInput.libinput_suspend (_context);
+            Dispatch ();
+        }
+
+        /// <summary>Takes them up again.</summary>
+        public void Resume ()
+        {
+            if (LibInput.libinput_resume (_context) != 0)
+                Console.Error.WriteLine ("The input devices could not all be opened again.");
+            Dispatch ();
+        }
+
         public void Dispose ()
         {
             if (_context != 0)

@@ -43,6 +43,12 @@ namespace Majorsilence.Compositor.Hardware
         public static partial nint libinput_get_event (nint context);
 
         [LibraryImport (Library)]
+        public static partial void libinput_suspend (nint context);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_resume (nint context);
+
+        [LibraryImport (Library)]
         public static partial nint libinput_unref (nint context);
 
         [LibraryImport (Library)]
