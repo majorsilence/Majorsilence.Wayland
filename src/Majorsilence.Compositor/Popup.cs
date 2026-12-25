@@ -10,14 +10,18 @@ namespace Majorsilence.Compositor
         private readonly XdgPopup _resource;
         private SKRectI _area;
         private bool _dismissed;
+        // As they stood when it was made, for a parent named later.
+        private readonly Positioner _rules;
 
-        public Popup (Compositor compositor, ShellSurface shellSurface, XdgPopup resource, ShellWindow parent, Positioner positioner)
+        public Popup (Compositor compositor, ShellSurface shellSurface, XdgPopup resource, IShown? parent, Positioner positioner)
             : base (shellSurface)
         {
             _compositor = compositor;
             _resource = resource;
             Parent = parent;
-            _area = Place (positioner);
+            _rules = positioner;
+            if (parent is not null)
+                _area = Place (positioner);
             resource.Grab += (_, serial) => {
                 // Only in answer to a press, or anything could take the input at any time.
                 if (compositor.Seat.IsPress (serial))
@@ -37,7 +41,13 @@ namespace Majorsilence.Compositor
             };
         }
 
-        public ShellWindow Parent { get; }
+        public IShown? Parent { get; private set; }
+
+        public void Adopt (IShown parent)
+        {
+            Parent = parent;
+            _area = Place (_rules);
+        }
 
         /// <summary>Whether it takes input for itself, as a menu does.</summary>
         public bool Grabbed { get; private set; }
@@ -45,14 +55,19 @@ namespace Majorsilence.Compositor
         /// <summary>Where it is, relative to its parent's window geometry.</summary>
         public SKRectI Area => _area;
 
-        public override SKPointI Position => new (Parent.Position.X + _area.Left, Parent.Position.Y + _area.Top);
+        public override SKPointI Position => new ((Parent?.Position.X ?? 0) + _area.Left, (Parent?.Position.Y ?? 0) + _area.Top);
 
         public override void Map ()
         {
-            if (_dismissed)
+            if (_dismissed || Parent is null)
                 return;
 
-            var parentShown = Parent is Toplevel window ? _compositor.Toplevels.Contains (window) : _compositor.Popups.Contains ((Popup) Parent);
+            var parentShown = Parent switch {
+                Toplevel window => _compositor.Toplevels.Contains (window),
+                Popup popup => _compositor.Popups.Contains (popup),
+                LayerSurface layer => layer.IsMapped,
+                _ => false
+            };
             if (!parentShown) {
                 Dismiss ();
                 return;
@@ -78,7 +93,7 @@ namespace Majorsilence.Compositor
 
         protected override void Forget ()
         {
-            Parent.Children.Remove (this);
+            Parent?.Children.Remove (this);
             if (_compositor.Popups.Remove (this)) {
                 _compositor.Seat.Refresh ();
                 _compositor.ScheduleFrame ();
@@ -87,7 +102,7 @@ namespace Majorsilence.Compositor
 
         private SKRectI Place (Positioner positioner)
         {
-            var origin = Parent.Position;
+            var origin = Parent!.Position;
             var output = SKRectI.Create (-origin.X, -origin.Y, _compositor.Output.Width, _compositor.Output.Height);
             return positioner.Place (output);
         }

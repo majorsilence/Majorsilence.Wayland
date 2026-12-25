@@ -52,6 +52,8 @@ namespace Majorsilence.Compositor
         /// <summary>True while the compositor draws this window's title bar.</summary>
         public bool Decorated => _decoration is not null && !_ownDecorations && !_fullscreen;
 
+        public bool IsFullscreen => _fullscreen;
+
         private int BarHeight => Decorated ? TitleBar.Height : 0;
 
         public string AppId { get; private set; } = string.Empty;
@@ -60,13 +62,14 @@ namespace Majorsilence.Compositor
             get {
                 if (_fullscreen)
                     return default;
+                var area = _compositor.WorkArea;
                 if (_maximized)
-                    return new SKPointI (0, BarHeight);
+                    return new SKPointI (area.Left, area.Top + BarHeight);
 
-                // Never with the title bar above the top of the screen, out of reach.
+                // Never with the title bar under a panel or off the top of the screen, out of reach.
                 return new SKPointI (
                     _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
-                    Math.Max (BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
+                    Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
             }
         }
 
@@ -167,6 +170,13 @@ namespace Majorsilence.Compositor
                 Configure ();
         }
 
+        /// <summary>Panels came or went: a maximized window takes the room there now is.</summary>
+        public void WorkAreaChanged ()
+        {
+            if (_maximized && ShellSurface.IsConfigured)
+                Configure ();
+        }
+
         public override void Map () => _compositor.Map (this);
 
         protected override void ConfigureRole ()
@@ -189,9 +199,9 @@ namespace Majorsilence.Compositor
                 decoration.Configure (_ownDecorations ? ZxdgToplevelDecorationV1Mode.ClientSide : ZxdgToplevelDecorationV1Mode.ServerSide);
 
             // No size means the client chooses its own.
-            var sized = _maximized || _fullscreen;
             _resource.Configure (
-                sized ? _compositor.Output.Width : _resizing?.Width ?? 0, sized ? _compositor.Output.Height - BarHeight : _resizing?.Height ?? 0,
+                _fullscreen ? _compositor.Output.Width : _maximized ? _compositor.WorkArea.Width : _resizing?.Width ?? 0,
+                _fullscreen ? _compositor.Output.Height : _maximized ? _compositor.WorkArea.Height - BarHeight : _resizing?.Height ?? 0,
                 MemoryMarshal.AsBytes (states[..count]));
         }
 

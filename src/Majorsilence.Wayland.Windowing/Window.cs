@@ -5,7 +5,7 @@ using Majorsilence.Wayland.Windowing.Input;
 namespace Majorsilence.Wayland.Windowing
 {
     /// <summary>
-    /// A surface on screen: a <see cref="Toplevel"/> or a <see cref="Popup"/>. Sizes and coordinates are
+    /// A surface on screen: a <see cref="Toplevel"/>, a <see cref="Popup"/> or a <see cref="LayerSurface"/>. Sizes and coordinates are
     /// logical, relative to the top-left of the content area.
     /// </summary>
     public abstract class Window : IDisposable
@@ -94,7 +94,7 @@ namespace Majorsilence.Wayland.Windowing
         public Size Size {
             get => _size;
             set {
-                value = new Size (Math.Max (1, value.Width), Math.Max (1, value.Height));
+                value = Constrain (new Size (Math.Max (1, value.Width), Math.Max (1, value.Height)));
                 if (value == _size || !AcceptsSize (value))
                     return;
 
@@ -242,16 +242,7 @@ namespace Majorsilence.Wayland.Windowing
             }
 
             _buffers = new BufferPool (System.Shm, () => System.Loop.Wake ());
-            XdgSurface = System.WmBase.GetXdgSurface (Surface);
-            XdgSurface.Configure += serial => {
-                OnConfigure ();
-                XdgSurface!.AckConfigure (serial);
-                IsConfigured = true;
-                // A configure should be answered promptly, even if a frame callback is outstanding.
-                _urgent = true;
-                _dirty = true;
-            };
-            CreateRole (XdgSurface);
+            CreateShellSurface (Surface);
 
             // Committing without a buffer asks for the first configure.
             Surface.Commit ();
@@ -268,10 +259,9 @@ namespace Majorsilence.Wayland.Windowing
                 _popups[^1].Hide ();
 
             System.Unregister (this, Surface!);
-            DestroyRole ();
+            DestroyShellSurface ();
             _fractional?.Destroy ();
             _viewport?.Destroy ();
-            XdgSurface!.Destroy ();
             Surface!.Destroy ();
             _buffers!.Dispose ();
             _frameCallback = null;
@@ -351,7 +341,7 @@ namespace Majorsilence.Wayland.Windowing
                 surface.SetBufferScale ((int) scale);
             }
 
-            XdgSurface!.SetWindowGeometry (0, 0, frame.Width, frame.Height);
+            XdgSurface?.SetWindowGeometry (0, 0, frame.Width, frame.Height);
             surface.Attach (buffer.Proxy, 0, 0);
             if (surface.Version >= 4)
                 surface.DamageBuffer (0, 0, width, height);
@@ -426,15 +416,44 @@ namespace Majorsilence.Wayland.Windowing
         internal void OnTouch (in TouchInput input)
             => Touch?.Invoke (input with { X = input.X - Insets.Left, Y = input.Y - Insets.Top });
 
-        // ── For the two kinds of window ─────────────────────────────────────────
+        // ── For the kinds of window ─────────────────────────────────────────────
 
-        private protected abstract void CreateRole (XdgSurface surface);
+        // Toplevels and popups are xdg surfaces; layer surfaces replace these two.
+        private protected virtual void CreateShellSurface (WlSurface surface)
+        {
+            XdgSurface = System.WmBase.GetXdgSurface (surface);
+            XdgSurface.Configure += serial => {
+                OnConfigure ();
+                XdgSurface!.AckConfigure (serial);
+                Configured ();
+            };
+            CreateRole (XdgSurface);
+        }
 
-        private protected abstract void DestroyRole ();
+        private protected virtual void DestroyShellSurface ()
+        {
+            DestroyRole ();
+            XdgSurface!.Destroy ();
+        }
+
+        private protected virtual void CreateRole (XdgSurface surface) { }
+
+        private protected virtual void DestroyRole () { }
+
+        // A configure should be answered promptly, even if a frame callback is outstanding.
+        private protected void Configured ()
+        {
+            IsConfigured = true;
+            _urgent = true;
+            _dirty = true;
+        }
 
         private protected virtual void ValidateShow () { }
 
         private protected virtual bool AcceptsSize (Size size) => true;
+
+        // What of a requested size is for us to decide.
+        private protected virtual Size Constrain (Size requested) => requested;
 
         private protected virtual void OnConfigure () { }
 

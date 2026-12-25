@@ -95,12 +95,14 @@ namespace Majorsilence.Wayland.Windowing
         {
             // A grab is only legal on a child of a toplevel or of another grabbing popup, and only at the top
             // of the chain. Breaking either rule disconnects the client.
-            _grabbed = Grabs && System.InputSeat is not null && (Parent is Toplevel || Parent is Popup { _grabbed: true });
+            _grabbed = Grabs && System.InputSeat is not null && (Parent is Toplevel or LayerSurface || Parent is Popup { _grabbed: true });
             if (_grabbed)
                 System.MakeWayForGrab (this);
 
             using var positioner = new Positioner (this);
             _popup = surface.GetPopup (Parent.XdgSurface, positioner.Proxy);
+            // A layer surface is no xdg surface: it claims the popup itself.
+            (Parent as LayerSurface)?.Adopt (_popup);
             _popup.Configure += (x, y, width, height) => {
                 _pendingPosition = new Point (x - Parent.Insets.Left, y - Parent.Insets.Top);
                 if (width > 0 && height > 0)

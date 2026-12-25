@@ -123,6 +123,9 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
+                if (_compositor.Grab is null)
+                    _compositor.FocusLayer (_pointerFocus?.Root.Role as LayerSurface);
+
                 if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
                     _compositor.Activate (window);
                     if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {

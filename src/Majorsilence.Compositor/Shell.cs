@@ -55,8 +55,24 @@ namespace Majorsilence.Compositor
         }
     }
 
+    /// <summary>Something with a place on screen, which popups can hang from.</summary>
+    internal interface IShown
+    {
+        Surface Surface { get; }
+
+        SKPointI Position { get; }
+
+        /// <summary>Where the top left of its surface is on the output.</summary>
+        SKPointI Origin { get; }
+
+        /// <summary>Its popups that are on screen.</summary>
+        List<Popup> Children { get; }
+
+        void Draw (SKCanvas canvas);
+    }
+
     /// <summary>A window or a popup.</summary>
-    internal abstract class ShellWindow (ShellSurface shellSurface)
+    internal abstract class ShellWindow (ShellSurface shellSurface) : IShown
     {
         public ShellSurface ShellSurface { get; } = shellSurface;
 
@@ -131,7 +147,8 @@ namespace Majorsilence.Compositor
                 if (!Claim (created.Destroy))
                     return;
 
-                if (parent is null || shell.Find (parent)?._window is not { } owner) {
+                ShellWindow? owner = null;
+                if (parent is not null && (owner = shell.Find (parent)?._window) is null) {
                     shell.Error (XdgWmBaseError.InvalidPopupParent, "A popup needs a parent window.");
                     return;
                 }
@@ -142,7 +159,11 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                Attach (new Popup (_compositor, this, created, owner, rules), created);
+                var popup = new Popup (_compositor, this, created, owner, rules);
+                Attach (popup, created);
+                // Without one, another protocol is expected to name it.
+                if (owner is null)
+                    _compositor.AwaitParent (created, popup.Adopt);
             };
             resource.SetWindowGeometry += (x, y, width, height) => {
                 if (width <= 0 || height <= 0)
@@ -192,6 +213,11 @@ namespace Majorsilence.Compositor
             _geometry = _pendingGeometry ?? _geometry;
             if (_window is null)
                 return;
+
+            if (_window is Popup { Parent: null }) {
+                _resource.PostError ((uint) XdgSurfaceError.NotConstructed, "The popup has no parent.");
+                return;
+            }
 
             if (Surface.Content is null) {
                 if (_mapped) {

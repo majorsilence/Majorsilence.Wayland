@@ -20,6 +20,8 @@ namespace Majorsilence.Compositor
         private readonly Dictionary<WlSurface, Surface> _bySurface = new ();
         private readonly Dictionary<WlRegion, Region> _regions = new ();
         private readonly Dictionary<XdgToplevel, Toplevel> _windows = new ();
+        // Popups made without a parent, waiting for another protocol to name one.
+        private readonly Dictionary<XdgPopup, Action<IShown>> _orphans = new ();
         private bool _frameScheduled;
         private int _placed;
 
@@ -38,6 +40,8 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
             Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
+            Server.CreateGlobal<ZwlrLayerShellV1> (4, BindLayerShell);
+            WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
             Bindings = new KeyBindings (this);
             Seat = new Seat (this);
@@ -73,7 +77,7 @@ namespace Majorsilence.Compositor
         public Popup? Grab => Popups.LastOrDefault (p => p.Grabbed);
 
         /// <summary>Where the keyboard belongs: an open menu, or else the active window.</summary>
-        public Surface? KeyboardTarget => Grab?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
+        public Surface? KeyboardTarget => Grab?.Surface ?? KeyboardLayer?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
 
         /// <summary>Closes every menu that holds the grab.</summary>
         public void DismissGrab () => Popups.FirstOrDefault (p => p.Grabbed)?.Dismiss ();
@@ -98,16 +102,23 @@ namespace Majorsilence.Compositor
         /// <summary>What is at a point: a client's surface, or the frame the compositor drew around a window.</summary>
         public (Surface? Surface, Toplevel? Framed, FramePart Part, XdgToplevelResizeEdge Edges) At (double x, double y)
         {
-            foreach (var window in Windows ().Reverse ()) {
-                var origin = window.Origin;
-                if (window.Surface.At ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)) is { } hit)
+            foreach (var item in Scene ().Reverse ()) {
+                var origin = item.Origin;
+                if (item.Surface.At ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)) is { } hit)
                     return (hit, null, FramePart.None, default);
 
-                if (window is Toplevel toplevel && toplevel.FrameAt (x, y) is { Part: not FramePart.None } frame)
+                if (item is Toplevel toplevel && toplevel.FrameAt (x, y) is { Part: not FramePart.None } frame)
                     return (null, toplevel, frame.Part, frame.Edges);
             }
 
             return default;
+        }
+
+        /// <summary>Keeps a popup made without a parent until one is named.</summary>
+        public void AwaitParent (XdgPopup resource, Action<IShown> adopt)
+        {
+            _orphans[resource] = adopt;
+            resource.Destroyed += () => _orphans.Remove (resource);
         }
 
         /// <summary>Remembers which window a client's object stands for.</summary>
@@ -125,7 +136,11 @@ namespace Majorsilence.Compositor
                 return new SKPointI (origin.X + child.Position.X, origin.Y + child.Position.Y);
             }
 
-            return (surface.Role as ShellSurface)?.Window?.Origin ?? default;
+            return surface.Role switch {
+                ShellSurface shell => shell.Window?.Origin ?? default,
+                LayerSurface layer => layer.Origin,
+                _ => default
+            };
         }
 
         /// <summary>Asks for a frame: something on screen changed, or a client is waiting to draw.</summary>
@@ -142,7 +157,7 @@ namespace Majorsilence.Compositor
         public SKPointI NextPosition ()
         {
             var step = CascadeStep * (_placed++ % 8);
-            return new SKPointI (step, step);
+            return new SKPointI (WorkArea.Left + step, WorkArea.Top + step);
         }
 
         // The newest window is the active one; the others are told they no longer are.
@@ -181,6 +196,7 @@ namespace Majorsilence.Compositor
             Picture.Dispose ();
             Picture = picture;
             Output.Resize (width, height);
+            Arrange ();
             // Menus were placed for the old size; windows are brought back within reach.
             DismissPopups ();
             foreach (var window in AllToplevels)
@@ -198,9 +214,6 @@ namespace Majorsilence.Compositor
                 surface.Dispose ();
             Picture.Dispose ();
         }
-
-        // Bottom first: every popup is above every window, and above the one it came from.
-        private IEnumerable<ShellWindow> Windows () => Toplevels.Concat<ShellWindow> (Popups);
 
         private void BindCompositor (WlCompositor compositor)
         {
@@ -227,6 +240,8 @@ namespace Majorsilence.Compositor
                     // A window must not outlive its surface, in whatever order the client lets them go.
                     (surface.Role as ShellSurface)?.Detach ();
                     (surface.Role as Subsurface)?.Remove ();
+                    if (surface.Role is LayerSurface layer)
+                        layer.Gone ();
                     foreach (var child in surface.PendingStack.Where (s => s != surface).ToArray ())
                         (child.Role as Subsurface)?.Remove ();
                     Seat.Forget (surface);
@@ -273,8 +288,8 @@ namespace Majorsilence.Compositor
             using (var canvas = new SKCanvas (Picture)) {
                 canvas.Clear (new SKColor (0x33, 0x41, 0x55));
                 canvas.Scale (Output.Scale);
-                foreach (var window in Windows ())
-                    window.Draw (canvas);
+                foreach (var item in Scene ())
+                    item.Draw (canvas);
                 Seat?.DrawCursor (canvas);
             }
 

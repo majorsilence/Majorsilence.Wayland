@@ -90,6 +90,11 @@ namespace Majorsilence.Wayland.Windowing
 
         internal ZxdgDecorationManagerV1? DecorationManager { get; private set; }
 
+        /// <summary>Whether <see cref="CreateLayerSurface"/> surfaces can be shown.</summary>
+        public bool SupportsLayerSurfaces => LayerShell is not null;
+
+        internal ZwlrLayerShellV1? LayerShell { get; private set; }
+
         internal WpCursorShapeManagerV1? CursorShapeManager { get; private set; }
 
         internal Func<IKeyboardLayout> KeyboardLayouts { get; }
@@ -147,6 +152,16 @@ namespace Majorsilence.Wayland.Windowing
             return new WindowSystem (connection, keyboardLayouts ?? (static () => new XkbKeyboardLayout ()));
         }
 
+        /// <summary>
+        /// Creates part of the desktop, such as a panel: set where it goes, then show it. The name says what
+        /// it is, for the compositor.
+        /// </summary>
+        public LayerSurface CreateLayerSurface (Layer layer, string name)
+        {
+            ArgumentNullException.ThrowIfNull (name);
+            return new LayerSurface (this, layer, name);
+        }
+
         /// <summary>Creates a hidden top-level window.</summary>
         public Toplevel CreateToplevel ()
         {
@@ -186,7 +201,7 @@ namespace Majorsilence.Wayland.Windowing
         internal void Register (WlSurface surface, Window window)
         {
             _surfaces[surface] = window;
-            if (window is Popup && !_windows.Contains (window))
+            if (window is Popup or LayerSurface && !_windows.Contains (window))
                 _windows.Add (window);
         }
 
@@ -195,7 +210,7 @@ namespace Majorsilence.Wayland.Windowing
             _surfaces.Remove (surface);
             foreach (var seat in _seats)
                 seat.Forget (window);
-            if (window is Popup)
+            if (window is Popup or LayerSurface)
                 _windows.Remove (window);
         }
 
@@ -232,6 +247,8 @@ namespace Majorsilence.Wayland.Windowing
                 Viewporter = Bind<WpViewporter> (name, version, 1);
             else if (iface == WpFractionalScaleManagerV1.InterfaceName)
                 FractionalScaleManager = Bind<WpFractionalScaleManagerV1> (name, version, 1);
+            else if (iface == ZwlrLayerShellV1.InterfaceName)
+                LayerShell = Bind<ZwlrLayerShellV1> (name, version, 4);
             else if (iface == ZxdgDecorationManagerV1.InterfaceName)
                 DecorationManager = Bind<ZxdgDecorationManagerV1> (name, version, 1);
             else if (iface == WpCursorShapeManagerV1.InterfaceName)
