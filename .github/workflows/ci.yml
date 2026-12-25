@@ -27,7 +27,8 @@ jobs:
       - run: dotnet test Majorsilence.Wayland.slnx -c Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
   # Publishes with Native AOT (trim and AOT warnings are errors in Release) and runs the native binaries
-  # against headless Weston and Sway.
+  # against headless Weston and Sway and
+  # our own compositor.
   aot-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -36,10 +37,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: build/checkout-forms.sh "$MajorsilenceFormsRoot"
-      - run: sudo apt-get update && sudo apt-get install -y weston sway dbus clang zlib1g-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
+      - run: sudo apt-get update && sudo apt-get install -y weston sway libwayland-server0 dbus clang zlib1g-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
       - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish/spike
       - run: dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo
       - run: dotnet publish samples/FormsSmoke -c Release -r linux-x64 -o publish/forms
+      - run: dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+      - run: echo "MAJORSILENCE_COMPOSITOR=publish/compositor/Majorsilence.Compositor" >> "$GITHUB_ENV"
       - run: build/smoke.sh publish/spike/Spike
       - run: build/smoke.sh publish/demo/Demo
       - run: build/smoke.sh publish/forms/FormsSmoke

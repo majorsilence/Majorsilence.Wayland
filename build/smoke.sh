@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs "<program> -smoke" under headless Weston and headless Sway, whichever are installed. The program gets a
+# Runs "<program> -smoke" under headless Weston and headless Sway, whichever are installed, and under our own
+# compositor if MAJORSILENCE_COMPOSITOR names its binary. The program gets a
 # message bus of its own, with no services, in place of the session's: nothing can appear on a real desktop.
 set -u
 program="$(realpath "$1")"
@@ -68,6 +69,10 @@ if command -v weston >/dev/null; then
 fi
 if command -v sway >/dev/null; then
     run sway env WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null
+fi
+
+if [ -n "${MAJORSILENCE_COMPOSITOR:-}" ]; then
+    run majorsilence "$(realpath "$MAJORSILENCE_COMPOSITOR")"
 fi
 
 if [ "$ran" -eq 0 ]; then

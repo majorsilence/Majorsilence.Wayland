@@ -6,6 +6,7 @@
     <Project Path="samples/Spike/Spike.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Majorsilence.Compositor/Majorsilence.Compositor.csproj" />
     <Project Path="src/Majorsilence.Forms.Wayland/Majorsilence.Forms.Wayland.csproj" />
     <Project Path="src/Majorsilence.Wayland.Generator/Majorsilence.Wayland.Generator.csproj" />
     <Project Path="src/Majorsilence.Wayland.Windowing/Majorsilence.Wayland.Windowing.csproj" />
@@ -13,6 +14,7 @@
     <Project Path="src/Majorsilence.Wayland/Majorsilence.Wayland.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Majorsilence.Compositor.Tests/Majorsilence.Compositor.Tests.csproj" />
     <Project Path="tests/Majorsilence.Forms.Wayland.Tests/Majorsilence.Forms.Wayland.Tests.csproj" />
     <Project Path="tests/Majorsilence.Wayland.Server.Tests/Majorsilence.Wayland.Server.Tests.csproj" />
     <Project Path="tests/Majorsilence.Wayland.Tests/Majorsilence.Wayland.Tests.csproj" />
