@@ -71,7 +71,7 @@ namespace Majorsilence.Compositor
         /// <summary>Its popups that are on screen.</summary>
         public List<Popup> Children { get; } = new ();
 
-        public void Draw (SKCanvas canvas)
+        public virtual void Draw (SKCanvas canvas)
         {
             Surface.Draw (canvas, Origin.X, Origin.Y);
         }
@@ -121,7 +121,11 @@ namespace Majorsilence.Compositor
 
             resource.GetToplevel += created => {
                 if (Claim (created.Destroy))
-                    Attach (new Toplevel (_compositor, this, created), created);
+                    {
+                        var window = new Toplevel (_compositor, this, created);
+                        Attach (window, created);
+                        _compositor.Register (created, window);
+                    }
             };
             resource.GetPopup += (created, parent, positioner) => {
                 if (!Claim (created.Destroy))
@@ -161,6 +165,9 @@ namespace Majorsilence.Compositor
                     resource.PostError ((uint) XdgSurfaceError.DefunctRoleObject, "The role object must be destroyed first.");
             };
         }
+
+        /// <summary>True once the handshake is under way.</summary>
+        public bool IsConfigured => _configureSent;
 
         public Shell Shell { get; }
 

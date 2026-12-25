@@ -61,6 +61,8 @@ cp -r /usr/share/X11/locale "$root/usr/share/X11/"
 cp -r /usr/share/libinput "$root/usr/share/"
 [ -d /usr/share/terminfo ] && cp -r /usr/share/terminfo "$root/usr/share/"
 cp -r /etc/fonts "$root/etc/"
+# Much of the configuration is links into here.
+[ ! -d /usr/share/fontconfig ] || cp -r /usr/share/fontconfig "$root/usr/share/"
 mkdir -p "$root/usr/share/fonts"
 cp "$(fc-match -f '%{file}' monospace)" "$root/usr/share/fonts/"
 add "$lib/gconv/gconv-modules.cache" 2>/dev/null || true

@@ -15,6 +15,9 @@ namespace Majorsilence.Compositor
         private SKSizeI? _resizing;
         // A resize from the left or top keeps the opposite side still, whatever size the client settles on.
         private int? _anchorRight, _anchorBottom;
+        // Set when the client has asked about decorations, and whether it then chose to draw its own.
+        private ZxdgToplevelDecorationV1? _decoration;
+        private bool _ownDecorations;
         private bool _maximized;
         private bool _fullscreen;
 
@@ -23,7 +26,10 @@ namespace Majorsilence.Compositor
             _compositor = compositor;
             _resource = resource;
             _position = compositor.NextPosition ();
-            resource.SetTitle += title => Title = title;
+            resource.SetTitle += title => {
+                Title = title;
+                compositor.ScheduleFrame ();
+            };
             resource.SetAppId += appId => AppId = appId;
             resource.Move += (_, serial) => {
                 if (!_maximized && !_fullscreen)
@@ -43,11 +49,72 @@ namespace Majorsilence.Compositor
 
         public string Title { get; private set; } = string.Empty;
 
+        /// <summary>True while the compositor draws this window's title bar.</summary>
+        public bool Decorated => _decoration is not null && !_ownDecorations && !_fullscreen;
+
+        private int BarHeight => Decorated ? TitleBar.Height : 0;
+
         public string AppId { get; private set; } = string.Empty;
 
-        public override SKPointI Position => _maximized || _fullscreen ? default : new SKPointI (
-            _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
-            _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y);
+        public override SKPointI Position {
+            get {
+                if (_fullscreen)
+                    return default;
+                if (_maximized)
+                    return new SKPointI (0, BarHeight);
+
+                // Never with the title bar above the top of the screen, out of reach.
+                return new SKPointI (
+                    _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
+                    Math.Max (BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
+            }
+        }
+
+        // The window's contents, as they lie on the output.
+        private SKRectI Contents {
+            get {
+                var position = Position;
+                return SKRectI.Create (position.X, position.Y, ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+            }
+        }
+
+        /// <summary>What of the frame around the window is at a point of the output.</summary>
+        public (FramePart Part, XdgToplevelResizeEdge Edges) FrameAt (double x, double y)
+            => Decorated ? TitleBar.At (Contents, x, y, resizable: !_maximized) : default;
+
+        public override void Draw (SKCanvas canvas)
+        {
+            if (Decorated)
+                TitleBar.Draw (canvas, Contents, Title, _compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this);
+            base.Draw (canvas);
+        }
+
+        /// <summary>The client wants to hear about decorations.</summary>
+        public void Decorate (ZxdgToplevelDecorationV1 decoration)
+        {
+            if (_decoration is not null) {
+                decoration.PostError ((uint) ZxdgToplevelDecorationV1Error.AlreadyConstructed, "The window already has a decoration object.");
+                return;
+            }
+
+            _decoration = decoration;
+            // Ours, unless it says it would rather draw its own.
+            decoration.SetMode += mode => Choose (mode == ZxdgToplevelDecorationV1Mode.ClientSide);
+            decoration.UnsetMode += () => Choose (false);
+            decoration.Destroyed += () => {
+                _decoration = null;
+                Choose (false);
+            };
+        }
+
+        private void Choose (bool ownDecorations)
+        {
+            _ownDecorations = ownDecorations;
+            // Before the first commit, the first configure will say.
+            if (ShellSurface.IsConfigured)
+                Configure ();
+            _compositor.ScheduleFrame ();
+        }
 
         /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>
         public void Close () => _resource.Close ();
@@ -118,10 +185,13 @@ namespace Majorsilence.Compositor
             Span<uint> capabilities = [(uint) XdgToplevelWmCapabilities.Maximize, (uint) XdgToplevelWmCapabilities.Fullscreen];
             _resource.WmCapabilities (MemoryMarshal.AsBytes (capabilities));
 
+            if (_decoration is { IsDestroyed: false } decoration)
+                decoration.Configure (_ownDecorations ? ZxdgToplevelDecorationV1Mode.ClientSide : ZxdgToplevelDecorationV1Mode.ServerSide);
+
             // No size means the client chooses its own.
             var sized = _maximized || _fullscreen;
             _resource.Configure (
-                sized ? _compositor.Output.Width : _resizing?.Width ?? 0, sized ? _compositor.Output.Height : _resizing?.Height ?? 0,
+                sized ? _compositor.Output.Width : _resizing?.Width ?? 0, sized ? _compositor.Output.Height - BarHeight : _resizing?.Height ?? 0,
                 MemoryMarshal.AsBytes (states[..count]));
         }
 

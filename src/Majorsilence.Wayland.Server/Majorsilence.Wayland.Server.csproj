@@ -22,6 +22,7 @@
     <!-- The core protocols, from the compositor's side. -->
     <WaylandProtocol Include="..\..\protocols\wayland.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\xdg-shell.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-decoration-unstable-v1.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />

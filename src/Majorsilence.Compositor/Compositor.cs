@@ -19,6 +19,7 @@ namespace Majorsilence.Compositor
         private readonly List<Surface> _surfaces = new ();
         private readonly Dictionary<WlSurface, Surface> _bySurface = new ();
         private readonly Dictionary<WlRegion, Region> _regions = new ();
+        private readonly Dictionary<XdgToplevel, Toplevel> _windows = new ();
         private bool _frameScheduled;
         private int _placed;
 
@@ -36,6 +37,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<WlOutput> (4, BindOutput);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
+            Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
             Clipboard = new Clipboard (this);
             Bindings = new KeyBindings (this);
             Seat = new Seat (this);
@@ -91,15 +93,28 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>The topmost surface that takes input at a point of the output.</summary>
-        public Surface? SurfaceAt (double x, double y)
+        public Surface? SurfaceAt (double x, double y) => At (x, y).Surface;
+
+        /// <summary>What is at a point: a client's surface, or the frame the compositor drew around a window.</summary>
+        public (Surface? Surface, Toplevel? Framed, FramePart Part, XdgToplevelResizeEdge Edges) At (double x, double y)
         {
             foreach (var window in Windows ().Reverse ()) {
                 var origin = window.Origin;
                 if (window.Surface.At ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y)) is { } hit)
-                    return hit;
+                    return (hit, null, FramePart.None, default);
+
+                if (window is Toplevel toplevel && toplevel.FrameAt (x, y) is { Part: not FramePart.None } frame)
+                    return (null, toplevel, frame.Part, frame.Edges);
             }
 
-            return null;
+            return default;
+        }
+
+        /// <summary>Remembers which window a client's object stands for.</summary>
+        public void Register (XdgToplevel resource, Toplevel window)
+        {
+            _windows[resource] = window;
+            resource.Destroyed += () => _windows.Remove (resource);
         }
 
         /// <summary>Where the top left of a window's surface is on the output.</summary>
@@ -220,6 +235,9 @@ namespace Majorsilence.Compositor
                 };
             };
         }
+
+        private void BindDecorations (ZxdgDecorationManagerV1 manager)
+            => manager.GetToplevelDecoration += (decoration, toplevel) => _windows.GetValueOrDefault (toplevel)?.Decorate (decoration);
 
         private void BindSubcompositor (WlSubcompositor subcompositor)
         {

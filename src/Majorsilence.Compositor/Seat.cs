@@ -35,6 +35,8 @@ namespace Majorsilence.Compositor
         private double _pressX, _pressY;
         private uint _enterSerial;
         private uint _buttonSerial, _keySerial;
+        // The frame button pressed, which acts if let go in the same place.
+        private (Toplevel Window, FramePart Part)? _framePress;
         private Surface? _cursor;
         // True once the client under the pointer has said what it looks like, be it nothing at all.
         private bool _cursorSet;
@@ -84,6 +86,7 @@ namespace Majorsilence.Compositor
         {
             _pointerPresent = false;
             _heldButtons.Clear ();
+            _framePress = null;
             EndDrag ();
             Refresh ();
             Done ();
@@ -114,6 +117,12 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
+                if (_compositor.Grab is null && _pointerFocus is null && _compositor.At (_x, _y) is { Framed: { } framed } frame) {
+                    PressFrame (framed, frame.Part, frame.Edges, button);
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
                     _compositor.Activate (window);
                     if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {
@@ -133,9 +142,38 @@ namespace Majorsilence.Compositor
                 }
             }
 
-            if (!pressed)
+            if (!pressed) {
+                ReleaseFrame ();
                 Refresh ();
+            }
+
             Done ();
+        }
+
+        private void PressFrame (Toplevel window, FramePart part, XdgToplevelResizeEdge edges, uint button)
+        {
+            _compositor.Activate (window);
+            if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y) || button != FirstButton)
+                return;
+
+            if (part == FramePart.Title || part == FramePart.Edge)
+                StartDrag (window, edges);
+            else
+                _framePress = (window, part);
+        }
+
+        private void ReleaseFrame ()
+        {
+            if (_framePress is not { } press || _heldButtons.Count > 0)
+                return;
+
+            _framePress = null;
+            if (_compositor.At (_x, _y) is { Framed: { } window, Part: var part } && window == press.Window && part == press.Part) {
+                if (part == FramePart.Close)
+                    window.Close ();
+                else
+                    window.ToggleMaximized ();
+            }
         }
 
         /// <summary>A scroll in wheel notches; positive is down and right.</summary>
@@ -319,6 +357,8 @@ namespace Majorsilence.Compositor
                 _keyboardFocus = null;
             if (_cursor == surface)
                 _cursor = null;
+            if (_framePress?.Window.Surface == surface)
+                _framePress = null;
             if (_drag?.Window.Surface == surface)
                 _drag = null;
         }
