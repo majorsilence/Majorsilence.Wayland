@@ -29,7 +29,11 @@ namespace Majorsilence.Compositor.Hardware
                 seat.DrawsPointer = true;
                 var keyboard = new Keyboard (seat, DefaultKeymap.Load ());
                 _owned.Add (keyboard);
-                keyboard.QuitRequested += () => QuitRequested?.Invoke ();
+                // Not while locked: leaving could hand the console it was started from to whoever is there.
+                keyboard.QuitRequested += () => {
+                    if (!Compositor.IsLocked)
+                        QuitRequested?.Invoke ();
+                };
                 var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height);
                 _owned.Add (input);
                 var hotplug = new Hotplug ();

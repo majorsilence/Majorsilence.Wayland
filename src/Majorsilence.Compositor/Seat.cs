@@ -200,7 +200,7 @@ namespace Majorsilence.Compositor
                 if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code))
                     return;
 
-                if (_compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
+                if (!_compositor.IsLocked && _compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
                     _shortcutKeys.Add (code);
                     Done ();
                     return;
@@ -251,6 +251,16 @@ namespace Majorsilence.Compositor
         }
 
         // ── What the compositor asks of it ──────────────────────────────────────
+
+        /// <summary>The screen has been locked: whatever the pointer was in the middle of is over.</summary>
+        public void Locked ()
+        {
+            _heldButtons.Clear ();
+            _framePress = null;
+            EndDrag ();
+            _compositor.Bindings.Release ();
+            Refresh ();
+        }
 
         /// <summary>Brings the focus up to date with what is on screen.</summary>
         public void Refresh ()

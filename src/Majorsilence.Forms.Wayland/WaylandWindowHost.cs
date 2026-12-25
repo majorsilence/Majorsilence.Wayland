@@ -59,6 +59,9 @@ namespace Majorsilence.Forms.Wayland
         // Set for a form that is part of the desktop.
         internal LayerOptions? Layer { get; set; }
 
+        // Set for a form that covers a screen while the session is locked.
+        internal (SessionLock Session, Output Output)? Lock { get; set; }
+
         // ── Geometry ─────────────────────────────────────────────────────────────
 
         public Point Location {
@@ -176,6 +179,18 @@ namespace Majorsilence.Forms.Wayland
 
         private void ShowToplevel (WaylandWindowHost? owner, bool modal)
         {
+            if (Lock is var (session, output)) {
+                if (_window is not LockSurface cover) {
+                    cover = session.CreateSurface (output);
+                    _window = cover;
+                    Wire (cover);
+                    Apply (cover);
+                }
+
+                cover.Show ();
+                return;
+            }
+
             if (Layer is { } layer) {
                 ShowLayer (layer);
                 return;

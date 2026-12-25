@@ -95,6 +95,20 @@ namespace Majorsilence.Wayland.Windowing
 
         internal ZwlrLayerShellV1? LayerShell { get; private set; }
 
+        /// <summary>Whether <see cref="LockSession"/> can be used.</summary>
+        public bool SupportsSessionLock => LockManager is not null;
+
+        internal ExtSessionLockManagerV1? LockManager { get; private set; }
+
+        /// <summary>Asks to lock the session; see <see cref="SessionLock"/>.</summary>
+        public SessionLock LockSession ()
+        {
+            if (LockManager is not { } manager)
+                throw new NotSupportedException ("The compositor cannot lock the session.");
+
+            return new SessionLock (this, manager.Lock ());
+        }
+
         internal WpCursorShapeManagerV1? CursorShapeManager { get; private set; }
 
         internal Func<IKeyboardLayout> KeyboardLayouts { get; }
@@ -201,7 +215,7 @@ namespace Majorsilence.Wayland.Windowing
         internal void Register (WlSurface surface, Window window)
         {
             _surfaces[surface] = window;
-            if (window is Popup or LayerSurface && !_windows.Contains (window))
+            if (window is Popup or LayerSurface or LockSurface && !_windows.Contains (window))
                 _windows.Add (window);
         }
 
@@ -210,7 +224,7 @@ namespace Majorsilence.Wayland.Windowing
             _surfaces.Remove (surface);
             foreach (var seat in _seats)
                 seat.Forget (window);
-            if (window is Popup or LayerSurface)
+            if (window is Popup or LayerSurface or LockSurface)
                 _windows.Remove (window);
         }
 
@@ -247,6 +261,8 @@ namespace Majorsilence.Wayland.Windowing
                 Viewporter = Bind<WpViewporter> (name, version, 1);
             else if (iface == WpFractionalScaleManagerV1.InterfaceName)
                 FractionalScaleManager = Bind<WpFractionalScaleManagerV1> (name, version, 1);
+            else if (iface == ExtSessionLockManagerV1.InterfaceName)
+                LockManager = Bind<ExtSessionLockManagerV1> (name, version, 1);
             else if (iface == ZwlrLayerShellV1.InterfaceName)
                 LayerShell = Bind<ZwlrLayerShellV1> (name, version, 4);
             else if (iface == ZxdgDecorationManagerV1.InterfaceName)

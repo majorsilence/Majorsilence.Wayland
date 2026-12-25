@@ -55,6 +55,12 @@ dotnet run --project src/Majorsilence.Compositor -- --nested --run publish/shell
 ```
 
 "Applications" opens the launcher: type to narrow the list, Enter to start, Escape to close.
+"Lock" locks the screen until your password is typed; `Majorsilence.Shell --lock` does the same from a
+script. The password is checked by PAM, with the rules in `/etc/pam.d/majorsilence-lock` if there is such a
+file and those for `login` otherwise. Should the lock program ever die, the screen stays locked: from
+another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Shell --lock` (with the compositor's socket
+name) and type the password into the new one.
+
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
 started in `$TERMINAL`, or `foot`.
 

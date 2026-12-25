@@ -245,7 +245,8 @@ namespace Majorsilence.Wayland.Windowing
             CreateShellSurface (Surface);
 
             // Committing without a buffer asks for the first configure.
-            Surface.Commit ();
+            if (CommitsFirst)
+                Surface.Commit ();
         }
 
         /// <summary>Takes the window off screen. It can be shown again.</summary>
@@ -429,6 +430,8 @@ namespace Majorsilence.Wayland.Windowing
             };
             CreateRole (XdgSurface);
         }
+
+        private protected virtual bool CommitsFirst => true;
 
         private protected virtual void DestroyShellSurface ()
         {

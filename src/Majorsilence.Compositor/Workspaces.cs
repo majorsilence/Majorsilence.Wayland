@@ -68,6 +68,6 @@ namespace Majorsilence.Compositor
 
         // Whether the surface belongs to a window that is waiting on another workspace.
         private bool IsHidden (Surface surface)
-            => surface.Root.Role is ShellSurface { Window: Toplevel window } && !Toplevels.Contains (window) && AllToplevels.Contains (window);
+            => IsLocked ? surface.Root.Role is not (LockSurface or CursorRole) : surface.Root.Role is ShellSurface { Window: Toplevel window } && !Toplevels.Contains (window) && AllToplevels.Contains (window);
     }
 }

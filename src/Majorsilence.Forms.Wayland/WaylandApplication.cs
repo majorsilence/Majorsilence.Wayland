@@ -1,4 +1,5 @@
 using Majorsilence.Forms.Backends;
+using Majorsilence.Wayland.Windowing;
 
 namespace Majorsilence.Forms.Wayland
 {
@@ -17,6 +18,45 @@ namespace Majorsilence.Forms.Wayland
                 Platform.Backend = new WaylandPlatformBackend ();
         }
 
+        /// <summary>Whether the compositor can lock the session.</summary>
+        public static bool CanLock => Backend ().System.SupportsSessionLock;
+
+        /// <summary>The screens, for covering each with a lock screen.</summary>
+        public static IReadOnlyList<Output> Outputs => Backend ().System.Outputs;
+
+        /// <summary>
+        /// Asks to lock the session. Give a form to <see cref="ShowAsLock"/> for every screen and show them.
+        /// </summary>
+        public static SessionLock LockSession () => Backend ().System.LockSession ();
+
+        /// <summary>
+        /// Makes <paramref name="form"/> what covers <paramref name="output"/> while the session is locked. Call
+        /// this before showing the form.
+        /// </summary>
+        public static void ShowAsLock (Form form, SessionLock session, Output output)
+        {
+            ArgumentNullException.ThrowIfNull (form);
+            ArgumentNullException.ThrowIfNull (session);
+            ArgumentNullException.ThrowIfNull (output);
+            Host (form).Lock = (session, output);
+        }
+
+        private static WaylandPlatformBackend Backend ()
+        {
+            Use ();
+            return (WaylandPlatformBackend) Platform.Backend;
+        }
+
+        // The window behind a form, with the title bar Forms would draw taken off it.
+        private static WaylandWindowHost Host (Form form)
+        {
+            if (((WindowBase) form).PresentationWindow.Backend is not WaylandWindowHost host)
+                throw new InvalidOperationException ("The form does not use the Wayland backend.");
+
+            form.FormBorderStyle = FormBorderStyle.None;
+            return host;
+        }
+
         /// <summary>
         /// Makes <paramref name="form"/> part of the desktop, such as a panel or wallpaper: it has no title bar,
         /// and goes where <paramref name="options"/> says once shown. Call <see cref="Use"/> first, and this
@@ -26,11 +66,7 @@ namespace Majorsilence.Forms.Wayland
         {
             ArgumentNullException.ThrowIfNull (form);
             ArgumentNullException.ThrowIfNull (options);
-            if (((WindowBase) form).PresentationWindow.Backend is not WaylandWindowHost host)
-                throw new InvalidOperationException ("The form does not use the Wayland backend.");
-
-            form.FormBorderStyle = FormBorderStyle.None;
-            host.Layer = options;
+            Host (form).Layer = options;
         }
     }
 }

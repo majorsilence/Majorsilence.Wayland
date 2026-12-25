@@ -137,6 +137,12 @@ namespace Majorsilence.Compositor
         // What is on screen, bottom first.
         private IEnumerable<IShown> Scene ()
         {
+            // Nothing but the lock, however it is asked for: to draw, to hit, or to capture.
+            return _lock is { } held ? held.Surfaces.Where (s => s.IsMapped) : Unlocked ();
+        }
+
+        private IEnumerable<IShown> Unlocked ()
+        {
             IEnumerable<IShown> At (ZwlrLayerShellV1Layer layer) => _layers.Where (l => l.IsMapped && l.Current.Layer == layer);
 
             foreach (var item in At (ZwlrLayerShellV1Layer.Background).Concat (At (ZwlrLayerShellV1Layer.Bottom)))

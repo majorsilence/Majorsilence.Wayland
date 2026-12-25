@@ -43,6 +43,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
             Server.CreateGlobal<ZwlrLayerShellV1> (4, BindLayerShell);
             Server.CreateGlobal<ZwlrScreencopyManagerV1> (3, BindScreencopy);
+            Server.CreateGlobal<ExtSessionLockManagerV1> (1, BindSessionLock);
             WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
             Bindings = new KeyBindings (this);
@@ -76,10 +77,10 @@ namespace Majorsilence.Compositor
         public Surface? Find (WlSurface resource) => _bySurface.GetValueOrDefault (resource);
 
         /// <summary>The topmost popup that has taken input for itself, if any.</summary>
-        public Popup? Grab => Popups.LastOrDefault (p => p.Grabbed);
+        public Popup? Grab => IsLocked ? null : Popups.LastOrDefault (p => p.Grabbed);
 
         /// <summary>Where the keyboard belongs: an open menu, or else the active window.</summary>
-        public Surface? KeyboardTarget => Grab?.Surface ?? KeyboardLayer?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
+        public Surface? KeyboardTarget => IsLocked ? LockTarget : Grab?.Surface ?? KeyboardLayer?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
 
         /// <summary>Closes every menu that holds the grab.</summary>
         public void DismissGrab () => Popups.FirstOrDefault (p => p.Grabbed)?.Dismiss ();
@@ -198,6 +199,8 @@ namespace Majorsilence.Compositor
             Picture.Dispose ();
             Picture = picture;
             Output.Resize (width, height);
+            foreach (var surface in _lock?.Surfaces ?? [])
+                surface.Configure ();
             Arrange ();
             // Menus were placed for the old size; windows are brought back within reach.
             DismissPopups ();
@@ -244,6 +247,8 @@ namespace Majorsilence.Compositor
                     (surface.Role as Subsurface)?.Remove ();
                     if (surface.Role is LayerSurface layer)
                         layer.Gone ();
+                    if (surface.Role is LockSurface locking)
+                        locking.Gone ();
                     foreach (var child in surface.PendingStack.Where (s => s != surface).ToArray ())
                         (child.Role as Subsurface)?.Remove ();
                     Seat.Forget (surface);
@@ -287,7 +292,7 @@ namespace Majorsilence.Compositor
         private void Paint (SKBitmap target, bool cursor)
         {
             using var canvas = new SKCanvas (target);
-            canvas.Clear (new SKColor (0x33, 0x41, 0x55));
+            canvas.Clear (IsLocked ? SKColors.Black : new SKColor (0x33, 0x41, 0x55));
             canvas.Scale (Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
@@ -311,6 +316,7 @@ namespace Majorsilence.Compositor
             Seat?.Refresh ();
             Presented?.Invoke ();
             CompleteWaiting ();
+            ConfirmLock ();
         }
     }
 }

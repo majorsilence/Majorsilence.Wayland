@@ -17,8 +17,13 @@ namespace Majorsilence.Shell
         private readonly Func<IReadOnlyList<DesktopEntry>> _applications;
         private readonly Action<DesktopEntry> _start;
 
-        public Desktop (Color color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start)
+        private readonly Action? _lock;
+
+        /// <param name="lockScreen">Locks the screen; without it there is no button for that.</param>
+        public Desktop (Color color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
+            Action? lockScreen = null)
         {
+            _lock = lockScreen;
             _applications = applications;
             _start = start;
             Wallpaper = CreateWallpaper (color, image);
@@ -108,6 +113,17 @@ namespace Majorsilence.Shell
             form.FormClosed += (_, _) => timer.Dispose ();
             form.Controls.Add (applications);
             form.Controls.Add (clock);
+            if (_lock is not null) {
+                var lockButton = new Button {
+                    Text = "Lock",
+                    Dock = DockStyle.Right,
+                    Width = 70,
+                    ForeColor = Color.White,
+                    BackColor = applications.BackColor
+                };
+                lockButton.Click += (_, _) => _lock ();
+                form.Controls.Add (lockButton);
+            }
 
             WaylandApplication.ShowAsLayer (form, new LayerOptions {
                 Name = "panel",
