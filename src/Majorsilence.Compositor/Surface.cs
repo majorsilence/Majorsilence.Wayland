@@ -132,7 +132,7 @@ namespace Majorsilence.Compositor
                 if (surface == this) {
                     var size = Size;
                     using var image = SKImage.FromPixels (Content.PeekPixels ());
-                    canvas.DrawImage (image, SKRect.Create (x, y, size.Width, size.Height));
+                    canvas.DrawImage (image, SKRect.Create (x, y, size.Width, size.Height), SKSamplingOptions.Default);
                 } else if (surface.Role is Subsurface child) {
                     surface.Draw (canvas, x + child.Position.X, y + child.Position.Y);
                 }

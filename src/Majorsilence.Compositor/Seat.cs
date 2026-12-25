@@ -381,11 +381,12 @@ namespace Majorsilence.Compositor
 
         private static void DrawArrow (SKCanvas canvas, float x, float y)
         {
-            using var path = new SKPath ();
-            path.AddPoly ([
+            using var builder = new SKPathBuilder ();
+            builder.AddPoly ([
                 new (x, y), new (x, y + 17), new (x + 4, y + 13), new (x + 7, y + 20), new (x + 10, y + 19),
                 new (x + 7, y + 12), new (x + 12, y + 12)
             ]);
+            using var path = builder.Detach ();
             using var paint = new SKPaint { IsAntialias = true, Color = SKColors.White };
             canvas.DrawPath (path, paint);
             (paint.Style, paint.Color, paint.StrokeWidth) = (SKPaintStyle.Stroke, SKColors.Black, 1);

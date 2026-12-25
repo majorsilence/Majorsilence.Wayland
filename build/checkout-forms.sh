@@ -3,7 +3,7 @@
 # adds the InternalsVisibleTo entries it needs if that commit does not have them yet.
 set -eu
 target="$1"
-commit="c196391a7a7b9f7b078b9d6d22f29c494f000d48"
+commit="90c05308a8b23c49a51fa5ca7329514f3968df83"
 
 git init -q "$target"
 git -C "$target" fetch -q --depth 1 https://github.com/majorsilence/Majorsilence.Forms.git "$commit"

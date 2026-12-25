@@ -77,7 +77,7 @@ namespace Majorsilence.Compositor
                 return;
 
             using var picture = SKImage.FromPixels (_compositor.Picture.PeekPixels ());
-            surface.Canvas.DrawImage (picture, SKRect.Create (frame.Width, frame.Height));
+            surface.Canvas.DrawImage (picture, SKRect.Create (frame.Width, frame.Height), SKSamplingOptions.Default);
             surface.Canvas.Flush ();
         }
     }

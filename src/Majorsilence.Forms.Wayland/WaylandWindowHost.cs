@@ -810,7 +810,8 @@ namespace Majorsilence.Forms.Wayland
             using var converted = new SKBitmap (info);
             using (var canvas = new SKCanvas (converted)) {
                 canvas.Clear (SKColors.Transparent);
-                canvas.DrawBitmap (source, 0, 0);
+                using var image = SKImage.FromBitmap (source);
+                canvas.DrawImage (image, SKRect.Create (info.Width, info.Height), SKSamplingOptions.Default);
             }
 
             return new CursorImage (converted.GetPixelSpan (), new Size (info.Width, info.Height), hotSpot);
