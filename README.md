@@ -42,7 +42,7 @@ build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm     
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -77,6 +77,20 @@ started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
 
+## Everyday things
+
+- **Drag and drop** between applications; Escape gives a drag up.
+- **Minimize** from a title bar, the window's button on the panel, or Super+H. Its panel button, or Super+Tab,
+  brings it back.
+- **Left alone**, on hardware, the screen goes dark after 5 minutes and locks after 10. `--blank-after` and
+  `--lock-after` take other numbers of minutes, 0 for never. A video player that asks (`idle-inhibit`) holds
+  both off.
+- **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
+- **Print Screen** saves the screen to `Pictures/Screenshots`; with Alt, only the active window.
+- **Keyboard and touchpad:** the layout is the system's (`/etc/default/keyboard`) unless `--keyboard-layout`
+  names others, such as `us,de`, switched with Super+Space. Also `--keyboard-variant`, `--keyboard-options`,
+  `--natural-scroll`, `--no-tap` and `--pointer-speed`. These apply on hardware.
+
 ## Snapping windows
 
 Drag a window by its title bar to the side of the screen for half of it, into a corner for a quarter, or to
@@ -91,7 +105,7 @@ does the same.
 ```
 
 Log out, pick your name, choose **Majorsilence** with the gear at the bottom right, and sign in. Options go
-in `~/.config/majorsilence/session-options`, one to a line, such as `--scale 1.25`. The log is
+in `~/.config/majorsilence/session-options`, one to a line, such as `--scale 1.25` or `--natural-scroll`. The log is
 `~/.local/state/majorsilence/session.log`. Ctrl+Alt+Backspace ends the session. Run the script again to
 update, or with `--uninstall` to remove it.
 
