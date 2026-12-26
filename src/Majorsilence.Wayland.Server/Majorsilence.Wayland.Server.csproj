@@ -36,6 +36,8 @@
     <WaylandProtocol Include="..\..\protocols\viewporter.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\fractional-scale-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\text-input-unstable-v3.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\input-method-unstable-v2.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\virtual-keyboard-unstable-v1.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />

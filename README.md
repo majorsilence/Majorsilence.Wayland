@@ -42,7 +42,7 @@ build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm     
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -76,6 +76,21 @@ name) and type the password into the new one.
 started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
+
+## Larger text, and other scripts
+
+`--scale 1.25` (or any value from 1 to 4) makes everything larger. Applications that know fractional
+scaling draw at exactly that size and stay sharp.
+
+To compose text, such as Chinese or Japanese, name an input method that speaks `input-method-v2`. With
+IBus:
+
+```sh
+... --input-method "ibus-daemon --panel '/usr/libexec/ibus-ui-gtk3 --enable-wayland-im'"
+```
+
+An input method sees everything typed, except on the lock screen, so none can connect unless this is given.
+While it is, any program in the session could connect in its place if the input method were not running.
 
 ## Programs that draw on the GPU
 

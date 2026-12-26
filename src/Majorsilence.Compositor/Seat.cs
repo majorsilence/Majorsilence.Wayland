@@ -27,7 +27,11 @@ namespace Majorsilence.Compositor
         private readonly HashSet<uint> _heldButtons = new ();
         private readonly long _started = Stopwatch.GetTimestamp ();
 
+        // Keys held that went to the input method: their release goes there too.
+        private readonly HashSet<uint> _grabbedKeys = new ();
         private byte[] _keymap = DefaultKeymap.Load ();
+        // Set while applications have the keymap of a virtual keyboard rather than the real one.
+        private byte[]? _foreignKeymap;
         private (uint Depressed, uint Latched, uint Locked, uint Group) _modifiers;
         private Surface? _pointerFocus;
         private Surface? _keyboardFocus;
@@ -137,7 +141,8 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                if (_compositor.Grab is null)
+                // A candidate list is clicked without taking the keyboard from where the text is going.
+                if (_compositor.Grab is null && _pointerFocus?.Root.Role is not InputPopup)
                     _compositor.FocusLayer (_pointerFocus?.Root.Role as LayerSurface);
 
                 if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
@@ -213,7 +218,7 @@ namespace Majorsilence.Compositor
         public void Key (uint code, bool pressed)
         {
             if (pressed) {
-                if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code))
+                if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code) || _grabbedKeys.Contains (code))
                     return;
 
                 if (_compositor.Bindings.PressMedia (code)
@@ -223,12 +228,24 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
+                if (_compositor.InputMethod.Keyboard is { } grab) {
+                    _grabbedKeys.Add (code);
+                    grab.Key (_compositor.Server.NextSerial (), Time, code, WlKeyboardKeyState.Pressed);
+                    Done ();
+                    return;
+                }
+
                 _heldKeys.Add (code);
+            } else if (_grabbedKeys.Remove (code)) {
+                _compositor.InputMethod.Listener?.Key (_compositor.Server.NextSerial (), Time, code, WlKeyboardKeyState.Released);
+                Done ();
+                return;
             } else if (_shortcutKeys.Remove (code) || !_heldKeys.Remove (code)) {
                 return;
             }
 
             if (_keyboardFocus is { } focus) {
+                RestoreKeymap ();
                 var serial = _compositor.Server.NextSerial ();
                 if (pressed)
                     _keySerial = serial;
@@ -245,6 +262,8 @@ namespace Majorsilence.Compositor
         public void Modifiers (uint depressed, uint latched, uint locked, uint group)
         {
             _modifiers = (depressed, latched, locked, group);
+            RestoreKeymap ();
+            _compositor.InputMethod.Listener?.Modifiers (_compositor.Server.NextSerial (), depressed, latched, locked, group);
             if (((depressed | latched) & _compositor.Bindings.Modifier) == 0)
                 _compositor.Bindings.Release ();
             if (_keyboardFocus is { } focus)
@@ -256,7 +275,7 @@ namespace Majorsilence.Compositor
         /// <summary>Keys can no longer be followed, so none of them is held.</summary>
         public void KeyboardLost ()
         {
-            foreach (var code in _heldKeys.Concat (_shortcutKeys).ToArray ())
+            foreach (var code in _heldKeys.Concat (_shortcutKeys).Concat (_grabbedKeys).ToArray ())
                 Key (code, false);
         }
 
@@ -264,9 +283,67 @@ namespace Majorsilence.Compositor
         public void SetKeymap (ReadOnlySpan<byte> keymap)
         {
             _keymap = keymap.Length > 0 && keymap[^1] == 0 ? keymap.ToArray () : [.. keymap, 0];
+            _foreignKeymap = null;
             foreach (var keyboard in _keyboards)
                 SendKeymap (keyboard);
+            if (_compositor.InputMethod.Listener is { } grab)
+                Describe (grab);
             Done ();
+        }
+
+        /// <summary>Tells a new keyboard grab what it needs to make sense of keys.</summary>
+        public void Describe (ZwpInputMethodKeyboardGrabV2 grab)
+        {
+            using (var memory = Keymap (_keymap))
+                grab.Keymap (WlKeyboardKeymapFormat.XkbV1, memory.Descriptor, (uint) _keymap.Length);
+            grab.Modifiers (_compositor.Server.NextSerial (), _modifiers.Depressed, _modifiers.Latched, _modifiers.Locked, _modifiers.Group);
+            grab.RepeatInfo (25, 600);
+        }
+
+        /// <summary>A key from a virtual keyboard. It makes no shortcut, and none reaches the lock screen.</summary>
+        public void TypeVirtual (byte[] keymap, uint time, uint code, bool pressed)
+        {
+            if (_compositor.IsLocked && pressed || _keyboardFocus is not { Resource.IsDestroyed: false } focus)
+                return;
+
+            UseKeymap (keymap);
+            var serial = _compositor.Server.NextSerial ();
+            if (pressed)
+                _keySerial = serial;
+            foreach (var keyboard in KeyboardsOf (focus))
+                keyboard.Key (serial, time, code, pressed ? WlKeyboardKeyState.Pressed : WlKeyboardKeyState.Released);
+            Done ();
+        }
+
+        public void VirtualModifiers (byte[] keymap, uint depressed, uint latched, uint locked, uint group)
+        {
+            if (_compositor.IsLocked || _keyboardFocus is not { Resource.IsDestroyed: false } focus)
+                return;
+
+            UseKeymap (keymap);
+            foreach (var keyboard in KeyboardsOf (focus))
+                keyboard.Modifiers (_compositor.Server.NextSerial (), depressed, latched, locked, group);
+            Done ();
+        }
+
+        private void UseKeymap (byte[] keymap)
+        {
+            if (keymap.AsSpan ().SequenceEqual (_foreignKeymap ?? _keymap))
+                return;
+
+            _foreignKeymap = keymap;
+            foreach (var keyboard in _keyboards)
+                SendKeymap (keyboard);
+        }
+
+        private void RestoreKeymap ()
+        {
+            if (_foreignKeymap is null)
+                return;
+
+            _foreignKeymap = null;
+            foreach (var keyboard in _keyboards)
+                SendKeymap (keyboard);
         }
 
         // ── What the compositor asks of it ──────────────────────────────────────
@@ -297,6 +374,9 @@ namespace Majorsilence.Compositor
                     foreach (var resource in KeyboardsOf (keyboard))
                         Enter (resource, keyboard);
             }
+
+            // After the keyboard has arrived: text input follows it.
+            _compositor.InputMethod.FocusChanged (keyboard);
 
             // A press holds the pointer on the surface it began on, while that is still on screen.
             if (_heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
@@ -541,9 +621,16 @@ namespace Majorsilence.Compositor
         // A fresh file each time, so that no client can change what another one reads.
         private void SendKeymap (WlKeyboard keyboard)
         {
-            using var memory = new SharedMemory (_keymap.Length);
-            _keymap.CopyTo (memory.AsSpan ());
-            keyboard.Keymap (WlKeyboardKeymapFormat.XkbV1, memory.Descriptor, (uint) _keymap.Length);
+            var keymap = _foreignKeymap ?? _keymap;
+            using var memory = Keymap (keymap);
+            keyboard.Keymap (WlKeyboardKeymapFormat.XkbV1, memory.Descriptor, (uint) keymap.Length);
+        }
+
+        private static SharedMemory Keymap (byte[] keymap)
+        {
+            var memory = new SharedMemory (keymap.Length);
+            keymap.CopyTo (memory.AsSpan ());
+            return memory;
         }
 
         private static void Axis (WlPointer pointer, WlPointerAxis axis, double notches)

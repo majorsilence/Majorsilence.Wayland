@@ -14,9 +14,14 @@ const string usage = """
                                    [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
                                    [--no-gpu] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
                                    [--no-lock-on-suspend]
+                                   [--input-method COMMAND]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
+
+    --input-method starts a program for composing text, such as for Chinese or Japanese. It sees what is
+    typed (never on the lock screen), so there is none unless asked for. For IBus:
+      --input-method "ibus-daemon --panel '/usr/libexec/ibus-ui-gtk3 --enable-wayland-im'"
 
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
     --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
@@ -38,7 +43,7 @@ const string usage = """
     """;
 
 var (width, height, scale) = (1280, 720, 1.0);
-string? socket = null, screenshot = null, run = null, modifier = null;
+string? socket = null, screenshot = null, run = null, modifier = null, inputMethod = null;
 var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : "foot";
 var color = Color.FromArgb (0x33, 0x41, 0x55);
 string? wallpaper = null;
@@ -128,6 +133,11 @@ for (var i = 0; i < args.Length; i += 2) {
         continue;
     }
 
+    if (args[i] == "--input-method" && value is not null) {
+        inputMethod = value;
+        continue;
+    }
+
     if (args[i] == "--mod" && value is "super" or "alt") {
         modifier = value;
         continue;
@@ -187,6 +197,8 @@ try {
     using var owned = hardware is null ? new Compositor (width, height, scale, gpu) : null;
     var compositor = hardware?.Compositor ?? owned!;
     compositor.Server.HandlerFailed += (client, ex) => Console.Error.WriteLine ($"{client}: {ex}");
+    if (inputMethod is not null)
+        compositor.InputMethod.Allow ();
     if (socket is null)
         socket = compositor.Server.AddSocketAuto ();
     else
@@ -223,6 +235,7 @@ try {
     using var panel = withDesktop ? new PanelLink (compositor) : null;
     if (withDesktop)
         desktop.Start (socket, color, wallpaper, terminal, panel);
+    using var composer = inputMethod is null ? null : Start (inputMethod, socket);
     using var program = run is null ? null : Start (run, socket);
 
     if (outer is null) {
@@ -241,6 +254,9 @@ try {
     }
 
     desktop.Closing ();
+    // Unlike what --run starts, the input method is ours: it has nothing to do once we have gone.
+    if (composer is { HasExited: false })
+        composer.Kill (entireProcessTree: true);
     return 0;
 } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or WaylandProtocolException) {
     Console.Error.WriteLine ($"The compositor failed: {ex.Message}");

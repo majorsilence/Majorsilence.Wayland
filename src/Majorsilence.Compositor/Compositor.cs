@@ -65,6 +65,7 @@ namespace Majorsilence.Compositor
             Clipboard = new Clipboard (this);
             PrimarySelection = new PrimarySelection (this);
             Bindings = new KeyBindings (this);
+            InputMethod = new InputMethod (this);
             Seat = new Seat (this);
             Present ();
         }
@@ -75,6 +76,8 @@ namespace Majorsilence.Compositor
         public WaylandServer Server { get; }
 
         public Seat Seat { get; }
+
+        public InputMethod InputMethod { get; }
 
         /// <summary>Where cursors asked for by shape come from. Disposed with the compositor.</summary>
         public CursorTheme Cursors { get; set; } = new ();
@@ -178,6 +181,7 @@ namespace Majorsilence.Compositor
             return surface.Role switch {
                 ShellSurface shell => shell.Window?.Origin ?? default,
                 LayerSurface layer => layer.Origin,
+                InputPopup candidates => candidates.Origin,
                 _ => default
             };
         }
@@ -290,6 +294,7 @@ namespace Majorsilence.Compositor
                     // A window must not outlive its surface, in whatever order the client lets them go.
                     (surface.Role as ShellSurface)?.Detach ();
                     (surface.Role as Subsurface)?.Remove ();
+                    (surface.Role as InputPopup)?.Gone ();
                     if (surface.Role is LayerSurface layer)
                         layer.Gone ();
                     if (surface.Role is LockSurface locking)
