@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Majorsilence.Wayland.Tests.Wire;
 using Xunit;
 using C = Majorsilence.Wayland.Protocols;
@@ -228,6 +229,72 @@ namespace Majorsilence.Wayland.Server.Tests
             // The client is announced first, while what it owned still exists.
             Assert.Equal (new[] { "client gone", "surface gone" }, _host.Invoke (() => log.ToList ()));
             Assert.Empty (_host.Invoke (() => _host.Server.Clients.ToList ()));
+        }
+
+        [Fact]
+        public void FlushingWhileGoneClientsAreTornDownIsHarmless ()
+        {
+            var surfaces = new List<S.WlSurface> ();
+            var gone = 0;
+            _host.Invoke (() => _host.Server.CreateGlobal<S.WlCompositor> (6, compositor => compositor.CreateSurface += made => {
+                surfaces.Add (made);
+                // What hears of a client going may well flush, while libwayland is partway through flushing.
+                made.Destroyed += () => {
+                    gone++;
+                    _host.Server.Flush ();
+                };
+            }));
+            var clients = Enumerable.Range (0, 3).Select (_ => _host.Connect ()).ToList ();
+            foreach (var (connection, _) in clients) {
+                Bind<C.WlCompositor> (connection, 6).CreateSurface ();
+                connection.Roundtrip ();
+            }
+
+            _host.Invoke (() => {
+                foreach (var (connection, _) in clients)
+                    connection.Dispose ();
+                // Sending to a client that has gone is what disconnects it.
+                foreach (var surface in surfaces)
+                    surface.PreferredBufferScale (2);
+                _host.Server.Flush ();
+            });
+
+            Assert.True (SpinUntil (() => _host.Invoke (() => clients.All (c => c.Client.IsDisconnected))));
+            Assert.Equal (3, _host.Invoke (() => gone));
+        }
+
+        [DllImport ("libc", EntryPoint = "shutdown")]
+        private static extern int Shutdown (int socket, int how);
+
+        [Fact]
+        public void AHandlerMayFlushToAClientThatHasGone ()
+        {
+            var handled = 0;
+            var reading = 0;
+            _host.Invoke (() => _host.Server.CreateGlobal<S.WlCompositor> (6, compositor => compositor.CreateSurface += surface => {
+                surface.Commit += () => {
+                    surface.PreferredBufferScale (2);
+                    _host.Server.Flush ();
+                    // Still here: a client is not taken apart while its request is being handled.
+                    Assert.False (surface.IsDestroyed);
+                    handled++;
+                };
+            }));
+            var (connection, client) = _host.Connect ();
+            var made = Bind<C.WlCompositor> (connection, 6).CreateSurface ();
+            connection.Roundtrip ();
+
+            _host.Invoke (() => {
+                // It stops listening without hanging up, so that its request is still read.
+                reading = Shutdown (connection.FileDescriptor, 0);
+                made.Commit ();
+                connection.Flush ();
+            });
+
+            Assert.True (SpinUntil (() => _host.Invoke (() => handled == 1)));
+            Assert.True (SpinUntil (() => _host.Invoke (() => client.IsDisconnected)));
+            Assert.Equal (0, reading);
+            Assert.Empty (_host.Failures);
         }
 
         [Fact]

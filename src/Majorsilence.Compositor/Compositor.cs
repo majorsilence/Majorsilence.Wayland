@@ -410,6 +410,7 @@ namespace Majorsilence.Compositor
         private void Present ()
         {
             _frameScheduled = false;
+            _frames++;
             ShownAtOnce ();
             if (Renderer is null)
                 Render (_picture, cursor: true);
