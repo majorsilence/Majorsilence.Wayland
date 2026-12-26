@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
 using Majorsilence.Forms;
+using SkiaSharp;
 
 namespace Majorsilence.Shell
 {
     /// <summary>The desktop's stylesheet, which is <c>Theme.css</c> and whatever the person adds to it.</summary>
-    internal static class Look
+    internal static partial class Look
     {
         private static bool _applied;
 
@@ -16,7 +18,7 @@ namespace Majorsilence.Shell
             _applied = true;
             using var built = typeof (Look).Assembly.GetManifestResourceStream ("Theme.css")!;
             using var reader = new StreamReader (built);
-            Theme.LoadFromCss (reader.ReadToEnd ());
+            Load (reader.ReadToEnd ());
 
             var home = Environment.GetEnvironmentVariable ("XDG_CONFIG_HOME") is { Length: > 0 } configured
                 ? configured : Path.Combine (Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), ".config");
@@ -25,10 +27,21 @@ namespace Majorsilence.Shell
                 return;
 
             try {
-                Theme.LoadFromCssFile (own);
+                Load (File.ReadAllText (own));
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException or InvalidOperationException) {
                 Console.Error.WriteLine ($"{own} was not applied: {ex.Message}");
             }
         }
+
+        // Where the system has no font to offer, naming one in a stylesheet gets text an empty face, which
+        // cannot be drawn: the panel and the lock screen would stop. Left unnamed, the toolkit's own font is used.
+        private static void Load (string css)
+        {
+            using var system = SKTypeface.FromFamilyName (null);
+            Theme.LoadFromCss (system is { GlyphCount: > 0 } ? css : FontChoice ().Replace (css, ""));
+        }
+
+        [GeneratedRegex (@"(?<![-\w])font-(family|weight)\s*:[^;}]*;?")]
+        private static partial Regex FontChoice ();
     }
 }
