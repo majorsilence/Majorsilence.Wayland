@@ -84,6 +84,7 @@ namespace Majorsilence.Compositor
 
         public void PointerMoved (double x, double y)
         {
+            _compositor.Activity ();
             _pointerPresent = true;
             (_x, _y) = (x, y);
             if (_compositor.Clipboard.Dragging) {
@@ -125,7 +126,8 @@ namespace Majorsilence.Compositor
 
         public void PointerButton (uint button, bool pressed)
         {
-            if (button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
+            // A click on a dark screen only lights it: nothing that could not be seen is clicked.
+            if (_compositor.Activity () && pressed || button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
 
             if (_compositor.Clipboard.Dragging) {
@@ -249,7 +251,7 @@ namespace Majorsilence.Compositor
         /// <summary>A scroll in wheel notches; positive is down and right.</summary>
         public void PointerScroll (double x, double y)
         {
-            if (_pointerFocus is not { } focus)
+            if (_compositor.Activity () || _pointerFocus is not { } focus)
                 return;
 
             foreach (var pointer in PointersOf (focus)) {
@@ -263,9 +265,18 @@ namespace Majorsilence.Compositor
 
         public void Key (uint code, bool pressed)
         {
+            var woke = _compositor.Activity ();
             if (pressed) {
                 if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code) || _grabbedKeys.Contains (code))
                     return;
+
+                // The key that lights a dark screen is not also typed, but the volume keys still work.
+                if (woke) {
+                    _compositor.Bindings.PressMedia (code);
+                    _shortcutKeys.Add (code);
+                    Done ();
+                    return;
+                }
 
                 // Escape takes the offer of another window away and no more; any other key does that and
                 // then whatever it would have.

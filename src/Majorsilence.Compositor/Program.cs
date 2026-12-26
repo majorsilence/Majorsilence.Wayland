@@ -15,6 +15,7 @@ const string usage = """
                                    [--no-gpu] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
                                    [--no-lock-on-suspend]
                                    [--input-method COMMAND]
+                                   [--blank-after MINUTES] [--lock-after MINUTES]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
@@ -33,7 +34,8 @@ const string usage = """
     already running, and --lock locks that compositor's screen.
 
     With --hardware the volume and brightness keys work, and the screen is locked before the machine sleeps
-    unless --no-lock-on-suspend is given.
+    unless --no-lock-on-suspend is given. Left alone, the screen goes dark after 5 minutes and locks after 10;
+    --blank-after and --lock-after change that, and 0 is never. A video player can hold both off.
 
     Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
       Enter  open a terminal          Q      close the window          F  maximize or restore
@@ -52,6 +54,7 @@ string? wallpaper = null;
 bool? desktopWanted = null;
 var desktopOnly = false;
 var lockOnSuspend = true;
+int? blankAfter = null, lockAfter = null;
 var (nested, direct, logind, useGpu) = (false, false, false, true);
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
@@ -110,6 +113,16 @@ for (var i = 0; i < args.Length; i += 2) {
         continue;
     if (args[i] == "--scale" && value is not null && Scale (value, out scale))
         continue;
+    if (args[i] == "--blank-after" && value is not null && Minutes (value, out var blank)) {
+        blankAfter = blank;
+        continue;
+    }
+
+    if (args[i] == "--lock-after" && value is not null && Minutes (value, out var locking)) {
+        lockAfter = locking;
+        continue;
+    }
+
     if (args[i] == "--socket" && value is not null) {
         socket = value;
         continue;
@@ -233,6 +246,10 @@ try {
             }
         }, lockOnSuspend);
 
+    // On another desktop, being left alone is that desktop's business, unless asked for.
+    var alone = hardware is not null;
+    compositor.SetIdle (TimeSpan.FromMinutes (blankAfter ?? (alone ? 5 : 0)), TimeSpan.FromMinutes (lockAfter ?? (alone ? 10 : 0)));
+
     var withDesktop = desktopWanted ?? (nested || direct || logind);
     using var panel = withDesktop ? new PanelLink (compositor) : null;
     if (withDesktop)
@@ -267,6 +284,10 @@ try {
 
 static bool Number (string text, out int number)
     => int.TryParse (text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number is > 0 and <= 8192;
+
+// A day at most; 0 for never.
+static bool Minutes (string text, out int minutes)
+    => int.TryParse (text, NumberStyles.None, CultureInfo.InvariantCulture, out minutes) && minutes <= 1440;
 
 // From 1 to 4, in the 120ths the protocol counts in.
 static bool Scale (string text, out double scale)
