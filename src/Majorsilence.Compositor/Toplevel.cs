@@ -22,6 +22,9 @@ namespace Majorsilence.Compositor
         private bool _maximized;
         private bool _fullscreen;
         private SKBitmap? _icon;
+        // Snapped to a half or quarter of the screen, and the size to go back to when let out of it.
+        private SnapZone _zone;
+        private SKSizeI? _restore;
 
         public Toplevel (Compositor compositor, ShellSurface shellSurface, XdgToplevel resource) : base (shellSurface)
         {
@@ -34,7 +37,8 @@ namespace Majorsilence.Compositor
             };
             resource.SetAppId += appId => AppId = appId;
             resource.Move += (_, serial) => {
-                if (!_maximized && !_fullscreen)
+                // A maximized or snapped window can be dragged out of its place.
+                if (!_fullscreen)
                     compositor.Seat.BeginMove (this, serial);
             };
             resource.Resize += (_, serial, edges) => {
@@ -43,7 +47,7 @@ namespace Majorsilence.Compositor
             };
             resource.SetMinSize += (width, height) => _minimum = new SKSizeI (width, height);
             resource.SetMaxSize += (width, height) => _maximum = new SKSizeI (width, height);
-            resource.SetMaximized += () => Change (ref _maximized, true);
+            resource.SetMaximized += Maximize;
             resource.UnsetMaximized += () => Change (ref _maximized, false);
             resource.SetFullscreen += _ => Change (ref _fullscreen, true);
             resource.UnsetFullscreen += () => Change (ref _fullscreen, false);
@@ -58,6 +62,12 @@ namespace Majorsilence.Compositor
         public bool Decorated => _decoration is not null && !_ownDecorations && !_fullscreen;
 
         public bool IsFullscreen => _fullscreen;
+
+        /// <summary>Which part of the screen it is snapped to, if any.</summary>
+        public SnapZone Zone => _zone;
+
+        /// <summary>Held in place by the compositor, by maximizing or snapping.</summary>
+        public bool IsTiled => _maximized || _zone != SnapZone.None;
 
         /// <summary>The window has asked to be looked at, and has not been since.</summary>
         public bool Urgent { get; set; }
@@ -79,6 +89,11 @@ namespace Majorsilence.Compositor
                 if (_fullscreen)
                     return default;
                 var area = _compositor.WorkArea;
+                if (_zone != SnapZone.None) {
+                    var tile = _compositor.TileOf (_zone);
+                    return new SKPointI (tile.Left, tile.Top + BarHeight);
+                }
+
                 if (_maximized)
                     return new SKPointI (area.Left, area.Top + BarHeight);
 
@@ -138,7 +153,43 @@ namespace Majorsilence.Compositor
         /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>
         public void Close () => _resource.Close ();
 
-        public void ToggleMaximized () => Change (ref _maximized, !_maximized);
+        public void ToggleMaximized ()
+        {
+            // From a snapped place, the whole screen.
+            if (_maximized)
+                Change (ref _maximized, false);
+            else
+                Maximize ();
+        }
+
+        public void Maximize ()
+        {
+            Remember ();
+            _zone = SnapZone.None;
+            Change (ref _maximized, true);
+        }
+
+        /// <summary>Gives it a half or quarter of the screen; <see cref="SnapZone.None"/> lets it out again.</summary>
+        public void Snap (SnapZone zone)
+        {
+            if (zone != SnapZone.None)
+                Remember ();
+            _maximized = false;
+            _anchorRight = _anchorBottom = null;
+            _zone = zone;
+            Configure ();
+            _compositor.ScheduleFrame ();
+        }
+
+        /// <summary>The size it has, or goes back to, when nothing holds it.</summary>
+        public SKSizeI FloatingSize => _restore ?? new SKSizeI (ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+
+        // Its size as it floats, before the first time it is put somewhere.
+        private void Remember ()
+        {
+            if (!IsTiled)
+                _restore = new SKSizeI (ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+        }
 
         public void MoveTo (SKPointI position)
         {
@@ -149,6 +200,9 @@ namespace Majorsilence.Compositor
 
         public void ResizeTo (int width, int height, XdgToplevelResizeEdge edges, SKRectI start)
         {
+            // Sized by hand, it is no longer snapped, and this is now its size.
+            _zone = SnapZone.None;
+            _restore = null;
             _position = new SKPointI (start.Left, start.Top);
             _anchorRight = ((uint) edges & (uint) XdgToplevelResizeEdge.Left) != 0 ? start.Right : null;
             _anchorBottom = ((uint) edges & (uint) XdgToplevelResizeEdge.Top) != 0 ? start.Bottom : null;
@@ -182,14 +236,14 @@ namespace Majorsilence.Compositor
             _position = new SKPointI (
                 Math.Min (_position.X, Math.Max (0, _compositor.Output.Width - reach)),
                 Math.Min (_position.Y, Math.Max (0, _compositor.Output.Height - reach)));
-            if (_maximized || _fullscreen)
+            if (IsTiled || _fullscreen)
                 Configure ();
         }
 
         /// <summary>Panels came or went: a maximized window takes the room there now is.</summary>
         public void WorkAreaChanged ()
         {
-            if (_maximized && ShellSurface.IsConfigured)
+            if (IsTiled && ShellSurface.IsConfigured)
                 Configure ();
         }
 
@@ -197,7 +251,7 @@ namespace Majorsilence.Compositor
 
         protected override void ConfigureRole ()
         {
-            Span<uint> states = stackalloc uint[4];
+            Span<uint> states = stackalloc uint[8];
             var count = 0;
             if (_compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this) {
                 states[count++] = (uint) XdgToplevelState.Activated;
@@ -209,6 +263,15 @@ namespace Majorsilence.Compositor
                 states[count++] = (uint) XdgToplevelState.Fullscreen;
             if (_resizing is not null)
                 states[count++] = (uint) XdgToplevelState.Resizing;
+            SKSizeI? tile = null;
+            if (_zone != SnapZone.None) {
+                var place = _compositor.TileOf (_zone);
+                tile = new SKSizeI (place.Width, place.Height - BarHeight);
+                // Told that its sides are against others, a client squares its corners and drops its shadow.
+                if (_resource.Version >= 2)
+                    foreach (var side in (ReadOnlySpan<XdgToplevelState>) [XdgToplevelState.TiledLeft, XdgToplevelState.TiledRight, XdgToplevelState.TiledTop, XdgToplevelState.TiledBottom])
+                        states[count++] = (uint) side;
+            }
 
             Span<uint> capabilities = [(uint) XdgToplevelWmCapabilities.Maximize, (uint) XdgToplevelWmCapabilities.Fullscreen];
             _resource.WmCapabilities (MemoryMarshal.AsBytes (capabilities));
@@ -218,8 +281,8 @@ namespace Majorsilence.Compositor
 
             // No size means the client chooses its own.
             _resource.Configure (
-                _fullscreen ? _compositor.Output.Width : _maximized ? _compositor.WorkArea.Width : _resizing?.Width ?? 0,
-                _fullscreen ? _compositor.Output.Height : _maximized ? _compositor.WorkArea.Height - BarHeight : _resizing?.Height ?? 0,
+                _fullscreen ? _compositor.Output.Width : tile?.Width ?? (_maximized ? _compositor.WorkArea.Width : _resizing?.Width ?? _restore?.Width ?? 0),
+                _fullscreen ? _compositor.Output.Height : tile?.Height ?? (_maximized ? _compositor.WorkArea.Height - BarHeight : _resizing?.Height ?? _restore?.Height ?? 0),
                 MemoryMarshal.AsBytes (states[..count]));
         }
 

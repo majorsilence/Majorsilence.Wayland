@@ -206,6 +206,7 @@ namespace Majorsilence.Compositor
         // The newest window is the active one; the others are told they no longer are.
         public void Map (Toplevel window)
         {
+            CloseAssist ();
             var previous = Toplevels.Count > 0 ? Toplevels[^1] : null;
             Toplevels.Add (window);
             previous?.Configure ();
@@ -221,6 +222,7 @@ namespace Majorsilence.Compositor
             if (list is null)
                 return;
 
+            CloseAssist ();
             var wasActive = list[^1] == window;
             list.Remove (window);
             if (wasActive && list == Toplevels && list.Count > 0)
@@ -364,6 +366,8 @@ namespace Majorsilence.Compositor
             canvas.Scale ((float) Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
+            if (!IsLocked)
+                DrawSnapping (canvas);
             if (cursor)
                 Seat?.DrawCursor (canvas);
             canvas.Restore ();

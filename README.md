@@ -77,6 +77,13 @@ started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
 
+## Snapping windows
+
+Drag a window by its title bar to the side of the screen for half of it, into a corner for a quarter, or to
+the top to maximize it. The other open windows are then shown in the room that is left: click one to put it
+there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
+does the same.
+
 ## Starting it from the login screen
 
 ```sh

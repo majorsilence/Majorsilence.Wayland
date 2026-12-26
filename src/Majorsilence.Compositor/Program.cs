@@ -39,6 +39,7 @@ const string usage = """
       Enter  open a terminal          Q      close the window          F  maximize or restore
       Tab    next window (Shift: the one before)
       1-9    show a workspace (Shift: send the window there)
+      arrows snap the window to a half or quarter of the screen, or maximize it
       drag with the left button to move a window, with the right one to resize it
     """;
 

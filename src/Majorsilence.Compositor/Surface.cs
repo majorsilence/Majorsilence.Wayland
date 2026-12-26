@@ -170,7 +170,7 @@ namespace Majorsilence.Compositor
             if (exact)
                 to = SKRect.Create (MathF.Round (x * scale, MidpointRounding.AwayFromZero) / scale, MathF.Round (y * scale, MidpointRounding.AwayFromZero) / scale,
                     from.Width / scale, from.Height / scale);
-            var sharp = exact || (across == MathF.Floor (across) && down == MathF.Floor (down));
+            var sharp = !_compositor.DrawingSmall && (exact || (across == MathF.Floor (across) && down == MathF.Floor (down)));
             Content!.Draw (canvas, from, to, sharp ? SKSamplingOptions.Default : new SKSamplingOptions (SKFilterMode.Linear), _compositor.Renderer);
         }
 

@@ -26,6 +26,7 @@ namespace Majorsilence.Compositor
                 return;
 
             Seat.CancelDrag ();
+            CloseAssist ();
             DismissPopups ();
             var leaving = Toplevels;
             Workspace = workspace;
@@ -50,6 +51,7 @@ namespace Majorsilence.Compositor
                 return;
 
             Seat.CancelDrag ();
+            CloseAssist ();
             DismissPopups ();
             var window = Toplevels[^1];
             Toplevels.RemoveAt (Toplevels.Count - 1);

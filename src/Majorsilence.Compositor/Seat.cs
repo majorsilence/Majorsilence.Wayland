@@ -15,6 +15,7 @@ namespace Majorsilence.Compositor
     {
         private const uint FirstButton = 0x110;
         private const int CursorSize = 24;
+        private const double DragThreshold = 8;
         // What libinput reports for one notch of a wheel.
         private const double NotchDistance = 15;
 
@@ -86,7 +87,10 @@ namespace Majorsilence.Compositor
             _pointerPresent = true;
             (_x, _y) = (x, y);
             if (_drag is { } drag) {
-                Drag (drag.Window, drag.Edges, (int) Math.Round (x - drag.X), (int) Math.Round (y - drag.Y), drag.Start);
+                if (drag.Edges != XdgToplevelResizeEdge.None)
+                    Drag (drag.Window, drag.Edges, (int) Math.Round (x - drag.X), (int) Math.Round (y - drag.Y), drag.Start);
+                else
+                    Move (drag);
             } else {
                 var before = _pointerFocus;
                 Refresh ();
@@ -115,9 +119,12 @@ namespace Majorsilence.Compositor
             if (button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
 
-            if (_drag is not null) {
+            if (_drag is { } dragged) {
                 if (_heldButtons.Count == 0) {
+                    var zone = dragged.Edges == XdgToplevelResizeEdge.None && Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None;
                     EndDrag ();
+                    if (zone != SnapZone.None)
+                        _compositor.Snap (dragged.Window, zone);
                     Refresh ();
                 }
 
@@ -127,6 +134,24 @@ namespace Majorsilence.Compositor
 
             if (pressed && _heldButtons.Count == 1) {
                 (_pressX, _pressY) = (_x, _y);
+                if (_compositor.Assist is { } assist) {
+                    // A click on one of the windows offered puts it there; one elsewhere in the offer, or
+                    // outside it, only takes the offer away. The latter still does what it does.
+                    var chosen = assist.At (_x, _y);
+                    var within = assist.Covers (_x, _y);
+                    _compositor.CloseAssist ();
+                    if (chosen is not null) {
+                        _compositor.Activate (chosen);
+                        _compositor.Snap (chosen, assist.Zone);
+                    }
+
+                    if (within) {
+                        Refresh ();
+                        Done ();
+                        return;
+                    }
+                }
+
                 Refresh ();
                 // A press outside everything the grabbing client owns closes its menus, and goes no further.
                 if (_compositor.Grab is { } grab && (_pointerFocus is null || _pointerFocus.Resource.Client != grab.Surface.Resource.Client)) {
@@ -220,6 +245,18 @@ namespace Majorsilence.Compositor
             if (pressed) {
                 if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code) || _grabbedKeys.Contains (code))
                     return;
+
+                // Escape takes the offer of another window away and no more; any other key does that and
+                // then whatever it would have.
+                const uint escape = 1;
+                if (_compositor.Assist is not null) {
+                    _compositor.CloseAssist ();
+                    if (code == escape) {
+                        _shortcutKeys.Add (code);
+                        Done ();
+                        return;
+                    }
+                }
 
                 if (_compositor.Bindings.PressMedia (code)
                     || !_compositor.IsLocked && _compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
@@ -354,6 +391,7 @@ namespace Majorsilence.Compositor
             _heldButtons.Clear ();
             _framePress = null;
             EndDrag ();
+            _compositor.CloseAssist ();
             _compositor.Bindings.Release ();
             Refresh ();
         }
@@ -382,7 +420,8 @@ namespace Majorsilence.Compositor
             if (_heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
                 return;
 
-            var target = _pointerPresent && _drag is null ? _compositor.SurfaceAt (_x, _y) : null;
+            var offered = _compositor.Assist?.Covers (_x, _y) ?? false;
+            var target = _pointerPresent && _drag is null && !offered ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;
             if (target == _pointerFocus)
@@ -419,6 +458,9 @@ namespace Majorsilence.Compositor
                 Begin (window, edges, serial);
         }
 
+        // Past the wobble of a click.
+        private bool Dragged => Math.Abs (_x - _pressX) + Math.Abs (_y - _pressY) > DragThreshold;
+
         private void Begin (Toplevel window, XdgToplevelResizeEdge edges, uint serial)
         {
             if (serial == _buttonSerial && _heldButtons.Count > 0)
@@ -437,7 +479,31 @@ namespace Majorsilence.Compositor
             _heldButtons.Clear ();
             Refresh ();
             _heldButtons.UnionWith (buttons);
-            Drag (window, edges, (int) Math.Round (_x - _pressX), (int) Math.Round (_y - _pressY), _drag.Value.Start);
+            _compositor.CloseAssist ();
+            if (edges != XdgToplevelResizeEdge.None)
+                Drag (window, edges, (int) Math.Round (_x - _pressX), (int) Math.Round (_y - _pressY), _drag.Value.Start);
+            else
+                Move (_drag.Value);
+        }
+
+        private void Move ((Toplevel Window, XdgToplevelResizeEdge Edges, double X, double Y, SKRectI Start) drag)
+        {
+            var window = drag.Window;
+            if (window.IsTiled) {
+                // It stays put until really pulled, then takes its old size back, under the pointer at the
+                // same part of its width as where it was taken hold of.
+                if (!Dragged)
+                    return;
+
+                var size = window.FloatingSize;
+                var along = drag.Start.Width > 0 ? Math.Clamp ((drag.X - drag.Start.Left) / drag.Start.Width, 0, 1) : 0;
+                var start = SKRectI.Create ((int) Math.Round (drag.X - along * size.Width), drag.Start.Top, size.Width, size.Height);
+                window.Snap (SnapZone.None);
+                _drag = drag = (window, drag.Edges, drag.X, drag.Y, start);
+            }
+
+            Drag (window, drag.Edges, (int) Math.Round (_x - drag.X), (int) Math.Round (_y - drag.Y), drag.Start);
+            _compositor.Preview (Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None);
         }
 
         private static void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
@@ -458,6 +524,7 @@ namespace Majorsilence.Compositor
             if (_drag is { } drag && drag.Edges != XdgToplevelResizeEdge.None)
                 drag.Window.EndResize ();
             _drag = null;
+            _compositor.Preview (SnapZone.None);
         }
 
         /// <summary>Ends a drag where it has got to.</summary>
@@ -473,8 +540,10 @@ namespace Majorsilence.Compositor
                 _cursor = null;
             if (_framePress?.Window.Surface == surface)
                 _framePress = null;
-            if (_drag?.Window.Surface == surface)
+            if (_drag?.Window.Surface == surface) {
                 _drag = null;
+                _compositor.Preview (SnapZone.None);
+            }
         }
 
         public void DrawCursor (SKCanvas canvas)

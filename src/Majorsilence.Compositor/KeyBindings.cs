@@ -15,6 +15,7 @@ namespace Majorsilence.Compositor
         public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
 
         private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33;
+        private const uint Up = 103, Left = 105, Right = 106, Down = 108;
 
         // The windows as they lay when cycling began, top first, and how far down it has got.
         private List<Toplevel>? _cycle;
@@ -77,6 +78,10 @@ namespace Majorsilence.Compositor
                 case F when !shift:
                     window?.ToggleMaximized ();
                     return true;
+                case Left or Right or Up or Down when !shift:
+                    if (window is { IsFullscreen: false })
+                        Arrow (window, key);
+                    return true;
                 default:
                     return false;
             }
@@ -103,6 +108,42 @@ namespace Majorsilence.Compositor
 
             compositor.Seat.StartDrag (window, edges);
             return true;
+        }
+
+        // Sideways to a half, keeping to the top or bottom if it has a quarter; up and down between a half,
+        // its quarters and the whole screen.
+        private void Arrow (Toplevel window, uint key)
+        {
+            var zone = window.Zone;
+            var target = key switch {
+                Left => zone is SnapZone.TopLeft or SnapZone.TopRight ? SnapZone.TopLeft
+                    : zone is SnapZone.BottomLeft or SnapZone.BottomRight ? SnapZone.BottomLeft : SnapZone.Left,
+                Right => zone is SnapZone.TopLeft or SnapZone.TopRight ? SnapZone.TopRight
+                    : zone is SnapZone.BottomLeft or SnapZone.BottomRight ? SnapZone.BottomRight : SnapZone.Right,
+                Up => zone switch {
+                    SnapZone.Left => SnapZone.TopLeft,
+                    SnapZone.Right => SnapZone.TopRight,
+                    SnapZone.BottomLeft => SnapZone.Left,
+                    SnapZone.BottomRight => SnapZone.Right,
+                    SnapZone.None => SnapZone.Top,
+                    _ => zone
+                },
+                _ => zone switch {
+                    SnapZone.Left => SnapZone.BottomLeft,
+                    SnapZone.Right => SnapZone.BottomRight,
+                    SnapZone.TopLeft => SnapZone.Left,
+                    SnapZone.TopRight => SnapZone.Right,
+                    _ => SnapZone.None
+                }
+            };
+
+            // Down from the whole screen, or from floating, is back to floating.
+            if (target == SnapZone.None) {
+                if (window.IsTiled)
+                    window.Snap (SnapZone.None);
+            } else if (target != zone) {
+                compositor.Snap (window, target);
+            }
         }
 
         private void Cycle (int direction)

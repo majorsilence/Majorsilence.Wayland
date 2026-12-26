@@ -40,6 +40,7 @@ namespace Majorsilence.Compositor
                 return;
 
             _compositor.DismissGrab ();
+            _compositor.CloseAssist ();
             _compositor.Activate (window);
         });
 
