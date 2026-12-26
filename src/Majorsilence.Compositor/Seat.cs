@@ -86,7 +86,11 @@ namespace Majorsilence.Compositor
         {
             _pointerPresent = true;
             (_x, _y) = (x, y);
-            if (_drag is { } drag) {
+            if (_compositor.Clipboard.Dragging) {
+                Refresh ();
+                _compositor.Clipboard.DragMoved (Time);
+                _compositor.ScheduleFrame ();
+            } else if (_drag is { } drag) {
                 if (drag.Edges != XdgToplevelResizeEdge.None)
                     Drag (drag.Window, drag.Edges, (int) Math.Round (x - drag.X), (int) Math.Round (y - drag.Y), drag.Start);
                 else
@@ -110,6 +114,11 @@ namespace Majorsilence.Compositor
             _heldButtons.Clear ();
             _framePress = null;
             EndDrag ();
+            if (_compositor.Clipboard.Dragging) {
+                _compositor.Clipboard.CancelDrop ();
+                (_cursorSet, _shape) = (false, null);
+            }
+
             Refresh ();
             Done ();
         }
@@ -118,6 +127,16 @@ namespace Majorsilence.Compositor
         {
             if (button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
+
+            if (_compositor.Clipboard.Dragging) {
+                if (_heldButtons.Count == 0) {
+                    _compositor.Clipboard.Drop ();
+                    EndDrop ();
+                }
+
+                Done ();
+                return;
+            }
 
             if (_drag is { } dragged) {
                 if (_heldButtons.Count == 0) {
@@ -249,6 +268,14 @@ namespace Majorsilence.Compositor
                 // Escape takes the offer of another window away and no more; any other key does that and
                 // then whatever it would have.
                 const uint escape = 1;
+                if (code == escape && _compositor.Clipboard.Dragging) {
+                    _shortcutKeys.Add (code);
+                    _compositor.Clipboard.CancelDrop ();
+                    EndDrop ();
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Assist is not null) {
                     _compositor.CloseAssist ();
                     if (code == escape) {
@@ -391,6 +418,7 @@ namespace Majorsilence.Compositor
             _heldButtons.Clear ();
             _framePress = null;
             EndDrag ();
+            _compositor.Clipboard.CancelDrop ();
             _compositor.CloseAssist ();
             _compositor.Bindings.Release ();
             Refresh ();
@@ -416,16 +444,24 @@ namespace Majorsilence.Compositor
             // After the keyboard has arrived: text input follows it.
             _compositor.InputMethod.FocusChanged (keyboard);
 
+            var dropping = _compositor.Clipboard.Dragging;
             // A press holds the pointer on the surface it began on, while that is still on screen.
-            if (_heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
+            if (!dropping && _heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
                 return;
 
             var offered = _compositor.Assist?.Covers (_x, _y) ?? false;
             var target = _pointerPresent && _drag is null && !offered ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;
-            if (target == _pointerFocus)
+            // A drag keeps the pointer from the clients: the one under it hears of the data instead.
+            var under = target;
+            if (dropping)
+                target = null;
+            if (target == _pointerFocus) {
+                if (dropping)
+                    _compositor.Clipboard.DragOver (under);
                 return;
+            }
 
             if (_pointerFocus is { Resource.IsDestroyed: false } left)
                 foreach (var pointer in PointersOf (left)) {
@@ -445,7 +481,30 @@ namespace Majorsilence.Compositor
                 }
             }
 
+            if (dropping) {
+                ShowDrag (_compositor.Clipboard.DragShape);
+                _compositor.Clipboard.DragOver (under);
+            }
+
             _compositor.ScheduleFrame ();
+        }
+
+        /// <summary>True while a button pressed on a surface of <paramref name="client"/> is held, and it was that press.</summary>
+        public bool HoldsPress (WaylandClient client, uint serial)
+            => serial == _buttonSerial && _heldButtons.Count > 0 && _pointerFocus?.Resource.Client == client;
+
+        /// <summary>The pointer's shape while it is dragging something.</summary>
+        public void ShowDrag (string shape)
+        {
+            (_cursor, _cursorSet, _shape) = (null, true, shape);
+            _compositor.ScheduleFrame ();
+        }
+
+        // The pointer goes back to whatever is under it.
+        private void EndDrop ()
+        {
+            (_cursorSet, _shape) = (false, null);
+            Refresh ();
         }
 
         /// <summary>The client asked for its window to follow the pointer until the button is let go.</summary>
@@ -551,6 +610,7 @@ namespace Majorsilence.Compositor
             if (!_pointerPresent)
                 return;
 
+            _compositor.Clipboard.DrawDragIcon (canvas, _x, _y);
             if (_cursorSet && _shape is null)
                 _cursor?.Draw (canvas, (int) _x - _hotspot.X, (int) _y - _hotspot.Y);
             else if (_cursorSet)
@@ -714,7 +774,8 @@ namespace Majorsilence.Compositor
             pointer.Axis ((uint) Environment.TickCount64, axis, notches * NotchDistance);
         }
 
-        private (double X, double Y) Local (Surface surface)
+        /// <summary>Where the pointer is on a surface.</summary>
+        public (double X, double Y) Local (Surface surface)
         {
             var origin = _compositor.OriginOf (surface);
             return (_x - origin.X, _y - origin.Y);
