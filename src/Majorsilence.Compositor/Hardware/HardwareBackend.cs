@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Majorsilence.Wayland.Server;
 
 namespace Majorsilence.Compositor.Hardware
@@ -11,6 +13,8 @@ namespace Majorsilence.Compositor.Hardware
         private readonly ISession _session;
         private readonly DrmDisplay _display;
         private readonly List<IDisposable> _owned = new ();
+        private readonly Backlight _backlight = new ();
+        private Action? _woken;
 
         public HardwareBackend (ISession session, int scale, bool useGpu = true)
         {
@@ -67,6 +71,13 @@ namespace Majorsilence.Compositor.Hardware
                         changed = true;
                 };
 
+                Compositor.Bindings.Media = Media;
+                // The monitors may have changed while the machine slept.
+                _woken = () => {
+                    if (active)
+                        Rescan ();
+                };
+
                 keyboard.SwitchRequested += session.SwitchTo;
                 session.ActiveChanged += now => {
                     active = now;
@@ -100,6 +111,57 @@ namespace Majorsilence.Compositor.Hardware
         public string Description => $"{_display.Name} at {_display.Width}x{_display.Height}";
 
         public event Action? QuitRequested;
+
+        /// <summary>
+        /// Uses <paramref name="startLocker"/> to lock when the session is asked to and, unless
+        /// <paramref name="beforeSleep"/> is false, before the machine sleeps.
+        /// </summary>
+        public void LockWith (Action startLocker, bool beforeSleep)
+        {
+            var guard = new SuspendLock (Compositor, startLocker,
+                beforeSleep ? _session.HoldSleep : static () => { }, _session.AllowSleep);
+            _session.LockAsked += guard.Lock;
+            _session.Sleeping += going => {
+                if (beforeSleep)
+                    guard.Sleeping (going);
+                if (!going)
+                    _woken?.Invoke ();
+            };
+        }
+
+        private void Media (MediaKey key)
+        {
+            const string speakers = "@DEFAULT_AUDIO_SINK@", microphone = "@DEFAULT_AUDIO_SOURCE@";
+            switch (key) {
+                case MediaKey.Mute:
+                    Sound ("set-mute", speakers, "toggle");
+                    break;
+                case MediaKey.VolumeDown:
+                    Sound ("set-volume", speakers, "5%-");
+                    break;
+                case MediaKey.VolumeUp:
+                    // Not beyond full, where it only distorts.
+                    Sound ("set-volume", "-l", "1.0", speakers, "5%+");
+                    break;
+                case MediaKey.MicrophoneMute:
+                    Sound ("set-mute", microphone, "toggle");
+                    break;
+                default:
+                    if (_backlight.Step (key == MediaKey.BrightnessUp ? 1 : -1) is var (device, value))
+                        _session.SetBrightness (device, value);
+                    break;
+            }
+        }
+
+        // PipeWire's own tool; left to run.
+        private static void Sound (params string[] arguments)
+        {
+            try {
+                Process.Start (new ProcessStartInfo ("wpctl", arguments))?.Dispose ();
+            } catch (Win32Exception ex) {
+                Console.Error.WriteLine ($"Could not change the volume: {ex.Message}");
+            }
+        }
 
         public void Dispose ()
         {

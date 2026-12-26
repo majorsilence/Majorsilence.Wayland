@@ -28,8 +28,11 @@ namespace Majorsilence.Compositor.Hardware
         private readonly List<IDisposable> _watches = new ();
         // Signals arrive on the bus's thread and are dealt with on the compositor's.
         private readonly ConcurrentQueue<(uint Major, uint Minor, string? Pause)> _signals = new ();
+        private readonly ConcurrentQueue<Action> _heard = new ();
         private readonly int _wake;
         private bool _controlling;
+        // Open while logind is to wait for us before sleeping.
+        private SafeFileHandle? _sleepHold;
 
         public LogindSession ()
         {
@@ -62,6 +65,11 @@ namespace Majorsilence.Compositor.Hardware
 
                 Call (TakeControl ());
                 _controlling = true;
+
+                _watches.Add (Hear (ManagerPath, ManagerInterface, "PrepareForSleep", static (message, _) => message.GetBodyReader ().ReadBool (),
+                    going => Sleeping?.Invoke (going)));
+                // "loginctl lock-session" and the like.
+                _watches.Add (Hear (_session, SessionInterface, "Lock", static (_, _) => true, _ => LockAsked?.Invoke ()));
             } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
                 Dispose ();
                 throw new IOException ($"logind would not give us the session ({ex.Message}). Start from a text console you are logged in on.", ex);
@@ -71,6 +79,52 @@ namespace Majorsilence.Compositor.Hardware
         public int Descriptor => _wake;
 
         public event Action<bool>? ActiveChanged;
+
+        public event Action<bool>? Sleeping;
+
+        public event Action? LockAsked;
+
+        public void SetBrightness (string device, uint value)
+        {
+            try {
+                var writer = _connection.GetMessageWriter ();
+                writer.WriteMethodCallHeader (Service, _session, SessionInterface, "SetBrightness", "ssu");
+                writer.WriteString ("backlight");
+                writer.WriteString (device);
+                writer.WriteUInt32 (value);
+                var message = writer.CreateMessage ();
+                writer.Dispose ();
+                Call (message);
+            } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
+                Console.Error.WriteLine ($"Could not set the brightness: {ex.Message}");
+            }
+        }
+
+        public void HoldSleep ()
+        {
+            if (_sleepHold is not null)
+                return;
+
+            try {
+                var writer = _connection.GetMessageWriter ();
+                writer.WriteMethodCallHeader (Service, ManagerPath, ManagerInterface, "Inhibit", "ssss");
+                writer.WriteString ("sleep");
+                writer.WriteString ("Majorsilence");
+                writer.WriteString ("To lock the screen first");
+                writer.WriteString ("delay");
+                var message = writer.CreateMessage ();
+                writer.Dispose ();
+                _sleepHold = Ask (message, static (reply, _) => reply.GetBodyReader ().ReadHandle<SafeFileHandle> ());
+            } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
+                Console.Error.WriteLine ($"The machine will not wait for the screen to be locked before sleeping: {ex.Message}");
+            }
+        }
+
+        public void AllowSleep ()
+        {
+            _sleepHold?.Dispose ();
+            _sleepHold = null;
+        }
 
         public int Open (string path)
         {
@@ -132,6 +186,8 @@ namespace Majorsilence.Compositor.Hardware
         {
             ulong count;
             _ = Native.Read (_wake, (byte*) &count, sizeof (ulong));
+            while (_heard.TryDequeue (out var heard))
+                heard ();
             while (_signals.TryDequeue (out var signal)) {
                 if (signal.Major == GraphicsMajor)
                     ActiveChanged?.Invoke (signal.Pause is null);
@@ -154,6 +210,7 @@ namespace Majorsilence.Compositor.Hardware
             foreach (var watch in _watches)
                 watch.Dispose ();
             _watches.Clear ();
+            AllowSleep ();
             // Given up in so many words, so that the console is back before we are gone. Leaving the bus would
             // do it too, a little later, and does if the process is killed.
             if (_controlling) {
@@ -225,6 +282,24 @@ namespace Majorsilence.Compositor.Hardware
                         return;
 
                     _signals.Enqueue (notification.Value);
+                    ulong one = 1;
+                    _ = Write (_wake, &one, sizeof (ulong));
+                },
+                ObserverFlags.EmitAll, emitOnCapturedContext: false).AsTask ();
+            Wait (watch);
+            return watch.Result;
+        }
+
+        private IDisposable Hear<T> (string path, string @interface, string signal, MessageValueReader<T> read, Action<T> act)
+        {
+            var watch = _connection.WatchSignalAsync (
+                Service, path, @interface, signal, read,
+                (Notification<T> notification) => {
+                    if (!notification.HasValue)
+                        return;
+
+                    var value = notification.Value;
+                    _heard.Enqueue (() => act (value));
                     ulong one = 1;
                     _ = Write (_wake, &one, sizeof (ulong));
                 },

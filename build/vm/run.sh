@@ -141,7 +141,7 @@ else
     mkdir -p "$root/usr/lib/systemd" "$root/etc/pam.d" "$root/etc/systemd/system" "$root/usr/lib/sysusers.d" "$root/var/lib"
     cp -a /usr/lib/systemd/. "$root/usr/lib/systemd/"
     for program in /usr/lib/systemd/systemd /usr/lib/systemd/systemd-{executor,logind,journald,user-runtime-dir} \
-        /usr/lib/systemd/systemd-shutdown /usr/bin/{dbus-daemon,systemctl,chmod,udevadm,mount,umount}; do
+        /usr/lib/systemd/systemd-{shutdown,sleep} /usr/bin/{dbus-daemon,loginctl,systemctl,chmod,udevadm,mount,umount}; do
         add "$program"
     done
     for module in permit systemd; do add "$lib/security/pam_$module.so"; done
@@ -167,6 +167,8 @@ else
     printf '%s\n' 'auth required pam_permit.so' 'account required pam_permit.so' \
         'session required pam_systemd.so class=user type=wayland' > "$root/etc/pam.d/vmtest"
     printf '%s\n' 'account required pam_permit.so' 'session required pam_permit.so' > "$root/etc/pam.d/systemd-user"
+    # The lock screen asks as logging in does: here any password will do.
+    printf '%s\n' 'auth required pam_permit.so' > "$root/etc/pam.d/login"
 
     name="$(basename "$compositor")"
     cat > "$root/opt/session.sh" <<SESSION
@@ -180,6 +182,9 @@ run &
 sleep 4
 kill -9 \$!
 sleep 2
+# Once more, to sleep and wake; drive.py says when it has finished, and the machine goes off with it running.
+run &
+until [ -e /tmp/finished ]; do sleep 1; done
 echo vm-done
 SESSION
     cat > "$root/opt/root.sh" <<ROOT

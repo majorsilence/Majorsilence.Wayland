@@ -13,6 +13,7 @@ const string usage = """
     Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
                                    [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
                                    [--no-gpu] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
+                                   [--no-lock-on-suspend]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
@@ -23,6 +24,9 @@ const string usage = """
     The desktop (wallpaper, panel and application launcher) comes with --nested, --hardware and --direct;
     --no-desktop leaves it out and --desktop adds it in memory. --desktop-only shows it on the compositor
     already running, and --lock locks that compositor's screen.
+
+    With --hardware the volume and brightness keys work, and the screen is locked before the machine sleeps
+    unless --no-lock-on-suspend is given.
 
     Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
       Enter  open a terminal          Q      close the window          F  maximize or restore
@@ -38,6 +42,7 @@ var color = Color.FromArgb (0x33, 0x41, 0x55);
 string? wallpaper = null;
 bool? desktopWanted = null;
 var desktopOnly = false;
+var lockOnSuspend = true;
 var (nested, direct, logind, useGpu) = (false, false, false, true);
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
@@ -50,6 +55,12 @@ if (args is ["--lock"])
 for (var i = 0; i < args.Length; i += 2) {
     if (args[i] is "--desktop" or "--no-desktop") {
         desktopWanted = args[i] == "--desktop";
+        i--;
+        continue;
+    }
+
+    if (args[i] == "--no-lock-on-suspend") {
+        lockOnSuspend = false;
         i--;
         continue;
     }
@@ -193,6 +204,18 @@ try {
             Console.Error.WriteLine ($"Could not start the terminal: {ex.Message}");
         }
     };
+
+    // This program again, as the lock screen.
+    if (hardware is not null && Environment.ProcessPath is { } self)
+        hardware.LockWith (() => {
+            var start = new ProcessStartInfo (self) { ArgumentList = { "--lock" } };
+            start.Environment["WAYLAND_DISPLAY"] = socket;
+            try {
+                Process.Start (start)?.Dispose ();
+            } catch (System.ComponentModel.Win32Exception ex) {
+                Console.Error.WriteLine ($"Could not start the lock screen: {ex.Message}");
+            }
+        }, lockOnSuspend);
 
     var withDesktop = desktopWanted ?? (nested || direct || logind);
     using var panel = withDesktop ? new PanelLink (compositor) : null;

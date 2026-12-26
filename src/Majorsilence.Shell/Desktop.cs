@@ -18,12 +18,15 @@ namespace Majorsilence.Shell
 
         private readonly Action? _lock;
         private readonly IWindowList? _windows;
+        private readonly Func<string?>? _battery;
 
         /// <param name="lockScreen">Locks the screen; without it there is no button for that.</param>
         /// <param name="windows">Without it the panel lists no windows or workspaces.</param>
+        /// <param name="battery">Says how the battery is, if there is one.</param>
         public Desktop (Color color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
-            Action? lockScreen = null, IWindowList? windows = null)
+            Action? lockScreen = null, IWindowList? windows = null, Func<string?>? battery = null)
         {
+            _battery = battery;
             _windows = windows;
             _lock = lockScreen;
             _applications = applications;
@@ -38,6 +41,9 @@ namespace Majorsilence.Shell
 
         /// <summary>The workspaces and open windows on the panel, if it has them.</summary>
         public TaskList? Tasks { get; private set; }
+
+        /// <summary>The panel's word on the battery, on a machine that has one.</summary>
+        public Label? BatteryLabel { get; private set; }
 
         /// <summary>The launcher, while it is open.</summary>
         public Launcher? Launcher { get; private set; }
@@ -110,7 +116,25 @@ namespace Majorsilence.Shell
                 BackColor = form.BackColor,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            void Tick () => clock.Text = DateTime.Now.ToString ("ddd d MMM  HH:mm  ", CultureInfo.CurrentCulture);
+            var charge = _battery?.Invoke () is { } first
+                ? BatteryLabel = new Label {
+                    Text = first,
+                    Dock = DockStyle.Right,
+                    Width = 110,
+                    ForeColor = Color.White,
+                    BackColor = form.BackColor,
+                    TextAlign = ContentAlignment.MiddleRight
+                }
+                : null;
+            var ticks = 0;
+            void Tick ()
+            {
+                clock.Text = DateTime.Now.ToString ("ddd d MMM  HH:mm  ", CultureInfo.CurrentCulture);
+                // Often enough to notice the charger, not so often as to matter.
+                if (charge is not null && ++ticks % 5 == 0)
+                    charge.Text = _battery!.Invoke () ?? string.Empty;
+            }
+
             Tick ();
             var timer = new Majorsilence.Forms.Timer { Interval = 1000 };
             timer.Tick += (_, _) => Tick ();
@@ -125,6 +149,8 @@ namespace Majorsilence.Shell
             }
 
             form.Controls.Add (applications);
+            if (charge is not null)
+                form.Controls.Add (charge);
             form.Controls.Add (clock);
             if (_lock is not null) {
                 var lockButton = new Button {

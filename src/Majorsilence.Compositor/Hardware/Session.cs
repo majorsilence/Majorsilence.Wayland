@@ -18,6 +18,21 @@ namespace Majorsilence.Compositor.Hardware
 
         /// <summary>Brings another virtual console to the front.</summary>
         void SwitchTo (uint console);
+
+        /// <summary>Sets the backlight of that name, under <c>/sys/class/backlight</c>.</summary>
+        void SetBrightness (string device, uint value);
+
+        /// <summary>Raised when the machine is about to sleep (true), and when it has woken.</summary>
+        event Action<bool>? Sleeping;
+
+        /// <summary>Raised when something asks for the session to be locked.</summary>
+        event Action? LockAsked;
+
+        /// <summary>Asks to be waited for before the machine next sleeps.</summary>
+        void HoldSleep ();
+
+        /// <summary>Lets the machine sleep.</summary>
+        void AllowSleep ();
     }
 
     /// <summary>
@@ -52,6 +67,28 @@ namespace Majorsilence.Compositor.Hardware
 
         // Nothing takes this session's devices away: it cannot switch consoles.
         public event Action<bool>? ActiveChanged { add { } remove { } }
+
+        public void SetBrightness (string device, uint value)
+        {
+            try {
+                File.WriteAllText ($"/sys/class/backlight/{device}/brightness", value.ToString (System.Globalization.CultureInfo.InvariantCulture));
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                Console.Error.WriteLine ($"Could not set the brightness: {ex.Message}");
+            }
+        }
+
+        // Nobody tells a program without logind that the machine is going to sleep.
+        public event Action<bool>? Sleeping { add { } remove { } }
+
+        public event Action? LockAsked { add { } remove { } }
+
+        public void HoldSleep ()
+        {
+        }
+
+        public void AllowSleep ()
+        {
+        }
 
         public void SwitchTo (uint console) => Console.Error.WriteLine ("Switching consoles needs --hardware.");
 

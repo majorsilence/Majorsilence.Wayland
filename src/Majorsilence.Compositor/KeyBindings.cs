@@ -2,6 +2,9 @@ using Majorsilence.Wayland.Server.Protocols;
 
 namespace Majorsilence.Compositor
 {
+    /// <summary>A key that stands for something the machine does.</summary>
+    internal enum MediaKey { Mute, VolumeDown, VolumeUp, MicrophoneMute, BrightnessDown, BrightnessUp }
+
     /// <summary>
     /// The compositor's own shortcuts, made with one modifier held. Keys are taken by their place on the
     /// keyboard, whatever the layout prints on them. What matches here never reaches a client.
@@ -22,6 +25,29 @@ namespace Majorsilence.Compositor
 
         /// <summary>Asked for with the modifier and Enter.</summary>
         public Action? OpenTerminal { get; set; }
+
+        /// <summary>What the media keys do. Without it they go to the applications like any other key.</summary>
+        public Action<MediaKey>? Media { get; set; }
+
+        /// <summary>Acts on a media key, which needs no modifier and works on a locked screen too.</summary>
+        public bool PressMedia (uint key)
+        {
+            // As the kernel numbers them.
+            MediaKey? media = key switch {
+                113 => MediaKey.Mute,
+                114 => MediaKey.VolumeDown,
+                115 => MediaKey.VolumeUp,
+                248 => MediaKey.MicrophoneMute,
+                224 => MediaKey.BrightnessDown,
+                225 => MediaKey.BrightnessUp,
+                _ => null
+            };
+            if (media is not { } pressed || Media is null)
+                return false;
+
+            Media (pressed);
+            return true;
+        }
 
         /// <summary>Acts on a key press, if it is one of ours.</summary>
         public bool Press (uint key, uint modifiers)

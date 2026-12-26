@@ -12,6 +12,12 @@ namespace Majorsilence.Compositor
 
         public bool IsLocked => _lock is not null;
 
+        /// <summary>True once nothing of the session is shown, as the lock program has been told.</summary>
+        public bool IsSecured => _lock is { Confirmed: true };
+
+        /// <summary>Raised when <see cref="IsSecured"/> becomes true.</summary>
+        public event Action? SessionLocked;
+
         private Surface? LockTarget => _lock?.Surfaces.LastOrDefault (s => s.IsMapped)?.Surface;
 
         private void BindSessionLock (ExtSessionLockManagerV1 manager)
@@ -47,6 +53,7 @@ namespace Majorsilence.Compositor
             if (_lock is { Confirmed: false, Resource.IsDestroyed: false } pending) {
                 pending.Confirmed = true;
                 pending.Resource.Locked ();
+                SessionLocked?.Invoke ();
             }
         }
 

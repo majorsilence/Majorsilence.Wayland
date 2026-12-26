@@ -200,7 +200,8 @@ namespace Majorsilence.Compositor
                 if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code))
                     return;
 
-                if (!_compositor.IsLocked && _compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
+                if (_compositor.Bindings.PressMedia (code)
+                    || !_compositor.IsLocked && _compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
                     _shortcutKeys.Add (code);
                     Done ();
                     return;

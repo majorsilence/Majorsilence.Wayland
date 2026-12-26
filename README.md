@@ -59,6 +59,9 @@ publish/compositor/Majorsilence.Compositor --hardware    # from a text console
 
 It needs `libicu`, as the desktop distributions have it, for the clock and names in your language.
 The panel has a button for each workspace and each window on it, to switch with the mouse.
+On a laptop with `--hardware`, the volume and microphone keys work through PipeWire's `wpctl` and the brightness
+keys through logind, the panel shows the battery, and the screen is locked before the machine sleeps
+(`--no-lock-on-suspend` turns that off). `loginctl lock-session` locks it too.
 `--no-desktop` leaves the panel and wallpaper out, and `--desktop-only` shows them on another compositor that
 has the layer shell.
 

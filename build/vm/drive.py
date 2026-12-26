@@ -153,10 +153,43 @@ if mode == "logind":
     wait_for("console tty1", count=2)
     picture("back.png")
     type_command("back-ok")
+
+    def lock_and_unlock(name):
+        picture(f"{name}.png")
+        tap("x")
+        tap("ret")
+        time.sleep(2)
+        # Typing reaches the terminal again only if the screen really was unlocked.
+        type_command(f"{name}-ok")
+
+    text("loginctl lock-session")
+    tap("ret")
+    time.sleep(4)
+    lock_and_unlock("locked")
+
     quit_compositor()
     wait_for("compositor exit 0")
     for code in ("ctrl", "alt", "backspace"):
         key(code, False)
+
+    # The third compositor (the second is killed by the machine itself). Sleep comes last because QEMU's virtual
+    # card shows nothing after waking, with us or without, and cannot be handed back: typing still gets through.
+    wait_for("Showing on", count=3, seconds=60)
+    time.sleep(3)
+    # Asleep and awake again: it must have locked on the way down.
+    text("systemctl suspend")
+    tap("ret")
+    until = time.time() + 30
+    while command("query-status")["status"] != "suspended":
+        if time.time() > until:
+            picture("timeout.png")
+            sys.exit(f"the machine did not suspend; see {serial}")
+        time.sleep(0.2)
+    command("system_wakeup")
+    time.sleep(5)
+    lock_and_unlock("woken")
+    text("echo > /tmp/finished")
+    tap("ret")
 else:
     # Monitors come and go, as the kernel lets root pretend: foot runs as root here.
     def connector(number, state):
@@ -209,6 +242,6 @@ wait_for("vm-done")
 if mode == "logind":
     # The console's keyboard is off while the compositor runs, and on again after it leaves or is killed.
     states = re.findall("keyboard (on|off)", open(serial, errors="replace").read())
-    if states != ["on", "off", "on", "off", "on"]:
+    if states != ["on", "off", "on", "off", "on", "off"]:
         sys.exit(f"the console's keyboard went: {states}")
 print(open(serial, errors="replace").read()[-1500:])

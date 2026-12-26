@@ -28,7 +28,7 @@ namespace Majorsilence.Shell
                 ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display)
                 : null;
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
-                entry => Start (entry.StartInfo (terminal), display), lockScreen, windows);
+                entry => Start (entry.StartInfo (terminal), display), lockScreen, windows, () => Battery.Describe ());
             desktop.Wallpaper.Show ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);
