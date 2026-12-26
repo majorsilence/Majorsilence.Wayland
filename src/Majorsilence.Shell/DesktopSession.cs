@@ -18,8 +18,10 @@ namespace Majorsilence.Shell
         /// <param name="terminal">The terminal for applications that need one.</param>
         /// <param name="lockArgument">What makes this program the lock screen when started again.</param>
         /// <param name="windows">The compositor's windows, for a panel to list; none on another compositor.</param>
-        public static void Run (string display, Color color, string? image, string terminal, string lockArgument,
-            IWindowList? windows = null)
+        /// <param name="logOut">Ends the session, where it is ours to end.</param>
+        /// <param name="power">Offer to sleep, restart and shut the machine down.</param>
+        public static void Run (string display, Color? color, string? image, string terminal, string lockArgument,
+            IWindowList? windows = null, Action? logOut = null, bool power = false)
         {
             HarfBuzz.BindToItself ();
             WaylandApplication.Use (display);
@@ -28,8 +30,12 @@ namespace Majorsilence.Shell
             Action? lockScreen = WaylandApplication.CanLock && Pam.IsAvailable && Environment.ProcessPath is { } self
                 ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display)
                 : null;
+            // Left to systemd, which asks for a password if others are logged in.
+            Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display) : null;
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
-                entry => Start (entry.StartInfo (terminal), display), lockScreen, windows, () => Battery.Describe ());
+                entry => Start (entry.StartInfo (terminal), display),
+                new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
+                windows, () => Battery.Describe ());
             // Where another desktop already takes the notifications, they stay with it.
             using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);

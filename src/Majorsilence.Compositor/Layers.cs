@@ -111,7 +111,7 @@ namespace Majorsilence.Compositor
 
         private void BindLayerShell (ZwlrLayerShellV1 shell)
         {
-            shell.GetLayerSurface += (resource, wlSurface, _, layer, _) => {
+            shell.GetLayerSurface += (resource, wlSurface, _, layer, name) => {
                 var surface = Find (wlSurface)!;
                 if (surface.Role is not null) {
                     shell.PostError ((uint) ZwlrLayerShellV1Error.Role, "The surface already has a role.");
@@ -128,7 +128,7 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                var created = new LayerSurface (this, resource, surface, layer);
+                var created = new LayerSurface (this, resource, surface, layer) { Name = name };
                 surface.Role = created;
                 _layers.Add (created);
             };

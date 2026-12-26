@@ -13,7 +13,7 @@ namespace Majorsilence.Compositor.Tests
     {
         private const uint Left = 0x110;
         private static readonly SKColor background = new (0x33, 0x41, 0x55);
-        private static readonly SKColor bar = new (0xf0, 0xf0, 0xf0);
+        private static readonly SKColor bar = TitleBar.ActiveBar;
 
         private readonly CompositorHost _host = new ();
         private readonly WindowSystem _system;

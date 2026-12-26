@@ -12,7 +12,7 @@ using Color = System.Drawing.Color;
 const string usage = """
     Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
                                    [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
-                                   [--no-gpu] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
+                                   [--no-gpu] [--no-effects] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
                                    [--no-lock-on-suspend]
                                    [--input-method COMMAND]
                                    [--blank-after MINUTES] [--lock-after MINUTES]
@@ -21,6 +21,8 @@ const string usage = """
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
+
+    --no-effects draws windows square and flat, and nothing fades in.
 
     --input-method starts a program for composing text, such as for Chinese or Japanese. It sees what is
     typed (never on the lock screen), so there is none unless asked for. For IBus:
@@ -57,7 +59,7 @@ const string usage = """
 var (width, height, scale) = (1280, 720, 1.0);
 string? socket = null, screenshot = null, run = null, modifier = null, inputMethod = null;
 var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : "foot";
-var color = Color.FromArgb (0x33, 0x41, 0x55);
+Color? color = null;
 string? wallpaper = null;
 bool? desktopWanted = null;
 var desktopOnly = false;
@@ -65,6 +67,7 @@ var lockOnSuspend = true;
 int? blankAfter = null, lockAfter = null;
 var inputSettings = new InputSettings ();
 var (nested, direct, logind, useGpu) = (false, false, false, true);
+var effects = true;
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
     return 0;
@@ -94,6 +97,12 @@ for (var i = 0; i < args.Length; i += 2) {
 
     if (args[i] is "--natural-scroll" or "--no-tap") {
         inputSettings = args[i] == "--no-tap" ? inputSettings with { Tap = false } : inputSettings with { NaturalScroll = true };
+        i--;
+        continue;
+    }
+
+    if (args[i] == "--no-effects") {
+        effects = false;
         i--;
         continue;
     }
@@ -241,6 +250,7 @@ try {
         Console.Error.WriteLine ("No usable GPU: applications will draw in software.");
     using var owned = hardware is null ? new Compositor (width, height, scale, gpu) : null;
     var compositor = hardware?.Compositor ?? owned!;
+    compositor.Effects = effects;
     compositor.Server.HandlerFailed += (client, ex) => Console.Error.WriteLine ($"{client}: {ex}");
     if (inputMethod is not null)
         compositor.InputMethod.Allow ();
@@ -278,6 +288,12 @@ try {
         };
     }
 
+    compositor.Quit = () => {
+        Volatile.Write (ref stopping, true);
+        loop?.Stop ();
+    };
+    compositor.LogOutHeld += () => Screenshots.Notify ("Some applications are still open", "Log out again to close them anyway.");
+
     // This program again, as the lock screen.
     if (hardware is not null && Environment.ProcessPath is { } self)
         hardware.LockWith (() => {
@@ -297,7 +313,8 @@ try {
     var withDesktop = desktopWanted ?? (nested || direct || logind);
     using var panel = withDesktop ? new PanelLink (compositor) : null;
     if (withDesktop)
-        desktop.Start (socket, color, wallpaper, terminal, panel);
+        // Restarting and the like belong to whoever has the machine, not to a window on another desktop.
+        desktop.Start (socket, color, wallpaper, terminal, panel, power: hardware is not null);
     using var composer = inputMethod is null ? null : Start (inputMethod, socket);
     using var program = run is null ? null : Start (run, socket);
 

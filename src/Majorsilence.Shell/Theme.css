@@ -1,0 +1,79 @@
+/* The look of the desktop: quiet slate, one tide-green accent. A file of your own at
+   ~/.config/majorsilence/theme.css is applied over this one. */
+@theme "Majorsilence" extends Dark;
+
+:root {
+  --tide: #6fd3c1;
+  --ink: #141922;
+  --slate: #1c2330;
+  --raised: #2a3345;
+  --mist: #9aa6ba;
+  --ember: #f0a34a;
+  --rose: #ee6f76;
+
+  --accent-color: var(--tide);
+  --accent-color-2: var(--tide);
+  --background-color: var(--ink);
+  --control-low-color: var(--slate);
+  --control-mid-color: var(--slate);
+  --border-low-color: #303a4e;
+  --control-highlight-low-color: var(--raised);
+  --foreground-color: #eef2f8;
+  --foreground-color-on-accent: #0c1a1a;
+  --text-selection-background-color: rgb(111 211 193 / 35%);
+}
+
+Form { font-family: "Ubuntu Sans", "Inter", "Cantarell", sans-serif; font-size: 13px; }
+
+Button {
+  background-color: transparent;
+  color: var(--foreground-color);
+  border: 0 none transparent;
+  border-radius: 8px;
+  transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+}
+Button:hover { background-color: rgb(255 255 255 / 10%); color: var(--foreground-color); }
+Button:active { background-color: rgb(255 255 255 / 18%); transition-duration: 40ms; }
+Button:focus-visible { outline: 2px solid var(--tide); outline-offset: -2px; }
+
+.muted { color: var(--mist); }
+.heading { font-weight: 600; }
+.clock { font-weight: 600; }
+.hero { font-size: 88px; font-weight: 300; }
+.date { font-size: 18px; color: var(--mist); }
+
+/* Workspaces: the one on screen is filled. */
+Button.workspace { border-radius: 11px; color: var(--mist); }
+Button.workspace.occupied { color: var(--foreground-color); background-color: rgb(255 255 255 / 7%); }
+Button.workspace.current { background-color: var(--tide); color: var(--foreground-color-on-accent); font-weight: 600; }
+
+/* Open windows: the active one is raised and underlined. */
+Button.chip { background-color: rgb(255 255 255 / 5%); }
+Button.chip:hover { background-color: rgb(255 255 255 / 12%); }
+Button.chip.current { background-color: var(--raised); }
+Button.chip.away { color: var(--mist); }
+Button.calling { background-color: var(--ember); color: #2a1a05; }
+Button.calling:hover { background-color: #f6b766; color: #2a1a05; }
+
+/* Things that float over the windows. */
+Panel.card {
+  background-color: var(--slate);
+  border: 1px solid #323d53;
+  border-radius: 14px;
+}
+Panel.urgent { border-color: var(--rose); }
+
+Button.row { border-radius: 9px; }
+Button.danger { background-color: rgb(238 111 118 / 18%); color: #ffb4b8; }
+Button.danger:hover { background-color: var(--rose); color: #2b0608; }
+Button.action { background-color: var(--raised); }
+Button.action:hover { background-color: #374259; }
+
+TextBox {
+  background-color: var(--ink);
+  border: 1px solid #323d53;
+  border-radius: 9px;
+}
+TextBox:focus { border-color: var(--tide); }
+
+ListBox { background-color: var(--slate); border: 0 none transparent; }

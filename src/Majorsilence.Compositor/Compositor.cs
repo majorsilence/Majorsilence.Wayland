@@ -133,6 +133,8 @@ namespace Majorsilence.Compositor
 
             var previous = Active;
             Toplevels.Remove (window);
+            if (Effects)
+                window.Appeared = Stopwatch.GetTimestamp ();
             Toplevels.Add (window);
             if (window.Minimized) {
                 window.Minimized = false;

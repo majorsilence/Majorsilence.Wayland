@@ -71,7 +71,27 @@ namespace Majorsilence.Compositor
 
         public List<Popup> Children { get; } = new ();
 
-        public void Draw (SKCanvas canvas) => Surface.Draw (canvas, Box.Left, Box.Top);
+        /// <summary>What the client called it, such as "panel".</summary>
+        public string Name { get; init; } = string.Empty;
+
+        private long _appeared;
+
+        public void Draw (SKCanvas canvas)
+        {
+            // Only the desktop's own menus, whose shape is known to be a card filling the surface.
+            if (!_compositor.Effects || Name is not ("launcher" or "session")) {
+                Surface.Draw (canvas, Box.Left, Box.Top);
+                return;
+            }
+
+            var box = SKRect.Create (Box.Left, Box.Top, Box.Width, Box.Height);
+            var (restore, moving) = Effect.Arrive (canvas, _appeared, box, grow: 0, drop: 10);
+            Effect.Shadow (canvas, box, 14, near: true);
+            Surface.Draw (canvas, Box.Left, Box.Top);
+            canvas.RestoreToCount (restore);
+            if (moving)
+                _compositor.ScheduleFrame ();
+        }
 
         public void Committed (bool attached)
         {
@@ -98,6 +118,7 @@ namespace Majorsilence.Compositor
                 _resource.PostError ((uint) ZwlrLayerSurfaceV1Error.InvalidSurfaceState, "A buffer was committed before a configure was acknowledged.");
             } else if (!IsMapped) {
                 IsMapped = true;
+                _appeared = System.Diagnostics.Stopwatch.GetTimestamp ();
                 Surface.EnterOutput ();
                 _compositor.Arrange ();
                 _compositor.Seat.Refresh ();

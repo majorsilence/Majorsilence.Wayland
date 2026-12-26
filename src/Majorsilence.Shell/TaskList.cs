@@ -1,19 +1,14 @@
 using Majorsilence.Forms;
 using Majorsilence.Forms.Backends;
-using Color = System.Drawing.Color;
 
 namespace Majorsilence.Shell
 {
     /// <summary>The panel's middle: a button for each workspace, then one for each window.</summary>
     internal sealed class TaskList : Panel
     {
-        private const int WorkspaceWidth = 28, WindowWidth = 200, Gap = 2, Space = 8;
+        private const int WorkspaceWidth = 24, WindowWidth = 200, Gap = 4, Space = 10;
         // These are always offered; a higher one only while it is in use.
         private const int Offered = 4;
-
-        private static readonly Color Idle = Color.FromArgb (0x37, 0x41, 0x51), Current = Color.FromArgb (0x25, 0x63, 0xeb);
-        private static readonly Color Calling = Color.FromArgb (0xd9, 0x77, 0x06);
-        private static readonly Color Away = Color.FromArgb (0x9c, 0xa3, 0xaf);
 
         private readonly IWindowList _windows;
         private WindowList? _shown;
@@ -65,16 +60,26 @@ namespace Majorsilence.Shell
                     continue;
 
                 var number = i;
-                var button = Add ((i + 1).ToString (System.Globalization.CultureInfo.CurrentCulture), i == list.Workspace, (list.Urgent & 1 << i) != 0);
+                var button = Add ((i + 1).ToString (System.Globalization.CultureInfo.CurrentCulture), "workspace");
+                if ((list.Occupied & 1 << i) != 0)
+                    button.StyleClasses.Add ("occupied");
+                if (i == list.Workspace)
+                    button.StyleClasses.Add ("current");
+                else if ((list.Urgent & 1 << i) != 0)
+                    button.StyleClasses.Add ("calling");
                 button.Click += (_, _) => _windows.SwitchWorkspace (number);
                 Workspaces[i] = button;
             }
 
             foreach (var window in list.Windows) {
-                var button = Add (Verbatim (window.Title), window.Active, window.Urgent);
+                var button = Add (Verbatim (window.Title), "chip");
+                if (window.Active)
+                    button.StyleClasses.Add ("current");
+                if (window.Urgent)
+                    button.StyleClasses.Add ("calling");
                 // Dimmed: it is open, but nowhere to be seen.
                 if (window.Minimized)
-                    button.ForeColor = Away;
+                    button.StyleClasses.Add ("away");
                 button.Click += (_, _) => _windows.Activate (window.Id);
                 Windows[window.Id] = button;
             }
@@ -85,18 +90,19 @@ namespace Majorsilence.Shell
         /// <summary>For a button to show as it is: it would otherwise take an "&amp;" for the mark of a shortcut key.</summary>
         public static string Verbatim (string text) => text.Replace ("&", "&&", StringComparison.Ordinal);
 
-        private Button Add (string text, bool current, bool calling)
+        private GlyphButton Add (string text, string style)
         {
-            var button = new Button { Text = text, AutoEllipsis = true, ForeColor = Color.White, BackColor = current ? Current : calling ? Calling : Idle };
+            var button = new GlyphButton (Glyph.None) { Text = text, AutoEllipsis = true };
+            button.StyleClasses.Add (style);
             Controls.Add (button);
             return button;
         }
 
         private void Arrange ()
         {
-            var x = Space;
+            var x = 0;
             foreach (var (_, button) in Workspaces.OrderBy (w => w.Key)) {
-                button.SetBounds (x, 0, WorkspaceWidth, Height);
+                button.SetBounds (x, (Height - 22) / 2, WorkspaceWidth, 22);
                 x += WorkspaceWidth + Gap;
             }
 

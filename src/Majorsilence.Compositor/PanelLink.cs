@@ -53,6 +53,8 @@ namespace Majorsilence.Compositor
                 _compositor.SwitchWorkspace (workspace);
         });
 
+        public void LogOut () => Ask (_compositor.LogOut);
+
         public void Dispose ()
         {
             lock (_closing) {

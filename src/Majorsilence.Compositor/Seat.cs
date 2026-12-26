@@ -106,7 +106,26 @@ namespace Majorsilence.Compositor
                     }
             }
 
+            Hover ();
             Done ();
+        }
+
+        // The title bar button under the pointer, which lights up.
+        private (Toplevel Window, FramePart Part)? _hover;
+
+        public FramePart HoveredOn (Toplevel window) => _hover is { } hover && hover.Window == window ? hover.Part : FramePart.None;
+
+        private void Hover ()
+        {
+            (Toplevel, FramePart)? under = null;
+            if (_pointerPresent && _drag is null && _compositor.At (_x, _y) is { Framed: { } window, Part: var part }
+                && part is FramePart.Minimize or FramePart.Maximize or FramePart.Close)
+                under = (window, part);
+            if (under == _hover)
+                return;
+
+            _hover = under;
+            _compositor.ScheduleFrame ();
         }
 
         public void PointerLeft ()
@@ -121,6 +140,7 @@ namespace Majorsilence.Compositor
             }
 
             Refresh ();
+            Hover ();
             Done ();
         }
 

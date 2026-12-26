@@ -65,8 +65,13 @@ keys through logind, the panel shows the battery, and the screen is locked befor
 `--no-desktop` leaves the panel and wallpaper out, and `--desktop-only` shows them on another compositor that
 has the layer shell.
 
-"Applications" opens the launcher: type to narrow the list, Enter to start, Escape to close.
-"Lock" locks the screen until your password is typed; `Majorsilence.Compositor --lock` does the same from a
+The grid button opens the launcher: type to narrow the list, Enter to start, Escape to close. The power button
+offers **Lock**, **Sleep**, **Log out**, **Restart** and **Shut down**; the last three ask to be chosen a second
+time, and sleeping, restarting and shutting down are offered only with `--hardware`. Logging out asks the
+windows to close first. If one stays open, to ask about unsaved work perhaps, the session stays too, and
+logging out again ends it regardless.
+
+The screen is locked until your password is typed; `Majorsilence.Compositor --lock` does the same from a
 script. The password is checked by PAM, with the rules in `/etc/pam.d/majorsilence-lock` if there is such a
 file and those for `login` otherwise. Should the lock program ever die, the screen stays locked: from
 another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Compositor --lock` (with the compositor's socket
@@ -74,6 +79,14 @@ name) and type the password into the new one.
 
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
 started in `$TERMINAL`, or `foot`.
+
+### Looks
+
+The panel, menus, notifications and lock screen are styled by
+[`Theme.css`](src/Majorsilence.Shell/Theme.css). Rules of your own in `~/.config/majorsilence/theme.css` are
+applied over it, in the [CSS that Majorsilence.Forms understands](https://github.com/majorsilence/Majorsilence.Forms/blob/main/docs/theming.md).
+The compositor rounds the corners of the windows it frames and gives them shadows, and new windows fade in;
+`--no-effects` turns that off.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
 
