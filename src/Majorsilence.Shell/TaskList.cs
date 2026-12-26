@@ -13,6 +13,7 @@ namespace Majorsilence.Shell
 
         private static readonly Color Idle = Color.FromArgb (0x37, 0x41, 0x51), Current = Color.FromArgb (0x25, 0x63, 0xeb);
         private static readonly Color Calling = Color.FromArgb (0xd9, 0x77, 0x06);
+        private static readonly Color Away = Color.FromArgb (0x9c, 0xa3, 0xaf);
 
         private readonly IWindowList _windows;
         private WindowList? _shown;
@@ -71,6 +72,9 @@ namespace Majorsilence.Shell
 
             foreach (var window in list.Windows) {
                 var button = Add (window.Title, window.Active, window.Urgent);
+                // Dimmed: it is open, but nowhere to be seen.
+                if (window.Minimized)
+                    button.ForeColor = Away;
                 button.Click += (_, _) => _windows.Activate (window.Id);
                 Windows[window.Id] = button;
             }

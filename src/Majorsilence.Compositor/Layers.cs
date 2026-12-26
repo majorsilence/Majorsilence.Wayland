@@ -148,9 +148,10 @@ namespace Majorsilence.Compositor
             foreach (var item in At (ZwlrLayerShellV1Layer.Background).Concat (At (ZwlrLayerShellV1Layer.Bottom)))
                 yield return item;
             foreach (var window in Toplevels)
-                yield return window;
+                if (!window.Minimized)
+                    yield return window;
             // A window that fills the screen covers the panels.
-            if (Toplevels.Count == 0 || !Toplevels[^1].IsFullscreen)
+            if (Active is not { IsFullscreen: true })
                 foreach (var item in At (ZwlrLayerShellV1Layer.Top))
                     yield return item;
             foreach (var popup in Popups)

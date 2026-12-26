@@ -41,7 +41,11 @@ namespace Majorsilence.Compositor
 
             _compositor.DismissGrab ();
             _compositor.CloseAssist ();
-            _compositor.Activate (window);
+            // A second click on the button of the window in use puts it away.
+            if (_compositor.Active == window)
+                _compositor.Minimize (window);
+            else
+                _compositor.Activate (window);
         });
 
         public void SwitchWorkspace (int workspace) => Ask (() => {
@@ -103,7 +107,7 @@ namespace Majorsilence.Compositor
 
         // Apart from Look, which would otherwise allocate for this on every frame.
         private static OpenWindow[] Listed (List<Toplevel> windows)
-            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1], w.Urgent)).OrderBy (w => w.Id).ToArray ();
+            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1] && !w.Minimized, w.Urgent, w.Minimized)).OrderBy (w => w.Id).ToArray ();
 
         private static bool Same (List<Toplevel> windows, IReadOnlyList<OpenWindow> listed)
         {
@@ -113,7 +117,8 @@ namespace Majorsilence.Compositor
             for (var i = 0; i < windows.Count; i++) {
                 var (window, found) = (windows[i], false);
                 for (var j = 0; j < listed.Count && !found; j++)
-                    found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1) && listed[j].Urgent == window.Urgent;
+                    found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1 && !window.Minimized) && listed[j].Urgent == window.Urgent
+                        && listed[j].Minimized == window.Minimized;
                 if (!found)
                     return false;
             }
