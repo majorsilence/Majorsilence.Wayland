@@ -14,7 +14,7 @@ namespace Majorsilence.Compositor
         // As XKB numbers them in the usual keymaps.
         public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
 
-        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33, H = 35;
+        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33, H = 35, Print = 99;
         private const uint Up = 103, Left = 105, Right = 106, Down = 108;
 
         // The windows as they lay when cycling began, top first, and how far down it has got.
@@ -31,6 +31,12 @@ namespace Majorsilence.Compositor
 
         /// <summary>What the media keys do. Without it they go to the applications like any other key.</summary>
         public Action<MediaKey>? Media { get; set; }
+
+        /// <summary>
+        /// Takes a picture of the screen, or with true of the active window. Asked for with Print Screen,
+        /// alone or with Alt. Without it the key goes to the applications.
+        /// </summary>
+        public Action<bool>? Screenshot { get; set; }
 
         /// <summary>Acts on a media key, which needs no modifier and works on a locked screen too.</summary>
         public bool PressMedia (uint key)
@@ -56,6 +62,11 @@ namespace Majorsilence.Compositor
         public bool Press (uint key, uint modifiers)
         {
             var held = modifiers & (Shift | Control | Alt | Super);
+            if (key == Print && Screenshot is not null && held is 0 or Alt) {
+                Screenshot (held == Alt);
+                return true;
+            }
+
             if (held != Modifier && held != (Modifier | Shift))
                 return false;
 
