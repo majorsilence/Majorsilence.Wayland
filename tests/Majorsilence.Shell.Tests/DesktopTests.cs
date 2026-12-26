@@ -24,7 +24,9 @@ namespace Majorsilence.Shell.Tests
 
             DesktopEntry[] applications = [new ("Editor", ["editor"], false), new ("Terminal", ["term"], false), new ("Text Viewer", ["view"], false)];
             var started = new List<string> ();
-            using var desktop = new Desktop (Color.FromArgb (0x22, 0x66, 0x44), null, () => applications, e => started.Add (e.Name));
+            var loggedOut = 0;
+            using var desktop = new Desktop (Color.FromArgb (0x22, 0x66, 0x44), null, () => applications, e => started.Add (e.Name),
+                new SessionActions (LogOut: () => loggedOut++));
             desktop.Show ();
 
             void Until (Func<bool> condition)
@@ -51,22 +53,22 @@ namespace Majorsilence.Shell.Tests
             });
 
             var wallpaper = new SKColor (0x22, 0x66, 0x44);
-            var panel = new SKColor (0x1f, 0x29, 0x37);
+            var panel = new SKColor (0x14, 0x19, 0x22);
             Until (() => host.Pixel (400, 599) == wallpaper && host.Pixel (400, 4) == panel);
             Assert.Equal (new System.Drawing.Size (800, 600), desktop.Wallpaper.Size);
             Assert.Equal (new System.Drawing.Size (800, Desktop.PanelHeight), desktop.Panel.Size);
             Assert.Equal (wallpaper, host.Pixel (400, Desktop.PanelHeight));
 
             // Open, and close again from the keyboard.
-            Click (60, 16);
-            Until (() => desktop.Launcher is not null && host.Pixel (400, 300) != wallpaper);
+            Click (26, 18);
+            Until (() => desktop.Launcher is not null && host.Pixel (200, 300) != wallpaper);
             Until (() => desktop.Launcher!.Search.Focused);
             Type (Escape);
-            Until (() => desktop.Launcher is null && host.Pixel (400, 300) == wallpaper);
+            Until (() => desktop.Launcher is null && host.Pixel (200, 300) == wallpaper);
 
             // Typing narrows the list; the arrows choose within it.
-            Click (60, 16);
-            Until (() => desktop.Launcher is not null && desktop.Launcher.Search.Focused && host.Pixel (400, 300) != wallpaper);
+            Click (26, 18);
+            Until (() => desktop.Launcher is not null && desktop.Launcher.Search.Focused && host.Pixel (200, 300) != wallpaper);
             Type (T, E);
             Until (() => desktop.Launcher!.Search.Text == "te");
             Assert.Equal (new[] { "Terminal", "Text Viewer" }, desktop.Launcher!.List.Items.Cast<object> ().Select (i => i.ToString ()));
@@ -74,6 +76,25 @@ namespace Majorsilence.Shell.Tests
             Until (() => desktop.Launcher is null);
 
             Assert.Equal (new[] { "Text Viewer" }, started);
+
+            // The power button, at the right of the panel, offers only what it was given.
+            Click (776, 18);
+            Until (() => desktop.Menu is not null && host.Pixel (680, 61) != wallpaper);
+            var item = Assert.Single (desktop.Menu!.Items);
+            Assert.Equal ("Log out", item.Text);
+
+            // Once asks, and twice does it.
+            Click (680, 61);
+            Until (() => item.Text == "Log out now?");
+            Assert.Equal (0, loggedOut);
+            Click (680, 61);
+            Until (() => desktop.Menu is null);
+            Assert.Equal (1, loggedOut);
+
+            Click (776, 18);
+            Until (() => desktop.Menu?.Items[0].Focused == true && host.Pixel (680, 61) != wallpaper);
+            Type (Escape);
+            Until (() => desktop.Menu is null);
             Assert.Empty (host.Failures);
         }
 

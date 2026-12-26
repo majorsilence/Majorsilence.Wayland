@@ -128,11 +128,36 @@ namespace Majorsilence.Compositor
         public (FramePart Part, XdgToplevelResizeEdge Edges) FrameAt (double x, double y)
             => Decorated ? TitleBar.At (Contents, x, y, resizable: !_maximized) : default;
 
+        /// <summary>When it appeared, if that is to be shown.</summary>
+        public long Appeared { get; set; }
+
         public override void Draw (SKCanvas canvas)
         {
+            var active = _compositor.Active == this;
+            var bounds = SKRect.Create (Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height);
+            var (restore, moving) = Effect.Arrive (canvas, Appeared, bounds, grow: 0.05f, drop: 0);
+            // A window of our framing that floats; one that fills its place keeps its corners.
+            var floating = _compositor.Effects && Decorated && !IsTiled;
+            if (floating) {
+                Effect.Shadow (canvas, bounds, Compositor.WindowRadius, near: active);
+                canvas.Save ();
+                using var corners = new SKRoundRect (bounds, Compositor.WindowRadius);
+                canvas.ClipRoundRect (corners, antialias: true);
+            }
+
             if (Decorated)
-                TitleBar.Draw (canvas, Contents, Title, _compositor.Active == this, Urgent, _icon);
+                TitleBar.Draw (canvas, Contents, Title, active, Urgent, _icon, _compositor.Seat.HoveredOn (this));
             base.Draw (canvas);
+            if (floating) {
+                canvas.Restore ();
+                // A hairline, so that dark windows do not run into one another.
+                using var edge = new SKPaint { Color = new SKColor (0xff, 0xff, 0xff, 0x24), IsAntialias = true, IsStroke = true, StrokeWidth = 1 };
+                canvas.DrawRoundRect (bounds, Compositor.WindowRadius, Compositor.WindowRadius, edge);
+            }
+
+            canvas.RestoreToCount (restore);
+            if (moving)
+                _compositor.ScheduleFrame ();
         }
 
         /// <summary>The client wants to hear about decorations.</summary>

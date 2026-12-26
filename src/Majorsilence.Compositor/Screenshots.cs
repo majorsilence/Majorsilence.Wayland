@@ -51,12 +51,15 @@ namespace Majorsilence.Compositor
             });
 
         /// <summary>Says where it went, through whatever shows notifications.</summary>
-        public static void Announce (string path)
+        public static void Announce (string path) => Notify ("Screenshot saved", path);
+
+        /// <summary>Puts up a notification, or writes it out where nothing can.</summary>
+        public static void Notify (string summary, string body)
         {
             try {
-                Process.Start (new ProcessStartInfo ("notify-send", ["--app-name=Screenshot", "Screenshot saved", path]))?.Dispose ();
+                Process.Start (new ProcessStartInfo ("notify-send", ["--app-name=Majorsilence", summary, body]))?.Dispose ();
             } catch (Win32Exception) {
-                Console.WriteLine ($"Screenshot saved to {path}");
+                Console.WriteLine ($"{summary}: {body}");
             }
         }
     }

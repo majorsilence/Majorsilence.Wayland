@@ -1,3 +1,4 @@
+using System.Globalization;
 using Majorsilence.Forms;
 using Color = System.Drawing.Color;
 using Point = System.Drawing.Point;
@@ -9,7 +10,7 @@ namespace Majorsilence.Shell
     internal sealed class LockScreen : Form
     {
         private readonly Func<string, Task<bool>> _check;
-        private readonly Label _message;
+        private readonly Label _message, _time, _date;
         private bool _checking;
 
         /// <param name="check">Says whether a password is right.</param>
@@ -17,19 +18,31 @@ namespace Majorsilence.Shell
         {
             _check = check;
             Text = "Locked";
-            BackColor = Color.FromArgb (0x11, 0x18, 0x27);
+            Look.Apply ();
             KeyPreview = true;
 
-            _message = new Label {
-                Text = "Enter your password",
-                Size = new Size (320, 28),
-                ForeColor = Color.White,
-                BackColor = BackColor,
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            Password = new TextBox { Size = new Size (320, 30), PasswordChar = '*' };
-            Controls.Add (_message);
-            Controls.Add (Password);
+            var sky = new Scenery { Dock = DockStyle.Fill };
+            _time = new Label { Size = new Size (420, 104), TextAlign = ContentAlignment.MiddleCenter };
+            _time.StyleClasses.Add ("hero");
+            _date = new Label { Size = new Size (420, 30), TextAlign = ContentAlignment.MiddleCenter };
+            _date.StyleClasses.Add ("date");
+            _message = new Label { Text = "Enter your password", Size = new Size (320, 28), TextAlign = ContentAlignment.MiddleCenter };
+            _message.StyleClasses.Add ("muted");
+            Password = new TextBox { Size = new Size (280, 36), PasswordChar = '•', TextAlign = HorizontalAlignment.Center,
+                Padding = new Padding (12, 0, 12, 0) };
+            foreach (var control in new Control[] { _time, _date, _message, Password }) {
+                control.BackColor = Color.Transparent;
+                sky.Controls.Add (control);
+            }
+
+            Password.ResetBackColor ();
+            Controls.Add (sky);
+
+            var clock = new Majorsilence.Forms.Timer { Interval = 1000 };
+            clock.Tick += (_, _) => Tell ();
+            clock.Start ();
+            FormClosed += (_, _) => clock.Dispose ();
+            Tell ();
 
             SizeChanged += (_, _) => Centre ();
             Shown += (_, _) => {
@@ -52,11 +65,19 @@ namespace Majorsilence.Shell
         /// <summary>The right password has been given.</summary>
         public event Action? Unlocked;
 
+        private void Tell ()
+        {
+            _time.Text = DateTime.Now.ToString ("HH:mm", CultureInfo.CurrentCulture);
+            _date.Text = DateTime.Now.ToString ("dddd d MMMM", CultureInfo.CurrentCulture);
+        }
+
         private void Centre ()
         {
-            var (x, y) = ((ClientSize.Width - Password.Width) / 2, ClientSize.Height / 2);
-            _message.Location = new Point (x, y - 40);
-            Password.Location = new Point (x, y);
+            var (x, y) = (ClientSize.Width / 2, ClientSize.Height / 2);
+            _time.Location = new Point (x - _time.Width / 2, y - 190);
+            _date.Location = new Point (x - _date.Width / 2, y - 84);
+            Password.Location = new Point (x - Password.Width / 2, y + 20);
+            _message.Location = new Point (x - _message.Width / 2, y + 66);
         }
 
         private async void OnKey (object? sender, KeyEventArgs e)

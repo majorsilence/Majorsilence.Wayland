@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Theme.css" LogicalName="Theme.css" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Compositor" />
     <InternalsVisibleTo Include="Majorsilence.Shell.Tests" />
   </ItemGroup>

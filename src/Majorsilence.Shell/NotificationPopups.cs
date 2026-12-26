@@ -12,7 +12,7 @@ namespace Majorsilence.Shell
     /// </summary>
     internal sealed class NotificationPopups : IDisposable
     {
-        private const int Width = 360, CardHeight = 76, ActionHeight = 30, Gap = 6, Shown = 4, Kept = 20;
+        private const int Width = 360, CardHeight = 82, ActionHeight = 34, Gap = 8, Shown = 4, Kept = 20;
 
         private readonly Action<uint, NotificationClosed> _closed;
         private readonly Action<uint, string> _invoked;
@@ -93,7 +93,7 @@ namespace Majorsilence.Shell
             Dismissers.Clear ();
             _timer.Enabled = _all.Count > 0;
             if (_all.Count > 0) {
-                var form = new Form { Text = "Notifications", BackColor = Color.FromArgb (0x11, 0x18, 0x27) };
+                var form = new Form { Text = "Notifications", BackColor = Color.Transparent };
                 var top = 0;
                 foreach (var (notification, _) in _all.Take (Shown))
                     top += AddCard (form, notification, top) + Gap;
@@ -117,33 +117,37 @@ namespace Majorsilence.Shell
         private int AddCard (Form form, Notification notification, int top)
         {
             var height = CardHeight + (notification.Actions.Count > 0 ? ActionHeight : 0);
-            var background = notification.Critical ? Color.FromArgb (0x7f, 0x1d, 0x1d) : Color.FromArgb (0x1f, 0x29, 0x37);
-            var card = new Panel { BackColor = background };
+            var card = new Panel ();
+            card.StyleClasses.Add ("card");
+            if (notification.Critical)
+                card.StyleClasses.Add ("urgent");
             card.SetBounds (0, top, Width, height);
 
-            Label Text (string text, int x, int y, int width, int tall, Color color)
+            Label Text (string text, int x, int y, int width, int tall, string style)
             {
                 // What programs send is shown as sent: an "&" is not the mark of a shortcut key.
-                var label = new Label { UseMnemonic = false, Text = text, ForeColor = color, BackColor = background, TextAlign = ContentAlignment.TopLeft };
+                var label = new Label { UseMnemonic = false, Text = text, TextAlign = ContentAlignment.TopLeft };
+                label.StyleClasses.Add (style);
                 label.SetBounds (x, y, width, tall);
                 card.Controls.Add (label);
                 return label;
             }
 
-            var title = Text (notification.Summary.Length > 0 ? notification.Summary : notification.App, 10, 8, Width - 50, 20, Color.White);
-            var body = Text (notification.Body, 10, 30, Width - 20, CardHeight - 34, Color.FromArgb (0xd1, 0xd5, 0xdb));
-            var dismiss = new Button { Text = "×", ForeColor = Color.White, BackColor = background };
-            dismiss.SetBounds (Width - 34, 6, 26, 24);
+            var title = Text (notification.Summary.Length > 0 ? notification.Summary : notification.App, 16, 12, Width - 58, 20, "heading");
+            var body = Text (notification.Body, 16, 34, Width - 32, CardHeight - 40, "muted");
+            var dismiss = new GlyphButton (Glyph.Close);
+            dismiss.SetBounds (Width - 38, 8, 28, 26);
             dismiss.Click += (_, _) => Remove (notification.Id, NotificationClosed.Dismissed);
             card.Controls.Add (dismiss);
 
-            var x = 10;
+            var x = 12;
             foreach (var (key, label) in notification.Actions.Where (a => a.Key != "default")) {
-                var button = new Button { Text = TaskList.Verbatim (label), ForeColor = Color.White, BackColor = Color.FromArgb (0x37, 0x41, 0x51) };
-                button.SetBounds (x, CardHeight - 4, 108, ActionHeight - 4);
+                var button = new Button { Text = TaskList.Verbatim (label) };
+                button.StyleClasses.Add ("action");
+                button.SetBounds (x, CardHeight - 6, 106, ActionHeight - 2);
                 button.Click += (_, _) => Choose (notification.Id, key);
                 card.Controls.Add (button);
-                x += 114;
+                x += 112;
             }
 
             // A click on the text does what the notification is for, if it says, and dismisses it.

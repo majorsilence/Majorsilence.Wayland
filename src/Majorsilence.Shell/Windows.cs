@@ -26,5 +26,8 @@ namespace Majorsilence.Shell
 
         /// <summary>Shows another workspace, from 0.</summary>
         void SwitchWorkspace (int workspace);
+
+        /// <summary>Ends the session, once the windows have closed.</summary>
+        void LogOut ();
     }
 }
