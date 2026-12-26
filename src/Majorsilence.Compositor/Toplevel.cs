@@ -116,6 +116,14 @@ namespace Majorsilence.Compositor
             }
         }
 
+        /// <summary>Where it is on the output, title bar and all.</summary>
+        public SKRectI Bounds {
+            get {
+                var contents = Contents;
+                return new SKRectI (contents.Left, contents.Top - BarHeight, contents.Right, contents.Bottom);
+            }
+        }
+
         /// <summary>What of the frame around the window is at a point of the output.</summary>
         public (FramePart Part, XdgToplevelResizeEdge Edges) FrameAt (double x, double y)
             => Decorated ? TitleBar.At (Contents, x, y, resizable: !_maximized) : default;

@@ -11,6 +11,32 @@ namespace Majorsilence.Compositor
         // Captures that wait for the screen to change.
         private readonly List<Capture> _waiting = new ();
 
+        /// <summary>
+        /// A copy of what is on the output, without the pointer: all of it, or the active window and its title
+        /// bar. Null if a window was wanted and there is none. The caller owns it.
+        /// </summary>
+        public SKBitmap? Snapshot (bool window)
+        {
+            var region = SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height);
+            if (window) {
+                if (Active is not { } active)
+                    return null;
+
+                var bounds = active.Bounds;
+                var scale = (float) Output.Scale;
+                region = SKRectI.Intersect (region, SKRectI.Round (new SKRect (bounds.Left * scale, bounds.Top * scale, bounds.Right * scale, bounds.Bottom * scale)));
+                if (region.Width <= 0 || region.Height <= 0)
+                    return null;
+            }
+
+            using var whole = NewPicture (Output.Pixels);
+            Render (whole, cursor: false);
+            var taken = new SKBitmap (new SKImageInfo (region.Width, region.Height, whole.ColorType, whole.AlphaType));
+            using var canvas = new SKCanvas (taken);
+            canvas.DrawBitmap (whole, -region.Left, -region.Top, SKSamplingOptions.Default);
+            return taken;
+        }
+
         private void BindScreencopy (ZwlrScreencopyManagerV1 manager)
         {
             manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (Picture.Width, Picture.Height));

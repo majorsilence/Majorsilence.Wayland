@@ -123,7 +123,8 @@ namespace Majorsilence.Shell
 
             Label Text (string text, int x, int y, int width, int tall, Color color)
             {
-                var label = new Label { Text = text, ForeColor = color, BackColor = background, TextAlign = ContentAlignment.TopLeft };
+                // What programs send is shown as sent: an "&" is not the mark of a shortcut key.
+                var label = new Label { UseMnemonic = false, Text = text, ForeColor = color, BackColor = background, TextAlign = ContentAlignment.TopLeft };
                 label.SetBounds (x, y, width, tall);
                 card.Controls.Add (label);
                 return label;
@@ -138,7 +139,7 @@ namespace Majorsilence.Shell
 
             var x = 10;
             foreach (var (key, label) in notification.Actions.Where (a => a.Key != "default")) {
-                var button = new Button { Text = label, ForeColor = Color.White, BackColor = Color.FromArgb (0x37, 0x41, 0x51) };
+                var button = new Button { Text = TaskList.Verbatim (label), ForeColor = Color.White, BackColor = Color.FromArgb (0x37, 0x41, 0x51) };
                 button.SetBounds (x, CardHeight - 4, 108, ActionHeight - 4);
                 button.Click += (_, _) => Choose (notification.Id, key);
                 card.Controls.Add (button);

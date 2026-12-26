@@ -49,6 +49,7 @@ const string usage = """
       H      minimize
       Tab    next window (Shift: the one before)
       1-9    show a workspace (Shift: send the window there)
+      Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window
       arrows snap the window to a half or quarter of the screen, or maximize it
       drag with the left button to move a window, with the right one to resize it
     """;
@@ -262,6 +263,20 @@ try {
             Console.Error.WriteLine ($"Could not start the terminal: {ex.Message}");
         }
     };
+
+    // In a window on another desktop, that desktop takes the pictures.
+    if (!nested) {
+        var home = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
+        var directories = Path.Combine (home, ".config", "user-dirs.dirs");
+        var folder = Screenshots.Folder (home, File.Exists (directories) ? File.ReadAllLines (directories) : []);
+        compositor.Bindings.Screenshot = window => {
+            if (compositor.Snapshot (window) is { } picture)
+                Screenshots.Save (picture, folder, DateTime.Now).ContinueWith (saved => {
+                    if (saved.Result is { } path)
+                        Screenshots.Announce (path);
+                }, TaskScheduler.Default);
+        };
+    }
 
     // This program again, as the lock screen.
     if (hardware is not null && Environment.ProcessPath is { } self)

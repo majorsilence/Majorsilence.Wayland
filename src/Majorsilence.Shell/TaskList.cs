@@ -71,7 +71,7 @@ namespace Majorsilence.Shell
             }
 
             foreach (var window in list.Windows) {
-                var button = Add (window.Title, window.Active, window.Urgent);
+                var button = Add (Verbatim (window.Title), window.Active, window.Urgent);
                 // Dimmed: it is open, but nowhere to be seen.
                 if (window.Minimized)
                     button.ForeColor = Away;
@@ -81,6 +81,9 @@ namespace Majorsilence.Shell
 
             Arrange ();
         }
+
+        /// <summary>For a button to show as it is: it would otherwise take an "&amp;" for the mark of a shortcut key.</summary>
+        public static string Verbatim (string text) => text.Replace ("&", "&&", StringComparison.Ordinal);
 
         private Button Add (string text, bool current, bool calling)
         {
