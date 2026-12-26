@@ -16,6 +16,9 @@ namespace Majorsilence.Compositor
         /// <summary>The windows of every workspace.</summary>
         public IEnumerable<Toplevel> AllToplevels => _workspaces.SelectMany (w => w);
 
+        /// <summary>The windows of one workspace, bottom first.</summary>
+        public IReadOnlyList<Toplevel> WindowsOn (int workspace) => _workspaces[workspace];
+
         /// <summary>Shows another workspace.</summary>
         public void SwitchWorkspace (int workspace)
         {

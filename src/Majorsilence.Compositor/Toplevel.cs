@@ -7,6 +7,7 @@ namespace Majorsilence.Compositor
     /// <summary>An <c>xdg_toplevel</c>: an application's window.</summary>
     internal sealed class Toplevel : ShellWindow
     {
+        private static int _made;
         private readonly Compositor _compositor;
         private readonly XdgToplevel _resource;
         private SKPointI _position;
@@ -46,6 +47,9 @@ namespace Majorsilence.Compositor
             resource.SetFullscreen += _ => Change (ref _fullscreen, true);
             resource.UnsetFullscreen += () => Change (ref _fullscreen, false);
         }
+
+        /// <summary>Which window this is, for as long as it lives; later ones have higher numbers.</summary>
+        public int Id { get; } = Interlocked.Increment (ref _made);
 
         public string Title { get; private set; } = string.Empty;
 

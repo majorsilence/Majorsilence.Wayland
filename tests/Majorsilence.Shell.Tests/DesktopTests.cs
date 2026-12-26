@@ -76,5 +76,79 @@ namespace Majorsilence.Shell.Tests
             Assert.Equal (new[] { "Text Viewer" }, started);
             Assert.Empty (host.Failures);
         }
+
+        [Fact]
+        public void ThePanelListsTheWindowsAndSwitchesBetweenThemAndTheWorkspaces ()
+        {
+            using var host = new CompositorHost (800, 600);
+            using var link = new Disposer (host);
+            using var backend = new WaylandPlatformBackend (host.ConnectWindows);
+            Platform.Backend = backend;
+            backend.Initialize ();
+
+            using var desktop = new Desktop (Color.Black, null, () => [], _ => { }, windows: link.Link);
+            desktop.Show ();
+            var tasks = desktop.Tasks!;
+
+            void Until (Func<bool> condition)
+            {
+                var clock = Stopwatch.StartNew ();
+                while (!condition ()) {
+                    Assert.True (clock.Elapsed < TimeSpan.FromSeconds (10), "Timed out.");
+                    backend.DoEvents ();
+                    Thread.Sleep (5);
+                }
+            }
+
+            void Click (Majorsilence.Forms.Button button)
+            {
+                var at = button.PointToScreen (new System.Drawing.Point (button.Width / 2, button.Height / 2));
+                var from = desktop.Panel.PointToScreen (System.Drawing.Point.Empty);
+                host.Do (compositor => {
+                    // The panel is at the top left of the output.
+                    compositor.Seat.PointerMoved (at.X - from.X, at.Y - from.Y);
+                    compositor.Seat.PointerButton (Left, true);
+                    compositor.Seat.PointerButton (Left, false);
+                });
+            }
+
+            Majorsilence.Forms.Form Window (string title)
+            {
+                var form = new Majorsilence.Forms.Form { Text = title, Size = new System.Drawing.Size (200, 150) };
+                form.Show ();
+                return form;
+            }
+
+            Until (() => tasks.Workspaces.Count == 4);
+            Assert.Empty (tasks.Windows);
+
+            using var first = Window ("First");
+            Until (() => tasks.Windows.Count == 1);
+            using var second = Window ("Second");
+            Until (() => tasks.Windows.Count == 2);
+            Assert.Equal (["First", "Second"], link.Link.Current.Windows.Select (w => w.Title));
+            Assert.True (link.Link.Current.Windows[1].Active);
+
+            // Listed in the order they opened, whichever is on top.
+            Click (tasks.Windows[link.Link.Current.Windows[0].Id]);
+            Until (() => link.Link.Current.Windows[0].Active);
+            Assert.Equal (["First", "Second"], link.Link.Current.Windows.Select (w => w.Title));
+
+            Until (() => tasks.Workspaces[1].Width > 0);
+            Click (tasks.Workspaces[1]);
+            Until (() => link.Link.Current.Workspace == 1 && tasks.Windows.Count == 0);
+            Assert.Equal (1, link.Link.Current.Occupied);
+
+            Click (tasks.Workspaces[0]);
+            Until (() => tasks.Windows.Count == 2);
+        }
+
+        // Made and unmade on the compositor's thread, before the compositor goes.
+        private sealed class Disposer (CompositorHost host) : IDisposable
+        {
+            public Majorsilence.Compositor.PanelLink Link { get; } = host.Invoke (() => new Majorsilence.Compositor.PanelLink (host.Compositor));
+
+            public void Dispose () => host.Do (_ => Link.Dispose ());
+        }
     }
 }

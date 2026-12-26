@@ -1,0 +1,134 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using Majorsilence.Shell;
+using Majorsilence.Wayland.Server;
+
+namespace Majorsilence.Compositor
+{
+    /// <summary>
+    /// What the panel, on its own thread, knows of the windows and can ask of them. Make and dispose it on the
+    /// compositor's thread.
+    /// </summary>
+    internal sealed partial class PanelLink : IWindowList, IDisposable
+    {
+        private readonly Compositor _compositor;
+        private readonly ConcurrentQueue<Action> _asked = new ();
+        private readonly Lock _closing = new ();
+        private readonly WaylandDescriptorSource _source;
+        private readonly int _wake;
+        private volatile WindowList _current = new (0, 0, []);
+        private bool _closed;
+
+        public PanelLink (Compositor compositor)
+        {
+            _compositor = compositor;
+            // EFD_CLOEXEC | EFD_NONBLOCK
+            _wake = EventDescriptor (0, 0x80000 | 0x800);
+            if (_wake < 0)
+                throw new IOException ($"eventfd failed: error {Marshal.GetLastPInvokeError ()}");
+            _source = compositor.Server.WatchDescriptor (_wake, WaylandDescriptorEvents.Readable, _ => Answer ());
+            compositor.Presented += Look;
+            Look ();
+        }
+
+        public WindowList Current => _current;
+
+        public event Action? Changed;
+
+        public void Activate (int id) => Ask (() => {
+            if (_compositor.IsLocked || _compositor.Toplevels.Find (w => w.Id == id) is not { } window)
+                return;
+
+            _compositor.DismissGrab ();
+            _compositor.Activate (window);
+        });
+
+        public void SwitchWorkspace (int workspace) => Ask (() => {
+            if (!_compositor.IsLocked)
+                _compositor.SwitchWorkspace (workspace);
+        });
+
+        public void Dispose ()
+        {
+            lock (_closing) {
+                if (_closed)
+                    return;
+
+                _closed = true;
+                _compositor.Presented -= Look;
+                _source.Dispose ();
+                _ = Close (_wake);
+            }
+        }
+
+        private void Ask (Action action)
+        {
+            lock (_closing) {
+                if (_closed)
+                    return;
+
+                _asked.Enqueue (action);
+                ulong one = 1;
+                _ = Write (_wake, in one, sizeof (ulong));
+            }
+        }
+
+        private void Answer ()
+        {
+            _ = Read (_wake, out _, sizeof (ulong));
+            while (_asked.TryDequeue (out var action))
+                action ();
+        }
+
+        // Every change to the windows is followed by a frame. Most frames change nothing, and cost nothing here.
+        private void Look ()
+        {
+            var occupied = 0;
+            for (var i = 0; i < Compositor.WorkspaceCount; i++)
+                occupied |= _compositor.WindowsOn (i).Count > 0 ? 1 << i : 0;
+
+            var windows = _compositor.Toplevels;
+            var last = _current;
+            if (last.Workspace == _compositor.Workspace && last.Occupied == occupied && Same (windows, last.Windows))
+                return;
+
+            _current = new WindowList (_compositor.Workspace, occupied, Listed (windows));
+            Changed?.Invoke ();
+        }
+
+        // Apart from Look, which would otherwise allocate for this on every frame.
+        private static OpenWindow[] Listed (List<Toplevel> windows)
+            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1])).OrderBy (w => w.Id).ToArray ();
+
+        private static bool Same (List<Toplevel> windows, IReadOnlyList<OpenWindow> listed)
+        {
+            if (windows.Count != listed.Count)
+                return false;
+
+            for (var i = 0; i < windows.Count; i++) {
+                var (window, found) = (windows[i], false);
+                for (var j = 0; j < listed.Count && !found; j++)
+                    found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1);
+                if (!found)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static string Name (Toplevel window)
+            => window.Title.Length > 0 ? window.Title : window.AppId.Length > 0 ? window.AppId : "Window";
+
+        [LibraryImport ("libc", EntryPoint = "eventfd", SetLastError = true)]
+        private static partial int EventDescriptor (uint initial, int flags);
+
+        [LibraryImport ("libc", EntryPoint = "write")]
+        private static partial nint Write (int fd, in ulong value, nint count);
+
+        [LibraryImport ("libc", EntryPoint = "read")]
+        private static partial nint Read (int fd, out ulong value, nint count);
+
+        [LibraryImport ("libc", EntryPoint = "close")]
+        private static partial int Close (int fd);
+    }
+}

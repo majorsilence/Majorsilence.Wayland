@@ -58,6 +58,7 @@ publish/compositor/Majorsilence.Compositor --hardware    # from a text console
 ```
 
 It needs `libicu`, as the desktop distributions have it, for the clock and names in your language.
+The panel has a button for each workspace and each window on it, to switch with the mouse.
 `--no-desktop` leaves the panel and wallpaper out, and `--desktop-only` shows them on another compositor that
 has the layer shell.
 

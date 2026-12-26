@@ -13,11 +13,11 @@ namespace Majorsilence.Compositor
         private volatile bool _closing;
 
         /// <summary>Starts it. The compositor must be dispatching soon after, to answer it.</summary>
-        public void Start (string display, Color color, string? image, string terminal)
+        public void Start (string display, Color color, string? image, string terminal, IWindowList? windows)
         {
             _thread = new Thread (() => {
                 try {
-                    DesktopSession.Run (display, color, image, terminal, "--lock");
+                    DesktopSession.Run (display, color, image, terminal, "--lock", windows);
                 } catch (Exception ex) {
                     // Whatever went wrong with the panel, the windows stay. At the end it is only our going away.
                     if (!_closing)

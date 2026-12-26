@@ -1,0 +1,29 @@
+namespace Majorsilence.Shell
+{
+    /// <summary>An open window, as the panel lists it.</summary>
+    internal sealed record OpenWindow (int Id, string Title, bool Active);
+
+    /// <summary>What the panel shows of the compositor's windows.</summary>
+    /// <param name="Workspace">The workspace on screen, from 0.</param>
+    /// <param name="Occupied">A bit for every workspace with a window on it.</param>
+    /// <param name="Windows">Those of the workspace on screen, in the order they opened.</param>
+    internal sealed record WindowList (int Workspace, int Occupied, IReadOnlyList<OpenWindow> Windows);
+
+    /// <summary>
+    /// The compositor's windows, for a panel in the same program. Everything here may be used from any thread.
+    /// </summary>
+    internal interface IWindowList
+    {
+        /// <summary>As it is now.</summary>
+        WindowList Current { get; }
+
+        /// <summary>Raised, on the compositor's thread, when <see cref="Current"/> is another one.</summary>
+        event Action? Changed;
+
+        /// <summary>Raises a window and gives it the keyboard; nothing if it has gone.</summary>
+        void Activate (int id);
+
+        /// <summary>Shows another workspace, from 0.</summary>
+        void SwitchWorkspace (int workspace);
+    }
+}

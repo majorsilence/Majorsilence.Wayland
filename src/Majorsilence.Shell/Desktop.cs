@@ -17,11 +17,14 @@ namespace Majorsilence.Shell
         private readonly Action<DesktopEntry> _start;
 
         private readonly Action? _lock;
+        private readonly IWindowList? _windows;
 
         /// <param name="lockScreen">Locks the screen; without it there is no button for that.</param>
+        /// <param name="windows">Without it the panel lists no windows or workspaces.</param>
         public Desktop (Color color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
-            Action? lockScreen = null)
+            Action? lockScreen = null, IWindowList? windows = null)
         {
+            _windows = windows;
             _lock = lockScreen;
             _applications = applications;
             _start = start;
@@ -32,6 +35,9 @@ namespace Majorsilence.Shell
         public Form Wallpaper { get; }
 
         public Form Panel { get; }
+
+        /// <summary>The workspaces and open windows on the panel, if it has them.</summary>
+        public TaskList? Tasks { get; private set; }
 
         /// <summary>The launcher, while it is open.</summary>
         public Launcher? Launcher { get; private set; }
@@ -110,6 +116,14 @@ namespace Majorsilence.Shell
             timer.Tick += (_, _) => Tick ();
             timer.Start ();
             form.FormClosed += (_, _) => timer.Dispose ();
+            // First, so that it takes what room the others leave.
+            if (_windows is { } windows) {
+                var tasks = new TaskList (windows) { Dock = DockStyle.Fill, BackColor = form.BackColor };
+                form.Controls.Add (tasks);
+                form.FormClosed += (_, _) => tasks.Detach ();
+                Tasks = tasks;
+            }
+
             form.Controls.Add (applications);
             form.Controls.Add (clock);
             if (_lock is not null) {

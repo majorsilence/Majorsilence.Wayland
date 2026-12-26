@@ -16,7 +16,9 @@ namespace Majorsilence.Shell
         /// <param name="display">The compositor's socket, which whatever is started from here is given too.</param>
         /// <param name="terminal">The terminal for applications that need one.</param>
         /// <param name="lockArgument">What makes this program the lock screen when started again.</param>
-        public static void Run (string display, Color color, string? image, string terminal, string lockArgument)
+        /// <param name="windows">The compositor's windows, for a panel to list; none on another compositor.</param>
+        public static void Run (string display, Color color, string? image, string terminal, string lockArgument,
+            IWindowList? windows = null)
         {
             HarfBuzz.BindToItself ();
             WaylandApplication.Use (display);
@@ -26,7 +28,7 @@ namespace Majorsilence.Shell
                 ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display)
                 : null;
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
-                entry => Start (entry.StartInfo (terminal), display), lockScreen);
+                entry => Start (entry.StartInfo (terminal), display), lockScreen, windows);
             desktop.Wallpaper.Show ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);

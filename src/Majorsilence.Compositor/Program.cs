@@ -194,8 +194,10 @@ try {
         }
     };
 
-    if (desktopWanted ?? (nested || direct || logind))
-        desktop.Start (socket, color, wallpaper, terminal);
+    var withDesktop = desktopWanted ?? (nested || direct || logind);
+    using var panel = withDesktop ? new PanelLink (compositor) : null;
+    if (withDesktop)
+        desktop.Start (socket, color, wallpaper, terminal, panel);
     using var program = run is null ? null : Start (run, socket);
 
     if (outer is null) {
