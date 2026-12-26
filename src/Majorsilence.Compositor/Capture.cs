@@ -81,7 +81,7 @@ namespace Majorsilence.Compositor
 
                 // Drawn afresh: current, and with or without the pointer as asked.
                 using var picture = new SKBitmap (Picture.Info);
-                Paint (picture, capture.Cursor);
+                Render (picture, capture.Cursor);
                 var source = (byte*) picture.GetPixels ();
                 var row = region.Width * 4;
                 for (var y = 0; y < region.Height; y++)

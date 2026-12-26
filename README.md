@@ -33,6 +33,7 @@ dotnet run --project src/Majorsilence.Compositor -c Release -- --hardware --run 
 dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
 build/vm/run.sh publish/compositor/Majorsilence.Compositor publish/vm             # pictures land in publish/vm
 build/vm/run.sh --logind publish/compositor/Majorsilence.Compositor publish/vm    # with a logind session
+build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm       # with a GPU, through virgl
 ```
 
 | Project | What it is |
@@ -41,7 +42,7 @@ build/vm/run.sh --logind publish/compositor/Majorsilence.Compositor publish/vm  
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell`, composited in memory |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -70,8 +71,14 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 
 With a render node (`/dev/dri/renderD*`) and Mesa's GBM, EGL and OpenGL ES libraries, the compositor offers
 `linux-dmabuf`, so OpenGL and Vulkan programs draw on the graphics card. Each frame they hand over is copied
-back once and composited in memory like any other. `--no-gpu` turns this off, and programs then draw in
-software. This is about programs using the system's own Wayland libraries; the windowing layer here draws
+back once and composited in memory like any other.
+
+On hardware (`--hardware`, `--direct`) the card that drives the monitor also does the compositing, and the
+display controller shows its buffers directly: nothing is copied through the processor. Without such a card,
+and in the headless and nested modes, the picture is drawn in memory. A window is always composited, even one
+that fills the screen.
+
+`--no-gpu` turns all of this off, and programs then draw in software. This is about programs using the system's own Wayland libraries; the windowing layer here draws
 into shared memory.
 
 ## X11 programs

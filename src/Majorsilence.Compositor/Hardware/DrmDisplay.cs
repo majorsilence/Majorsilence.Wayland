@@ -3,8 +3,9 @@ using SkiaSharp;
 namespace Majorsilence.Compositor.Hardware
 {
     /// <summary>
-    /// One monitor at its preferred mode, showing a picture through a pair of buffers that are flipped between
-    /// frames. Which monitor, of those connected to the card, changes as they come and go.
+    /// One monitor at its preferred mode, flipping between buffers from frame to frame: ones the GPU draws on,
+    /// or, without a GPU, a pair in memory that the picture is copied into. Which monitor, of those connected
+    /// to the card, changes as they come and go.
     /// </summary>
     internal sealed unsafe class DrmDisplay : IDisposable
     {
@@ -20,10 +21,17 @@ namespace Majorsilence.Compositor.Hardware
         private int _front;
         private bool _flipping;
         private bool _suspended;
-        private SKBitmap? _waiting;
+        // There is something newer to show than what was last sent.
+        private bool _waiting;
+        private EglGpu? _gpu;
+        private EglGpu.Screen? _screen;
+        private readonly Dictionary<nint, uint> _framebuffers = new ();
+        // The GPU buffer on the monitor, and the one on its way there.
+        private nint _shown, _sent;
 
-        private DrmDisplay (ISession session, int card, Monitor monitor)
+        private DrmDisplay (ISession session, int card, string cardPath, Monitor monitor)
         {
+            CardPath = cardPath;
             _session = session;
             _card = card;
             _monitor = monitor;
@@ -44,6 +52,15 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>Readable when <see cref="Dispatch"/> has something to do.</summary>
         public int Descriptor => _card;
 
+        /// <summary>The card's device node, such as <c>/dev/dri/card0</c>.</summary>
+        public string CardPath { get; }
+
+        /// <summary>The picture to show, when it is drawn in memory.</summary>
+        public Func<SKBitmap>? Picture { get; set; }
+
+        /// <summary>Draws the next frame, when the GPU does.</summary>
+        public Action<SKCanvas>? Paint { get; set; }
+
         /// <summary>The first connected monitor on any graphics card.</summary>
         public static DrmDisplay Open (ISession session)
         {
@@ -55,7 +72,7 @@ namespace Majorsilence.Compositor.Hardware
                     continue;
 
                 if (Choose (Monitors (card), current: 0) is { } monitor) {
-                    var display = new DrmDisplay (session, card, monitor);
+                    var display = new DrmDisplay (session, card, path, monitor);
                     try {
                         display.Start ();
                         return display;
@@ -72,41 +89,166 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         /// <summary>
-        /// Puts a picture on the monitor. While the last one is still on its way, only the newest is kept, and
-        /// read when its turn comes.
+        /// Has the GPU draw what the monitor shows from now on. False if its buffers cannot be shown, leaving
+        /// things as they were.
         /// </summary>
-        public void Show (SKBitmap picture)
+        public bool TryUse (EglGpu gpu)
+        {
+            if (gpu.CreateScreen (Width, Height) is not { } screen)
+                return false;
+
+            (_gpu, _screen) = (gpu, screen);
+            // Black until there is something to show: the proof that such a buffer can be put on the monitor.
+            if (Draw (canvas => canvas.Clear (SKColors.Black)) is { } frame) {
+                if (SetMode (frame.Framebuffer)) {
+                    _shown = frame.Buffer;
+                    return true;
+                }
+            }
+
+            ReleaseScreen ();
+            SetMode (_buffers[_front].Framebuffer);
+            return false;
+        }
+
+        /// <summary>
+        /// Puts the newest picture on the monitor. While the last one is still on its way, this waits and then
+        /// shows whatever is newest by then.
+        /// </summary>
+        public void Show ()
         {
             if (_flipping || _suspended || _disconnected) {
-                _waiting = picture;
+                _waiting = true;
+                return;
+            }
+
+            if (_screen is not null) {
+                if (Draw (Paint!) is not { } frame)
+                    return;
+
+                if (Flip (frame.Framebuffer))
+                    _sent = frame.Buffer;
+                else
+                    _screen.Release (frame.Buffer);
                 return;
             }
 
             var back = _buffers[1 - _front];
-            Copy (picture, back);
-            var flip = new Drm.Flip { CrtcId = _monitor.Crtc, FramebufferId = back.Framebuffer, Flags = Drm.PageFlipEvent };
-            // Refused while the console is elsewhere; the next frame tries again.
-            _flipping = Native.TryControl (_card, Drm.PageFlip, &flip);
+            Copy (Picture!(), back);
+            Flip (back.Framebuffer);
+        }
+
+        // Refused while the console is elsewhere; the next frame tries again.
+        private bool Flip (uint framebuffer)
+        {
+            var flip = new Drm.Flip { CrtcId = _monitor.Crtc, FramebufferId = framebuffer, Flags = Drm.PageFlipEvent };
+            return _flipping = Native.TryControl (_card, Drm.PageFlip, &flip);
+        }
+
+        // A frame drawn by the GPU, with the framebuffer that shows it.
+        private (nint Buffer, uint Framebuffer)? Draw (Action<SKCanvas> paint)
+        {
+            if (_screen!.Begin () is not { } canvas)
+                return null;
+
+            paint (canvas);
+            if (_screen.End () is not { } frame)
+                return null;
+
+            // The buffers come round again, and each needs only one.
+            if (!_framebuffers.TryGetValue (frame.Buffer, out var framebuffer)) {
+                if (Register (frame) is not { } added) {
+                    _screen.Release (frame.Buffer);
+                    return null;
+                }
+
+                _framebuffers[frame.Buffer] = framebuffer = added;
+            }
+
+            return (frame.Buffer, framebuffer);
+        }
+
+        private uint? Register (EglGpu.Frame frame)
+        {
+            var framebuffer = new Drm.Framebuffer2 { Width = frame.Width, Height = frame.Height, Format = frame.Format };
+            for (var i = 0; i < 4; i++) {
+                framebuffer.Handles[i] = frame.Handles[i];
+                framebuffer.Pitches[i] = frame.Pitches[i];
+                framebuffer.Offsets[i] = frame.Offsets[i];
+            }
+
+            // How it is tiled is said outright when the driver can take that, and otherwise left to it.
+            if (frame.Modifier != DrmFormat.ImplicitModifier) {
+                var explicitly = framebuffer;
+                explicitly.Flags = Drm.WithModifiers;
+                for (var i = 0; i < 4; i++)
+                    explicitly.Modifiers[i] = frame.Handles[i] != 0 ? frame.Modifier : 0;
+                if (Native.TryControl (_card, Drm.AddFramebuffer2, &explicitly))
+                    return explicitly.Id;
+            }
+
+            return Native.TryControl (_card, Drm.AddFramebuffer2, &framebuffer) ? framebuffer.Id : null;
+        }
+
+        // Forgets the GPU's buffers. Whatever of theirs is on the monitor goes dark.
+        private void ForgetFrames (EglGpu.Screen screen)
+        {
+            foreach (var id in _framebuffers.Values) {
+                var framebuffer = id;
+                Native.TryControl (_card, Drm.RemoveFramebuffer, &framebuffer);
+            }
+
+            _framebuffers.Clear ();
+            (_shown, _sent) = (0, 0);
+            screen.Dispose ();
+        }
+
+        /// <summary>
+        /// Puts back what was on the monitor and lets go of the GPU, which must be done before the GPU is.
+        /// </summary>
+        public void ReleaseScreen ()
+        {
+            if (_screen is not { } screen)
+                return;
+
+            Restore ();
+            _screen = null;
+            _gpu = null;
+            _flipping = false;
+            ForgetFrames (screen);
+        }
+
+        private void Restore ()
+        {
+            if (_previous.ModeValid == 0)
+                return;
+
+            var connector = _previousConnector;
+            var previous = _previous;
+            previous.Connectors = (ulong) &connector;
+            previous.ConnectorCount = 1;
+            Native.TryControl (_card, Drm.SetCrtc, &previous);
         }
 
         /// <summary>Another console has the monitor: nothing is sent to it until <see cref="Resume"/>.</summary>
         public void Suspend () => _suspended = true;
 
         /// <summary>The monitor is ours again, in whatever mode it was left.</summary>
-        public void Resume (SKBitmap picture)
+        public void Resume ()
         {
             _suspended = false;
             // A flip that was under way when it went may never be reported.
             _flipping = false;
-            _waiting = null;
-            Apply (picture);
+            _waiting = false;
+            Apply ();
         }
 
         /// <summary>
         /// Looks again at what is connected, after a change. An external monitor is preferred to a built-in one,
         /// and otherwise the one in use is kept. With none connected, nothing is shown until one is.
+        /// <see cref="Apply"/> then shows the picture, once there is one of the monitor's size.
         /// </summary>
-        public void Rescan (SKBitmap picture)
+        public void Rescan ()
         {
             if (Choose (Monitors (_card), _monitor.Connector) is not { } monitor) {
                 _disconnected = true;
@@ -121,18 +263,23 @@ namespace Majorsilence.Compositor.Hardware
             _monitor = monitor;
             _disconnected = false;
             _flipping = false;
-            _waiting = null;
-            if (resized) {
-                for (var i = 0; i < _buffers.Length; i++) {
-                    Release (_buffers[i]);
-                    _buffers[i] = Create ();
-                }
+            _waiting = false;
+            if (!resized)
+                return;
 
-                _front = 0;
+            for (var i = 0; i < _buffers.Length; i++) {
+                Release (_buffers[i]);
+                _buffers[i] = Create ();
             }
 
-            if (!_suspended)
-                Apply (picture);
+            _front = 0;
+            if (_screen is { } old) {
+                var gpu = _gpu!;
+                ForgetFrames (old);
+                _screen = gpu.CreateScreen (Width, Height);
+                if (_screen is null)
+                    Console.Error.WriteLine ($"The GPU cannot draw at {Width}x{Height}.");
+            }
         }
 
         /// <summary>Of the monitors there are, the one to use.</summary>
@@ -150,13 +297,31 @@ namespace Majorsilence.Compositor.Hardware
                 ?? Find (m => m.Connector == current) ?? Find (_ => true);
         }
 
-        // Sets the mode afresh and shows the picture: the monitor may have been anyone's in the meantime.
-        private void Apply (SKBitmap picture)
+        /// <summary>Sets the mode afresh and shows the picture: the monitor may have been anyone's in the meantime.</summary>
+        public void Apply ()
         {
-            if (_disconnected)
+            if (_disconnected || _suspended)
                 return;
 
-            Copy (picture, _buffers[_front]);
+            // Setting the mode overtakes any flip still on its way, whose report is then not wanted.
+            (_flipping, _waiting) = (false, false);
+            if (_screen is not null) {
+                var (shown, sent) = (_shown, _sent);
+                if (Draw (Paint!) is not { } frame)
+                    return;
+
+                if (!SetMode (frame.Framebuffer))
+                    Console.Error.WriteLine (Native.Error ($"Setting the mode of {Name}").Message);
+                (_shown, _sent) = (frame.Buffer, 0);
+                if (shown != 0)
+                    _screen.Release (shown);
+                if (sent != 0)
+                    _screen.Release (sent);
+                return;
+            }
+
+            // Also what is left if the GPU could not follow to a new size.
+            Copy (Picture!(), _buffers[_front]);
             if (!SetMode (_buffers[_front].Framebuffer))
                 Console.Error.WriteLine (Native.Error ($"Setting the mode of {Name}").Message);
         }
@@ -180,10 +345,18 @@ namespace Majorsilence.Compositor.Hardware
 
                 if (type == Drm.FlipComplete && _flipping) {
                     _flipping = false;
-                    _front = 1 - _front;
-                    if (_waiting is { } next) {
-                        _waiting = null;
-                        Show (next);
+                    if (_screen is null) {
+                        _front = 1 - _front;
+                    } else {
+                        // The one it replaced can be drawn on again.
+                        if (_shown != 0)
+                            _screen.Release (_shown);
+                        (_shown, _sent) = (_sent, 0);
+                    }
+
+                    if (_waiting) {
+                        _waiting = false;
+                        Show ();
                     }
                 }
 
@@ -193,13 +366,7 @@ namespace Majorsilence.Compositor.Hardware
 
         public void Dispose ()
         {
-            if (_previous.ModeValid != 0) {
-                var connector = _previousConnector;
-                var previous = _previous;
-                previous.Connectors = (ulong) &connector;
-                previous.ConnectorCount = 1;
-                Native.TryControl (_card, Drm.SetCrtc, &previous);
-            }
+            Restore ();
 
             foreach (var buffer in _buffers)
                 Release (buffer);

@@ -117,8 +117,9 @@ try {
     using var hardware = direct || logind
         ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale, useGpu)
         : null;
-    var gpu = useGpu ? EglGpu.TryCreate () : null;
-    if (useGpu && gpu is null)
+    // On hardware the backend has already seen to it.
+    var gpu = useGpu && hardware is null ? EglGpu.TryCreate () : null;
+    if (useGpu && hardware is null && gpu is null)
         Console.Error.WriteLine ("No usable GPU: applications will draw in software.");
     using var owned = hardware is null ? new Compositor (width, height, scale, gpu) : null;
     var compositor = hardware?.Compositor ?? owned!;

@@ -60,9 +60,9 @@ namespace Majorsilence.Compositor.Tests
             private readonly Dictionary<string, (uint Name, uint Version)> _globals = new ();
             private readonly WlRegistry _registry;
 
-            public Client (Func<IGpu?>? gpu)
+            public Client (Func<IGpu?>? gpu, bool composeOnGpu = false)
             {
-                Host = new CompositorHost (gpu: gpu);
+                Host = new CompositorHost (gpu: gpu, composeOnGpu: composeOnGpu);
                 Connection = Host.Connect ();
                 _registry = Connection.Display.GetRegistry ();
                 _registry.Global += (name, iface, version) => _globals[iface] = (name, version);
@@ -83,6 +83,14 @@ namespace Majorsilence.Compositor.Tests
                 surface.Commit ();
                 Connection.Roundtrip ();
                 return surface;
+            }
+
+            public WlBuffer Buffer (SharedMemory memory, int size, WlShmFormat format)
+            {
+                var pool = _registry.Bind<WlShm> (_globals["wl_shm"].Name, 1).CreatePool (memory.Descriptor, memory.Size);
+                var buffer = pool.CreateBuffer (0, size, size, size * 4, format);
+                pool.Destroy ();
+                return buffer;
             }
 
             public void Show (WlSurface surface, WlBuffer buffer)
@@ -250,15 +258,22 @@ namespace Majorsilence.Compositor.Tests
             Assert.Equal (new ushort[] { 0, 1 }, indices);
         }
 
-        [Fact]
-        public unsafe void ARealGraphicsCardImportsWhatItAllocated ()
+        private static void NeedsAGraphicsCard ()
         {
-            using (var probe = EglGpu.TryCreate ())
-                if (probe is null)
-                    Assert.Skip ("No usable GPU here.");
+            using var probe = EglGpu.TryCreate ();
+            if (probe is null || !probe.TryStartDrawing ())
+                Assert.Skip ("No usable GPU here.");
+        }
+
+        [Theory]
+        [InlineData (false)]
+        [InlineData (true)]
+        public unsafe void ARealGraphicsCardImportsWhatItAllocated (bool composeOnGpu)
+        {
+            NeedsAGraphicsCard ();
 
             EglGpu? gpu = null;
-            using var client = new Client (() => gpu = EglGpu.TryCreate ());
+            using var client = new Client (() => gpu = EglGpu.TryCreate (), composeOnGpu);
             using var node = new FileStream (gpu!.Path, FileMode.Open, FileAccess.ReadWrite);
             var device = gbm_create_device ((int) node.SafeFileHandle.DangerousGetHandle ());
             // Linear, so that it can be painted from here.
@@ -283,6 +298,25 @@ namespace Majorsilence.Compositor.Tests
             using var closing = new SafeFileHandle (descriptor, ownsHandle: true);
             gbm_bo_destroy (buffer);
             gbm_device_destroy (device);
+        }
+
+        [Fact]
+        public void SharedMemoryIsDrawnByTheGpuAsItIsInMemory ()
+        {
+            NeedsAGraphicsCard ();
+            using var client = new Client (EglGpu.TryCreate, composeOnGpu: true);
+            var surface = client.Window ();
+            // Half see-through white, over the desktop's colour.
+            using var veil = Solid (8, 8, 0x80808080);
+            using var red = Solid (8, 8, 0x00ff0000);
+
+            client.Show (surface, client.Buffer (veil, 8, WlShmFormat.Argb8888));
+            client.Shows (7, 7, new SKColor (0x99, 0xa0, 0xaa));
+
+            // The same surface again: what was uploaded for it must not be shown once more.
+            client.Show (surface, client.Buffer (red, 8, WlShmFormat.Xrgb8888));
+            client.Shows (7, 7, SKColors.Red);
+            client.Shows (20, 20, new SKColor (0x33, 0x41, 0x55));
         }
 
         [LibraryImport ("libgbm.so.1")]

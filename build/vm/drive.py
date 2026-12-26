@@ -1,7 +1,11 @@
 # Types at the virtual machine started by run.sh, moves its pointer and takes pictures of its screen.
 import json, os, re, socket, sys, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vnc
+
 out, mode = sys.argv[1], sys.argv[2]
+gpu = "gpu" in sys.argv[3:]
 serial = os.path.join(out, "serial.log")
 
 connection = socket.socket(socket.AF_UNIX)
@@ -60,6 +64,9 @@ def button(down, name="left"):
 
 def picture(name, head=0):
     time.sleep(0.7)
+    if gpu:
+        vnc.screen(os.path.join(out, f"vnc{head}"), os.path.join(out, name))
+        return
     command("screendump", filename=os.path.join(out, name), format="png", device="gpu", head=head)
 
 
@@ -86,6 +93,7 @@ while time.time() < wait_for_start:
     time.sleep(0.2)
 time.sleep(2)
 picture("started.png")
+wait_for("Drawing on the GPU" if gpu else "Drawing in memory")
 
 text("echo typed-ok > /dev/ttys")
 tap("backspace")
@@ -93,6 +101,16 @@ tap("s", "shift")
 tap("0")
 tap("ret")
 wait_for("typed-ok")
+
+if gpu:
+    # A program drawing with OpenGL, which gives the compositor its buffers on the card. It opens over the
+    # terminal; the compositor's shortcut closes it again.
+    text("/opt/egl")
+    tap("ret")
+    time.sleep(5)
+    picture("egl.png")
+    tap("q", "meta_l")
+    time.sleep(1)
 
 # Drag the window by its title bar, then its bottom right corner.
 point(200, 12)

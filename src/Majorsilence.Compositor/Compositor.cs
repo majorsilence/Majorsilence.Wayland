@@ -25,13 +25,16 @@ namespace Majorsilence.Compositor
         private bool _frameScheduled;
         private int _placed;
 
-        public Compositor (int width = 1280, int height = 720, int scale = 1, IGpu? gpu = null)
+        private SKBitmap _picture;
+        private bool _stale;
+
+        public Compositor (int width = 1280, int height = 720, int scale = 1, IGpu? gpu = null, bool composeOnGpu = false)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
             Output = new Output (width, height, scale);
-            Picture = new SKBitmap (new SKImageInfo (checked (width * scale), checked (height * scale), SKColorType.Bgra8888, SKAlphaType.Premul));
+            _picture = new SKBitmap (new SKImageInfo (checked (width * scale), checked (height * scale), SKColorType.Bgra8888, SKAlphaType.Premul));
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
@@ -45,6 +48,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<ZwlrScreencopyManagerV1> (3, BindScreencopy);
             Server.CreateGlobal<ExtSessionLockManagerV1> (1, BindSessionLock);
             _gpu = gpu;
+            Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)
                 Server.CreateGlobal<ZwpLinuxDmabufV1> (4, BindDmabuf);
             WorkArea = SKRectI.Create (width, height);
@@ -68,7 +72,20 @@ namespace Majorsilence.Compositor
         public Output Output { get; }
 
         /// <summary>What is on the output, as of the last frame. Replaced when the output changes size.</summary>
-        public SKBitmap Picture { get; private set; }
+        public SKBitmap Picture {
+            get {
+                // Drawn on the GPU, it is only fetched when somebody wants it.
+                if (_stale) {
+                    _stale = false;
+                    Render (_picture, cursor: true);
+                }
+
+                return _picture;
+            }
+        }
+
+        /// <summary>What draws the picture when the GPU does, or null when it is drawn in memory.</summary>
+        public IGpuRenderer? Renderer { get; }
 
         /// <summary>The popups on screen, in the order they appeared.</summary>
         public List<Popup> Popups { get; } = new ();
@@ -199,8 +216,8 @@ namespace Majorsilence.Compositor
                 return;
 
             var picture = new SKBitmap (new SKImageInfo (checked (width * Output.Scale), checked (height * Output.Scale), SKColorType.Bgra8888, SKAlphaType.Premul));
-            Picture.Dispose ();
-            Picture = picture;
+            _picture.Dispose ();
+            _picture = picture;
             Output.Resize (width, height);
             foreach (var surface in _lock?.Surfaces ?? [])
                 surface.Configure ();
@@ -221,7 +238,7 @@ namespace Majorsilence.Compositor
             foreach (var surface in _surfaces.ToArray ())
                 surface.Dispose ();
             _gpu?.Dispose ();
-            Picture.Dispose ();
+            _picture.Dispose ();
         }
 
         private void BindCompositor (WlCompositor compositor)
@@ -293,21 +310,43 @@ namespace Majorsilence.Compositor
                     surface.Resource.Enter (resource);
         }
 
-        private void Paint (SKBitmap target, bool cursor)
+        /// <summary>Draws the output into a bitmap of its size.</summary>
+        private void Render (SKBitmap target, bool cursor)
         {
-            using var canvas = new SKCanvas (target);
+            if (Renderer is null) {
+                using var canvas = new SKCanvas (target);
+                Paint (canvas, cursor);
+                return;
+            }
+
+            using var surface = Renderer.CreateSurface (target.Width, target.Height);
+            surface?.Canvas.Clear ();
+            if (surface is not null)
+                Paint (surface.Canvas, cursor);
+            if (surface is null || !surface.ReadPixels (target.Info, target.GetPixels (), target.RowBytes, 0, 0))
+                Console.Error.WriteLine ("The picture could not be read from the GPU.");
+        }
+
+        /// <summary>Draws the output, at its scale.</summary>
+        public void Paint (SKCanvas canvas, bool cursor)
+        {
+            canvas.Save ();
             canvas.Clear (IsLocked ? SKColors.Black : new SKColor (0x33, 0x41, 0x55));
             canvas.Scale (Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
             if (cursor)
                 Seat?.DrawCursor (canvas);
+            canvas.Restore ();
         }
 
         private void Present ()
         {
             _frameScheduled = false;
-            Paint (Picture, cursor: true);
+            if (Renderer is null)
+                Render (_picture, cursor: true);
+            else
+                _stale = true;
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;

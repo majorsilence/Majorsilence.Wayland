@@ -38,6 +38,19 @@ namespace Majorsilence.Compositor
         IGpuBuffer? Import (DmabufDescription description);
     }
 
+    /// <summary>A graphics card that the compositor also draws with.</summary>
+    internal interface IGpuRenderer : IGpu
+    {
+        /// <summary>Somewhere to draw, on the card, or null if it cannot be had.</summary>
+        SKSurface? CreateSurface (int width, int height);
+
+        /// <summary>A copy on the card of pixels in memory, or null if the card cannot hold them.</summary>
+        SKImage? Upload (SKBitmap pixels);
+
+        /// <summary>A copy of an imported buffer, which stays good after the buffer is gone. Null on failure.</summary>
+        SKImage? Copy (IGpuBuffer buffer);
+    }
+
     /// <summary>A client's buffer, imported.</summary>
     internal interface IGpuBuffer : IDisposable
     {

@@ -8,7 +8,7 @@ namespace Majorsilence.Compositor
     /// A graphics card through GBM, EGL and OpenGL ES, used to read buffers clients drew on it. It belongs to
     /// the thread that made it.
     /// </summary>
-    internal sealed unsafe partial class EglGpu : IGpu
+    internal sealed unsafe partial class EglGpu : IGpuRenderer
     {
         private const string Gbm = "libgbm.so.1", Egl = "libEGL.so.1", Gles = "libGLESv2.so.2";
 
@@ -25,7 +25,7 @@ namespace Majorsilence.Compositor
 
         private static readonly uint[] offered = [DrmFormat.Argb8888, DrmFormat.Xrgb8888, DrmFormat.Abgr8888, DrmFormat.Xbgr8888];
 
-        private readonly FileStream _node;
+        private readonly FileStream? _node;
         private readonly List<(uint Format, ulong Modifier)> _formats = new ();
         private readonly HashSet<Buffer> _buffers = new ();
         private nint _gbm, _display, _context;
@@ -33,16 +33,18 @@ namespace Majorsilence.Compositor
         private delegate* unmanaged<nint, nint, int> _destroyImage;
         private delegate* unmanaged<uint, nint, void> _imageTargetTexture;
 
-        private EglGpu (FileStream node, ulong device)
+        private EglGpu (FileStream? node, int descriptor, string path, ulong device)
         {
             _node = node;
+            _descriptor = descriptor;
+            Path = path;
             Device = device;
         }
 
         public ulong Device { get; }
 
         /// <summary>The device node in use, for messages.</summary>
-        public string Path => _node.Name;
+        public string Path { get; }
 
         public IReadOnlyList<(uint Format, ulong Modifier)> Formats => _formats;
 
@@ -55,9 +57,9 @@ namespace Majorsilence.Compositor
             foreach (var path in Directory.GetFiles ("/dev/dri", "renderD*").Order (StringComparer.Ordinal)) {
                 EglGpu? gpu = null;
                 try {
-                    var numbers = File.ReadAllText ($"/sys/class/drm/{System.IO.Path.GetFileName (path)}/dev").Trim ().Split (':');
-                    var device = DeviceNumber (ulong.Parse (numbers[0], CultureInfo.InvariantCulture), ulong.Parse (numbers[1], CultureInfo.InvariantCulture));
-                    gpu = new EglGpu (new FileStream (path, FileMode.Open, FileAccess.ReadWrite), device);
+                    var device = DeviceOf ($"/sys/class/drm/{System.IO.Path.GetFileName (path)}");
+                    var node = new FileStream (path, FileMode.Open, FileAccess.ReadWrite);
+                    gpu = new EglGpu (node, (int) node.SafeFileHandle.DangerousGetHandle (), path, device);
                     if (gpu.Start ())
                         return gpu;
                 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException) {
@@ -70,13 +72,43 @@ namespace Majorsilence.Compositor
             return null;
         }
 
+        /// <summary>
+        /// The card that drives a monitor, through a descriptor that stays the caller's and must outlive this.
+        /// Null if it cannot do the job.
+        /// </summary>
+        public static EglGpu? TryCreate (string cardPath, int descriptor)
+        {
+            EglGpu? gpu = null;
+            try {
+                // Clients are told to use the card's render node: they may not open the card itself.
+                var nodes = Directory.GetDirectories ($"/sys/class/drm/{System.IO.Path.GetFileName (cardPath)}/device/drm", "renderD*");
+                if (nodes.Length == 0)
+                    return null;
+
+                gpu = new EglGpu (null, descriptor, cardPath, DeviceOf (nodes[0]));
+                if (gpu.Start ())
+                    return gpu;
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException) {
+                // As above.
+            }
+
+            gpu?.Dispose ();
+            return null;
+        }
+
+        private static ulong DeviceOf (string sysfs)
+        {
+            var numbers = File.ReadAllText ($"{sysfs}/dev").Trim ().Split (':');
+            return DeviceNumber (ulong.Parse (numbers[0], CultureInfo.InvariantCulture), ulong.Parse (numbers[1], CultureInfo.InvariantCulture));
+        }
+
         // As makedev () numbers devices.
         private static ulong DeviceNumber (ulong major, ulong minor)
             => ((major & 0xfff) << 8) | (minor & 0xff) | ((minor & ~0xfful) << 12) | ((major & ~0xffful) << 32);
 
         private bool Start ()
         {
-            _gbm = gbm_create_device ((int) _node.SafeFileHandle.DangerousGetHandle ());
+            _gbm = gbm_create_device (_descriptor);
             if (_gbm == 0)
                 return false;
 
@@ -107,14 +139,16 @@ namespace Majorsilence.Compositor
 
             foreach (var format in offered) {
                 int count;
-                if (queryModifiers (_display, (int) format, 0, null, null, &count) == 0 || count <= 0)
+                // Fails for a format the driver does not take at all.
+                if (queryModifiers (_display, (int) format, 0, null, null, &count) == 0)
                     continue;
 
+                // Some drivers name no layouts, and are left to know it themselves.
                 var modifiers = new ulong[count];
                 var external = new int[count];
                 fixed (ulong* m = modifiers)
                 fixed (int* e = external)
-                    if (queryModifiers (_display, (int) format, count, m, e, &count) == 0)
+                    if (count > 0 && queryModifiers (_display, (int) format, count, m, e, &count) == 0)
                         continue;
 
                 // Those only usable as "external" textures cannot be read back.
@@ -127,7 +161,8 @@ namespace Majorsilence.Compositor
             return _formats.Count > 0;
         }
 
-        private bool MakeCurrent () => eglMakeCurrent (_display, 0, 0, _context) != 0;
+        // Drawing on the screen's surface, when there is one, and on none otherwise.
+        private bool MakeCurrent () => eglMakeCurrent (_display, _drawing, _drawing, _context) != 0;
 
         public IGpuBuffer? Import (DmabufDescription description)
         {
@@ -153,17 +188,25 @@ namespace Majorsilence.Compositor
 
             var buffer = new Buffer (this, image, description);
             _buffers.Add (buffer);
-            if (buffer.Bind ())
+            var bound = buffer.Bind ();
+            // Skia keeps track of what is bound, and has just been gone behind.
+            _skia?.ResetContext ();
+            if (bound)
                 return buffer;
 
             buffer.Dispose ();
+            _skia?.ResetContext ();
             return null;
         }
 
         public void Dispose ()
         {
+            foreach (var screen in _screens.ToArray ())
+                screen.Dispose ();
             foreach (var buffer in _buffers.ToArray ())
                 buffer.Dispose ();
+            _skia?.Dispose ();
+            _skia = null;
             if (_context != 0) {
                 _ = eglMakeCurrent (_display, 0, 0, 0);
                 _ = eglDestroyContext (_display, _context);
@@ -174,7 +217,7 @@ namespace Majorsilence.Compositor
             if (_gbm != 0)
                 gbm_device_destroy (_gbm);
             (_context, _display, _gbm) = (0, 0, 0);
-            _node.Dispose ();
+            _node?.Dispose ();
         }
 
         // The image as a texture attached to a framebuffer, which can be read.
@@ -188,6 +231,10 @@ namespace Majorsilence.Compositor
             public int Height => description.Height;
 
             public uint Format => description.Format;
+
+            public uint Texture => _texture;
+
+            public bool YInverted => description.YInverted;
 
             public bool Bind ()
             {
@@ -213,6 +260,7 @@ namespace Majorsilence.Compositor
                 glBindFramebuffer (Framebuffer, _framebuffer);
                 // Waits, by the buffer's own fence, for the client's drawing to be done.
                 glReadPixels (0, 0, Width, Height, Bgra, UnsignedByte, (void*) target.GetPixels ());
+                gpu._skia?.ResetContext ();
                 if (glGetError () != 0)
                     return false;
 

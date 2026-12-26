@@ -34,8 +34,8 @@ namespace Majorsilence.Compositor
         // Committed but waiting for the parent: the newest content, if any was attached.
         private bool _held;
         private bool _heldAttach;
-        private SKBitmap? _heldContent;
-        private SKBitmap? _spare;
+        private SurfaceContent? _heldContent;
+        private SurfaceContent? _spare;
 
         public Surface (Compositor compositor, WlSurface resource)
         {
@@ -63,7 +63,7 @@ namespace Majorsilence.Compositor
         public ISurfaceRole? Role { get; set; }
 
         /// <summary>The committed pixels, or null when the surface has no content.</summary>
-        public SKBitmap? Content { get; private set; }
+        public SurfaceContent? Content { get; private set; }
 
         public int BufferScale { get; private set; } = 1;
 
@@ -133,8 +133,7 @@ namespace Majorsilence.Compositor
             foreach (var surface in Stack) {
                 if (surface == this) {
                     var size = Size;
-                    using var image = SKImage.FromPixels (Content.PeekPixels ());
-                    canvas.DrawImage (image, SKRect.Create (x, y, size.Width, size.Height), SKSamplingOptions.Default);
+                    Content.Draw (canvas, SKRect.Create (x, y, size.Width, size.Height), _compositor.Renderer);
                 } else if (surface.Role is Subsurface child) {
                     surface.Draw (canvas, x + child.Position.X, y + child.Position.Y);
                 }
@@ -207,9 +206,9 @@ namespace Majorsilence.Compositor
             if (_pendingAttach) {
                 _pendingAttach = false;
                 _pendingBuffer = null;
-                if (!Take (buffer))
+                if (!Take (buffer, out var taken))
                     return;
-                _heldAttach = true;
+                _heldAttach |= taken;
             }
 
             _heldCallbacks.AddRange (_pendingCallbacks);
@@ -230,22 +229,46 @@ namespace Majorsilence.Compositor
                 pixels[i] |= Alpha;
         }
 
-        // The bitmap the next buffer is copied into, reusing one of the right shape.
-        private SKBitmap Holder (SKImageInfo info)
+        // Where the next buffer goes, reusing the memory of an earlier one.
+        private SurfaceContent Holder ()
         {
-            if (_heldContent is null && _spare?.Info == info)
-                (_heldContent, _spare) = (_spare, null);
-            if (_heldContent is null || _heldContent.Info != info) {
-                _heldContent?.Dispose ();
-                _heldContent = new SKBitmap (info);
-            }
-
+            if (_heldContent is null)
+                (_heldContent, _spare) = (_spare ?? new SurfaceContent (), null);
             return _heldContent;
         }
 
-        // Copies a newly attached buffer. False if the client is being disconnected over it.
-        private unsafe bool Take (WlBuffer? buffer)
+        // What cannot be taken leaves the surface showing what it showed before.
+        private unsafe bool TakeFromGpu (IGpuBuffer imported)
         {
+            if (_compositor.Renderer is { } renderer) {
+                // Copied on the card, so that the client can have its buffer back.
+                if (renderer.Copy (imported) is { } texture) {
+                    Holder ().Adopt (texture);
+                    return true;
+                }
+
+                Console.Error.WriteLine ("A buffer could not be copied on the GPU.");
+                return false;
+            }
+
+            var opaque = DrmFormat.IsOpaque (imported.Format);
+            var holder = Holder ();
+            var memory = holder.Memory (new SKImageInfo (imported.Width, imported.Height, SKColorType.Bgra8888,
+                opaque ? SKAlphaType.Opaque : SKAlphaType.Premul));
+            if (!imported.Read (memory))
+                Console.Error.WriteLine ("A buffer could not be read from the GPU.");
+            // Not left to the driver: see the same for shared memory below.
+            if (opaque)
+                MakeOpaque (new Span<uint> ((void*) memory.GetPixels (), memory.Width * memory.Height));
+            holder.Written ();
+            return true;
+        }
+
+        // Copies a newly attached buffer. False if the client is being disconnected over it; taken is false
+        // if there is nothing new to show.
+        private unsafe bool Take (WlBuffer? buffer, out bool taken)
+        {
+            taken = true;
             if (buffer is null) {
                 _heldContent?.Dispose ();
                 _heldContent = null;
@@ -253,16 +276,7 @@ namespace Majorsilence.Compositor
             }
 
             if (_compositor.GpuBufferOf (buffer) is { } imported) {
-                var described = new SKImageInfo (imported.Width, imported.Height, SKColorType.Bgra8888,
-                    DrmFormat.IsOpaque (imported.Format) ? SKAlphaType.Opaque : SKAlphaType.Premul);
-                // What cannot be read leaves the surface showing what it showed before.
-                var holder = Holder (described);
-                if (!imported.Read (holder))
-                    Console.Error.WriteLine ("A buffer could not be read from the GPU.");
-                    // Not left to the driver: see the same for shared memory below.
-                    if (DrmFormat.IsOpaque (imported.Format))
-                        MakeOpaque (new Span<uint> ((void*) holder.GetPixels (), holder.Width * holder.Height));
-                    holder.NotifyPixelsChanged ();
+                taken = TakeFromGpu (imported);
                 buffer.Release ();
                 return true;
             }
@@ -278,12 +292,13 @@ namespace Majorsilence.Compositor
 
                 var alpha = access.Format == WlShmFormat.Xrgb8888 ? SKAlphaType.Opaque : SKAlphaType.Premul;
                 var info = new SKImageInfo (access.Width, access.Height, SKColorType.Bgra8888, alpha);
-                Holder (info);
+                var holder = Holder ();
+                var memory = holder.Memory (info);
 
                 var row = access.Width * 4;
-                var target = (byte*) _heldContent!.GetPixels ();
+                var target = (byte*) memory.GetPixels ();
                 for (var y = 0; y < access.Height; y++) {
-                    var copy = new Span<byte> (target + y * _heldContent.RowBytes, row);
+                    var copy = new Span<byte> (target + y * memory.RowBytes, row);
                     access.Pixels.Slice (y * access.Stride, row).CopyTo (copy);
                     // The fourth byte of XRGB means nothing, and is often zero. Skia would take it for alpha
                     // and leave a hole in the picture.
@@ -291,7 +306,7 @@ namespace Majorsilence.Compositor
                         MakeOpaque (MemoryMarshal.Cast<byte, uint> (copy));
                 }
 
-                _heldContent.NotifyPixelsChanged ();
+                holder.Written ();
             }
 
             buffer.Release ();

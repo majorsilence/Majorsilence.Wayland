@@ -2,20 +2,28 @@
 # Boots a virtual machine made of the host's kernel and programs, runs our compositor and foot in it, and
 # drives them from outside with drive.py. The host's screen and input devices are not touched.
 #
-#   build/vm/run.sh [--logind] COMPOSITOR OUTPUT_DIRECTORY
+#   build/vm/run.sh [--logind] [--gpu] COMPOSITOR OUTPUT_DIRECTORY
 #
 # Without --logind the machine has little more than udev, and the compositor runs as root with --direct. With
 # it, systemd, logind and D-Bus run too, and the compositor runs with --hardware as an ordinary user.
+#
+# With --gpu the virtual machine's card can draw (virgl, on the host's card) and the machine has Mesa, so the
+# compositor draws on it. That also needs weston-simple-egl, and a QEMU with virtio-gpu-gl and egl-headless.
 #
 # COMPOSITOR is the published binary. KERNEL names the kernel to boot, if /boot/vmlinuz-$(uname -r) cannot
 # be read; its modules are taken from /lib/modules. Needs qemu-system-x86_64, busybox (static), cpio, zstd,
 # foot and a font.
 set -eu
 mode=direct
-if [ "$1" = --logind ]; then
-    mode=logind
+gpu=""
+while :; do
+    case "$1" in
+    --logind) mode=logind ;;
+    --gpu) gpu=gpu ;;
+    *) break ;;
+    esac
     shift
-fi
+done
 here="$(cd "$(dirname "$0")" && pwd)"
 compositor="$(realpath "$1")"
 out="$(mkdir -p "$2" && realpath "$2")"
@@ -68,6 +76,19 @@ cp "$(fc-match -f '%{file}' monospace)" "$root/usr/share/fonts/"
 add "$lib/gconv/gconv-modules.cache" 2>/dev/null || true
 [ -d /usr/lib/locale/C.utf8 ] && { mkdir -p "$root/usr/lib/locale"; cp -r /usr/lib/locale/C.utf8 "$root/usr/lib/locale/"; }
 echo 'root:x:0:0:root:/root:/bin/sh' > "$root/etc/passwd"
+
+if [ -n "$gpu" ]; then
+    for name in libEGL.so.1 libEGL_mesa.so.0 libGLESv2.so.2 libgbm.so.1 gbm/dri_gbm.so dri/virtio_gpu_dri.so; do
+        add "$lib/$name"
+    done
+    add "$(command -v weston-simple-egl)"
+    mkdir -p "$root/usr/share/glvnd"
+    cp -r /usr/share/glvnd/egl_vendor.d "$root/usr/share/glvnd/"
+    cp -r /usr/share/drirc.d "$root/usr/share/"
+    # Short enough to type.
+    printf '#!/bin/sh\nweston-simple-egl >/dev/null 2>&1 &\n' > "$root/opt/egl"
+    chmod +x "$root/opt/egl"
+fi
 
 modules=/lib/modules/$release
 order=""
@@ -160,6 +181,8 @@ for module in $order; do insmod /modules/\$module; done
 udevadm trigger --action=add
 udevadm settle
 chmod 666 /dev/ttyS0
+# As distributions have it: anyone may draw on the card, whoever has the screen.
+for node in /dev/dri/renderD*; do chmod 666 "\$node"; done
 ROOT
     cat > "$root/opt/consoles.sh" <<'CONSOLES'
 #!/bin/sh
@@ -225,15 +248,26 @@ fi
 (cd "$root" && find . | cpio -o -H newc --quiet | zstd -q -3) > "$out/initramfs"
 
 rm -f "$out/qmp" "$out/serial.log"
+card=virtio-gpu-pci
+display=(-display none)
+memory=1024
+if [ -n "$gpu" ]; then
+    card=virtio-gpu-gl-pci
+    # Pictures of a screen drawn by the card need a viewer attached, if only a socket nobody opens.
+    display=(-display egl-headless -vnc "unix:$out/vnc0,id=first,display=gpu,head=0"
+        -vnc "unix:$out/vnc1,id=second,display=gpu,head=1")
+    memory=2048
+fi
+
 # The second monitor comes up at 1024x768, so moving between the two changes the size of everything.
-qemu-system-x86_64 -enable-kvm -cpu host -m 1024 -nodefaults -display none -no-reboot \
+qemu-system-x86_64 -enable-kvm -cpu host -m "$memory" -nodefaults "${display[@]}" -no-reboot \
     -kernel "$kernel" -initrd "$out/initramfs" -append "console=ttyS0 quiet rdinit=$start ${logging:-}" \
-    -device virtio-gpu-pci,id=gpu,max_outputs=2,xres=1280,yres=800 \
+    -device "$card",id=gpu,max_outputs=2,xres=1280,yres=800 \
     -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-mouse-pci \
     -serial "file:$out/serial.log" -qmp "unix:$out/qmp,server=on,wait=off" &
 qemu=$!
 status=0
-timeout 120 python3 -I "$here/drive.py" "$out" $mode || status=$?
+timeout 180 python3 -I "$here/drive.py" "$out" $mode $gpu || status=$?
 kill "$qemu" 2>/dev/null || true
 wait "$qemu" 2>/dev/null || true
 exit $status

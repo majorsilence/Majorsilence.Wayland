@@ -18,9 +18,9 @@ namespace Majorsilence.Compositor.Tests
         private volatile bool _stopping;
 
         /// <param name="desktop">If given, the compositor runs nested in a window over this connection.</param>
-        public CompositorHost (int width = 400, int height = 300, int scale = 1, WaylandConnection? desktop = null, Func<IGpu?>? gpu = null)
+        public CompositorHost (int width = 400, int height = 300, int scale = 1, WaylandConnection? desktop = null, Func<IGpu?>? gpu = null, bool composeOnGpu = false)
         {
-            _thread = new Thread (() => Run (width, height, scale, desktop, gpu)) { IsBackground = true, Name = "compositor" };
+            _thread = new Thread (() => Run (width, height, scale, desktop, gpu, composeOnGpu)) { IsBackground = true, Name = "compositor" };
             _thread.Start ();
             Compositor = _ready.Task.GetAwaiter ().GetResult ();
         }
@@ -88,11 +88,14 @@ namespace Majorsilence.Compositor.Tests
             _directory.Delete (recursive: true);
         }
 
-        private void Run (int width, int height, int scale, WaylandConnection? connection, Func<IGpu?>? gpu)
+        private void Run (int width, int height, int scale, WaylandConnection? connection, Func<IGpu?>? gpu, bool composeOnGpu)
         {
             Compositor compositor;
             try {
-                compositor = new Compositor (width, height, scale, gpu?.Invoke ());
+                var card = gpu?.Invoke ();
+                if (composeOnGpu && !((EglGpu) card!).TryStartDrawing ())
+                    throw new InvalidOperationException ("Skia cannot draw on this GPU.");
+                compositor = new Compositor (width, height, scale, card, composeOnGpu);
                 compositor.Server.HandlerFailed += (_, ex) => Failures.Enqueue (ex);
                 compositor.Server.AddSocket (Socket);
                 _ready.SetResult (compositor);

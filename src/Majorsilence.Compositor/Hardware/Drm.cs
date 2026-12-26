@@ -18,6 +18,9 @@ namespace Majorsilence.Compositor.Hardware
         public static readonly nuint MapDumb = ReadWrite<DumbMap> (0xB3);
         public static readonly nuint DestroyDumb = ReadWrite<uint> (0xB4);
 
+        public static readonly nuint AddFramebuffer2 = ReadWrite<Framebuffer2> (0xB8);
+
+        public const uint WithModifiers = 1 << 1;
         public const uint PageFlipEvent = 1;
         public const uint FlipComplete = 2;
         public const uint Connected = 1;
@@ -72,6 +75,16 @@ namespace Majorsilence.Compositor.Hardware
         public struct Framebuffer
         {
             public uint Id, Width, Height, Pitch, BitsPerPixel, Depth, Handle;
+        }
+
+        [StructLayout (LayoutKind.Sequential)]
+        public struct Framebuffer2
+        {
+            public uint Id, Width, Height, Format, Flags;
+            public fixed uint Handles[4];
+            public fixed uint Pitches[4];
+            public fixed uint Offsets[4];
+            public fixed ulong Modifiers[4];
         }
 
         [StructLayout (LayoutKind.Sequential)]

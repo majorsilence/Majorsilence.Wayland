@@ -23,7 +23,15 @@ namespace Majorsilence.Compositor.Hardware
             }
 
             try {
-                Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale, useGpu ? EglGpu.TryCreate () : null);
+                // The card that drives the monitor draws for it too, if it is a real one.
+                var gpu = useGpu ? EglGpu.TryCreate (_display.CardPath, _display.Descriptor) : null;
+                var composes = gpu is { IsHardware: true } && _display.TryUse (gpu);
+                if (useGpu && gpu is null)
+                    gpu = EglGpu.TryCreate ();
+                Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale, gpu, composes);
+                Console.WriteLine (composes ? "Drawing on the GPU" : "Drawing in memory");
+                _display.Picture = () => Compositor.Picture;
+                _display.Paint = canvas => Compositor.Paint (canvas, cursor: true);
                 Compositor.Output.Describe (_display.Name, _display.Refresh);
                 var seat = Compositor.Seat;
                 seat.DrawsPointer = true;
@@ -44,11 +52,11 @@ namespace Majorsilence.Compositor.Hardware
                 void Rescan ()
                 {
                     changed = false;
-                    _display.Rescan (Compositor.Picture);
+                    _display.Rescan ();
                     Compositor.Output.Describe (_display.Name, _display.Refresh);
                     Compositor.Resize (_display.Width / scale, _display.Height / scale);
                     input.Resize (Compositor.Output.Width, Compositor.Output.Height);
-                    _display.Show (Compositor.Picture);
+                    _display.Apply ();
                     Console.WriteLine (_display.Disconnected ? "No monitor is connected" : $"Now showing on {Description}");
                 }
 
@@ -63,7 +71,7 @@ namespace Majorsilence.Compositor.Hardware
                 session.ActiveChanged += now => {
                     active = now;
                     if (active) {
-                        _display.Resume (Compositor.Picture);
+                        _display.Resume ();
                         input.Resume ();
                         if (changed)
                             Rescan ();
@@ -75,8 +83,8 @@ namespace Majorsilence.Compositor.Hardware
                 if (session.Descriptor >= 0)
                     Watch (session.Descriptor, session.Dispatch);
 
-                Compositor.Presented += () => _display.Show (Compositor.Picture);
-                _display.Show (Compositor.Picture);
+                Compositor.Presented += _display.Show;
+                _display.Apply ();
                 Watch (_display.Descriptor, _display.Dispatch);
                 Watch (input.Descriptor, input.Dispatch);
                 Watch (hotplug.Descriptor, hotplug.Dispatch);
@@ -99,6 +107,8 @@ namespace Majorsilence.Compositor.Hardware
             for (var i = _owned.Count - 1; i >= 0; i--)
                 _owned[i].Dispose ();
             _owned.Clear ();
+            // The GPU draws through the card: it lets go of the monitor, then goes, then the card is closed.
+            _display.ReleaseScreen ();
             Compositor?.Dispose ();
             _display.Dispose ();
             _session.Dispose ();
