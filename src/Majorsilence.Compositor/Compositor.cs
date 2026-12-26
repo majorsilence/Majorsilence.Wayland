@@ -66,6 +66,9 @@ namespace Majorsilence.Compositor
 
         public Seat Seat { get; }
 
+        /// <summary>Where cursors asked for by shape come from. Disposed with the compositor.</summary>
+        public CursorTheme Cursors { get; set; } = new ();
+
         public Clipboard Clipboard { get; }
 
         public PrimarySelection PrimarySelection { get; }
@@ -241,6 +244,7 @@ namespace Majorsilence.Compositor
             foreach (var surface in _surfaces.ToArray ())
                 surface.Dispose ();
             _gpu?.Dispose ();
+            Cursors.Dispose ();
             _picture.Dispose ();
         }
 

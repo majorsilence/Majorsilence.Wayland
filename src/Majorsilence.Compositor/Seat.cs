@@ -14,6 +14,7 @@ namespace Majorsilence.Compositor
     internal sealed class Seat
     {
         private const uint FirstButton = 0x110;
+        private const int CursorSize = 24;
         // What libinput reports for one notch of a wheel.
         private const double NotchDistance = 15;
 
@@ -40,6 +41,8 @@ namespace Majorsilence.Compositor
         private Surface? _cursor;
         // True once the client under the pointer has said what it looks like, be it nothing at all.
         private bool _cursorSet;
+        // Or the name of the shape it asked for instead of a surface of its own.
+        private string? _shape;
         private SKPointI _hotspot;
         // The window being moved, or resized by the edges named, and where that began.
         private (Toplevel Window, XdgToplevelResizeEdge Edges, double X, double Y, SKRectI Start)? _drag;
@@ -48,10 +51,14 @@ namespace Majorsilence.Compositor
         {
             _compositor = compositor;
             compositor.Server.CreateGlobal<WlSeat> (8, Bind);
+            compositor.Server.CreateGlobal<WpCursorShapeManagerV1> (1, BindShapes);
         }
 
         /// <summary>True while the client under the pointer has its own say in how it looks.</summary>
         public bool ClientCursor => _cursorSet;
+
+        /// <summary>The shape that client asked for by name, or null if it drew its own or said nothing.</summary>
+        public string? ClientShape => _shape;
 
         /// <summary>Draw an arrow wherever no client says otherwise, there being no desktop to show one.</summary>
         public bool DrawsPointer { get; set; }
@@ -299,6 +306,7 @@ namespace Majorsilence.Compositor
             _pointerFocus = target;
             _cursor = null;
             _cursorSet = false;
+            _shape = null;
             if (target is not null) {
                 _enterSerial = _compositor.Server.NextSerial ();
                 foreach (var pointer in PointersOf (target)) {
@@ -383,10 +391,43 @@ namespace Majorsilence.Compositor
             if (!_pointerPresent)
                 return;
 
-            if (_cursorSet)
+            if (_cursorSet && _shape is null)
                 _cursor?.Draw (canvas, (int) _x - _hotspot.X, (int) _y - _hotspot.Y);
+            else if (_cursorSet)
+                DrawShape (canvas, _shape!);
             else if (DrawsPointer)
+                DrawShape (canvas, FrameShape ());
+        }
+
+        // Over a window's edge, or while dragging one, the pointer says which way it resizes.
+        private string FrameShape ()
+        {
+            var edges = _drag?.Edges ?? (_pointerFocus is null && _compositor.At (_x, _y) is { Part: FramePart.Edge } frame ? frame.Edges : default);
+            return edges switch {
+                XdgToplevelResizeEdge.Top => "n-resize",
+                XdgToplevelResizeEdge.Bottom => "s-resize",
+                XdgToplevelResizeEdge.Left => "w-resize",
+                XdgToplevelResizeEdge.Right => "e-resize",
+                XdgToplevelResizeEdge.TopLeft => "nw-resize",
+                XdgToplevelResizeEdge.TopRight => "ne-resize",
+                XdgToplevelResizeEdge.BottomLeft => "sw-resize",
+                XdgToplevelResizeEdge.BottomRight => "se-resize",
+                _ => "default"
+            };
+        }
+
+        private void DrawShape (SKCanvas canvas, string shape)
+        {
+            var scale = (float) _compositor.Output.Scale;
+            if (_compositor.Cursors.Find (shape, (int) MathF.Ceiling (CursorSize * scale)) is not { } picture) {
                 DrawArrow (canvas, (float) _x, (float) _y);
+                return;
+            }
+
+            // Drawn at the picture's own pixels, so that it stays sharp.
+            using var image = SKImage.FromPixels (picture.Pixels.PeekPixels ());
+            canvas.DrawImage (image, SKRect.Create ((float) _x - picture.Hotspot.X / scale, (float) _y - picture.Hotspot.Y / scale,
+                image.Width / scale, image.Height / scale), SKSamplingOptions.Default);
         }
 
         // ── Resources ───────────────────────────────────────────────────────────
@@ -449,9 +490,33 @@ namespace Majorsilence.Compositor
                 surface.Role ??= new CursorRole ();
             _cursor = surface;
             _cursorSet = true;
+            _shape = null;
             _hotspot = new SKPointI (x, y);
             _compositor.ScheduleFrame ();
         }
+
+        private void BindShapes (WpCursorShapeManagerV1 manager)
+        {
+            manager.GetPointer += (device, pointer) => device.SetShape += (serial, shape) => {
+                if (serial != _enterSerial || _pointerFocus?.Resource.Client != pointer.Client)
+                    return;
+
+                if (!Enum.IsDefined (shape)) {
+                    device.PostError ((uint) WpCursorShapeDeviceV1Error.InvalidShape, "There is no such shape.");
+                    return;
+                }
+
+                _cursor = null;
+                _cursorSet = true;
+                _shape = CssName (shape.ToString ());
+                _compositor.ScheduleFrame ();
+            };
+            // There are no tablets, so there is no tool a client could ask about.
+        }
+
+        // "NsResize" is the protocol's ns_resize, which themes call ns-resize.
+        private static string CssName (string name)
+            => string.Concat (name.Select ((letter, i) => char.IsUpper (letter) ? (i > 0 ? "-" : "") + char.ToLowerInvariant (letter) : letter.ToString ()));
 
         private void Enter (WlKeyboard keyboard, Surface surface)
         {
@@ -490,7 +555,7 @@ namespace Majorsilence.Compositor
 
         private void Done ()
         {
-            if (_cursor is not null || DrawsPointer)
+            if (_cursor is not null || _shape is not null || DrawsPointer)
                 _compositor.ScheduleFrame ();
             _compositor.Server.Flush ();
         }

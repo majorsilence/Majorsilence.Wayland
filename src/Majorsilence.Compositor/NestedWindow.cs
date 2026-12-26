@@ -66,7 +66,32 @@ namespace Majorsilence.Compositor
         {
             _compositor.Seat.PointerMoved (x, y);
             // The desktop's cursor stands in wherever no client draws one.
-            _window.Cursor = _compositor.Seat.ClientCursor ? CursorShape.Hidden : CursorShape.Default;
+            var seat = _compositor.Seat;
+            _window.Cursor = seat.ClientShape switch {
+                null => seat.ClientCursor ? CursorShape.Hidden : CursorShape.Default,
+                "pointer" => CursorShape.Hand,
+                "text" => CursorShape.Text,
+                "wait" => CursorShape.Wait,
+                "progress" => CursorShape.Progress,
+                "crosshair" => CursorShape.Crosshair,
+                "help" => CursorShape.Help,
+                "move" => CursorShape.Move,
+                "not-allowed" => CursorShape.NotAllowed,
+                "grab" => CursorShape.Grab,
+                "grabbing" => CursorShape.Grabbing,
+                "n-resize" => CursorShape.ResizeNorth,
+                "s-resize" => CursorShape.ResizeSouth,
+                "e-resize" => CursorShape.ResizeEast,
+                "w-resize" => CursorShape.ResizeWest,
+                "ne-resize" => CursorShape.ResizeNorthEast,
+                "nw-resize" => CursorShape.ResizeNorthWest,
+                "se-resize" => CursorShape.ResizeSouthEast,
+                "sw-resize" => CursorShape.ResizeSouthWest,
+                "ew-resize" or "col-resize" => CursorShape.ResizeHorizontal,
+                "ns-resize" or "row-resize" => CursorShape.ResizeVertical,
+                "nesw-resize" => CursorShape.ResizeRisingDiagonal,
+                _ => CursorShape.Default
+            };
         }
 
         private void Draw (Frame frame)
