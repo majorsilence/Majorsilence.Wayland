@@ -20,6 +20,9 @@ namespace Majorsilence.Compositor
 
         public int Height => _height;
 
+        /// <summary>Frames a second.</summary>
+        public int Refresh => _refresh;
+
         public double Scale => scale;
 
         /// <summary>The size in pixels: the monitor's mode, which the logical size times the scale only rounds to.</summary>

@@ -39,6 +39,17 @@
     <WaylandProtocol Include="..\..\protocols\text-input-unstable-v3.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\input-method-unstable-v2.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\virtual-keyboard-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\presentation-time.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\pointer-constraints-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\relative-pointer-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\pointer-gestures-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\keyboard-shortcuts-inhibit-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\ext-data-control-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\ext-idle-notify-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\wlr-gamma-control-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\wlr-output-power-management-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-dialog-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-foreign-unstable-v2.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />

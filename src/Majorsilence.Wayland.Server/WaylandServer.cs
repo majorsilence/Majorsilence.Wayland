@@ -224,11 +224,26 @@ namespace Majorsilence.Wayland.Server
             Flush ();
         }
 
-        /// <summary>Sends what has been queued for clients.</summary>
+        /// <summary>
+        /// Sends what has been queued for clients. A client found to have gone is disconnected. While requests
+        /// are being handled, or a client is being taken apart, this does nothing: what was queued goes out
+        /// afterwards.
+        /// </summary>
         public void Flush ()
         {
             ThrowIfDisposed ();
-            LibWaylandServer.wl_display_flush_clients (_display);
+            // libwayland may destroy clients as it flushes, and must not be asked to while it is using one.
+            if (_dispatching > 0 || _disposing)
+                return;
+
+            _dispatching++;
+            try {
+                LibWaylandServer.wl_display_flush_clients (_display);
+            } finally {
+                _dispatching--;
+            }
+
+            Cleanup ();
         }
 
         /// <summary>Disconnects every client and stops listening.</summary>
@@ -287,7 +302,18 @@ namespace Majorsilence.Wayland.Server
             if (_dispatching > 0)
                 _evicted.Add (client);   // libwayland is still using it
             else
+                Destroy (client);
+        }
+
+        // What hears of it must not get libwayland to go through the clients meanwhile.
+        private void Destroy (WaylandClient client)
+        {
+            _dispatching++;
+            try {
                 client.DestroyNow ();
+            } finally {
+                _dispatching--;
+            }
         }
 
         internal void Failed (WaylandClient? client, Exception exception)
@@ -325,7 +351,7 @@ namespace Majorsilence.Wayland.Server
             while (_evicted.Count > 0) {
                 var client = _evicted[^1];
                 _evicted.RemoveAt (_evicted.Count - 1);
-                client.DestroyNow ();
+                Destroy (client);
             }
 
             if (_failures.Count == 0)

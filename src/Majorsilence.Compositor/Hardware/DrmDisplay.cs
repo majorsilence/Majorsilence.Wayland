@@ -7,7 +7,7 @@ namespace Majorsilence.Compositor.Hardware
     /// or, without a GPU, a pair in memory that the picture is copied into. Which monitor, of those connected
     /// to the card, changes as they come and go.
     /// </summary>
-    internal sealed unsafe class DrmDisplay : IDisposable
+    internal sealed unsafe class DrmDisplay : IGamma, IDisposable
     {
         private readonly ISession _session;
         private readonly int _card;
@@ -59,6 +59,12 @@ namespace Majorsilence.Compositor.Hardware
 
         /// <summary>The picture to show, when it is drawn in memory.</summary>
         public Func<SKBitmap>? Picture { get; set; }
+
+        /// <summary>A frame has been sent to the monitor.</summary>
+        public event Action? Sent;
+
+        /// <summary>The last frame sent is on the monitor: when (seconds and microseconds), and which it was.</summary>
+        public event Action<uint, uint, uint>? Shown;
 
         /// <summary>Draws the next frame, when the GPU does.</summary>
         public Action<SKCanvas>? Paint { get; set; }
@@ -128,16 +134,18 @@ namespace Majorsilence.Compositor.Hardware
                 if (Draw (Paint!) is not { } frame)
                     return;
 
-                if (Flip (frame.Framebuffer))
+                if (Flip (frame.Framebuffer)) {
                     _sent = frame.Buffer;
-                else
+                    Sent?.Invoke ();
+                } else
                     _screen.Release (frame.Buffer);
                 return;
             }
 
             var back = _buffers[1 - _front];
             Copy (Picture!(), back);
-            Flip (back.Framebuffer);
+            if (Flip (back.Framebuffer))
+                Sent?.Invoke ();
         }
 
         // Refused while the console is elsewhere; the next frame tries again.
@@ -232,6 +240,51 @@ namespace Majorsilence.Compositor.Hardware
             Native.TryControl (_card, Drm.SetCrtc, &previous);
         }
 
+        // What a night light asked for, to be put back after whatever else has had the monitor.
+        private ushort[]? _gamma;
+
+        public int GammaSize {
+            get {
+                var crtc = new Drm.Crtc { Id = _monitor.Crtc };
+                return !_disconnected && Native.TryControl (_card, Drm.GetCrtc, &crtc) ? (int) crtc.GammaSize : 0;
+            }
+        }
+
+        public bool SetGamma (ReadOnlySpan<ushort> ramps)
+        {
+            _gamma = ramps.ToArray ();
+            // Kept for later while another console is in front.
+            return _suspended || _disconnected || SendGamma (_gamma);
+        }
+
+        public void ResetGamma ()
+        {
+            var size = GammaSize;
+            _gamma = null;
+            if (size < 2 || _suspended)
+                return;
+
+            var straight = new ushort[size * 3];
+            for (var i = 0; i < size; i++)
+                straight[i] = straight[size + i] = straight[2 * size + i] = (ushort) (i * ushort.MaxValue / (size - 1));
+            SendGamma (straight);
+        }
+
+        private bool SendGamma (ushort[] ramps)
+        {
+            var size = ramps.Length / 3;
+            if (size != GammaSize)
+                return false;
+
+            fixed (ushort* first = ramps) {
+                var lut = new Drm.Lut {
+                    CrtcId = _monitor.Crtc, Size = (uint) size,
+                    Red = (ulong) first, Green = (ulong) (first + size), Blue = (ulong) (first + 2 * size)
+                };
+                return Native.TryControl (_card, Drm.SetGamma, &lut);
+            }
+        }
+
         /// <summary>Switches the monitor off, backlight and all, or on again.</summary>
         public void Power (bool on)
         {
@@ -318,6 +371,9 @@ namespace Majorsilence.Compositor.Hardware
             if (_disconnected || _suspended || _off)
                 return;
 
+            if (_gamma is not null)
+                SendGamma (_gamma);
+
             // Setting the mode overtakes any flip still on its way, whose report is then not wanted.
             (_flipping, _waiting) = (false, false);
             if (_screen is not null) {
@@ -360,6 +416,9 @@ namespace Majorsilence.Compositor.Hardware
 
                 if (type == Drm.FlipComplete && _flipping) {
                     _flipping = false;
+                    // struct drm_event_vblank: after the header, user_data, then when and which.
+                    if (size >= 28)
+                        Shown?.Invoke (*(uint*) (events + offset + 16), *(uint*) (events + offset + 20), *(uint*) (events + offset + 24));
                     if (_screen is null) {
                         _front = 1 - _front;
                     } else {
@@ -381,6 +440,8 @@ namespace Majorsilence.Compositor.Hardware
 
         public void Dispose ()
         {
+            if (_gamma is not null)
+                ResetGamma ();
             Restore ();
 
             foreach (var buffer in _buffers)

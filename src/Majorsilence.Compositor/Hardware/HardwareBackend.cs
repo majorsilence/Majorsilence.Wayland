@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Majorsilence.Wayland.Server;
+using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
 namespace Majorsilence.Compositor.Hardware
@@ -103,6 +104,12 @@ namespace Majorsilence.Compositor.Hardware
 
                 Compositor.BlankedChanged += () => _display.Power (!Compositor.IsBlanked);
                 Compositor.Presented += _display.Show;
+                Compositor.Gamma = _display;
+                Compositor.ReportsFrames = true;
+                _display.Sent += Compositor.FrameSent;
+                // The time, then how it is known: in step with the screen, and by the hardware's own clock.
+                _display.Shown += (seconds, microseconds, sequence) => Compositor.FrameShown (seconds, microseconds * 1000, sequence,
+                    WpPresentationFeedbackKind.Vsync | WpPresentationFeedbackKind.HwClock | WpPresentationFeedbackKind.HwCompletion);
                 _display.Apply ();
                 Watch (_display.Descriptor, _display.Dispatch);
                 Watch (input.Descriptor, input.Dispatch);

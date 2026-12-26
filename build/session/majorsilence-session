@@ -31,12 +31,15 @@ if [ -f "$options" ]; then
     done <"$options"
 fi
 
-# Programs started over D-Bus, such as the file chooser's portal, must hear which display to use. This
-# comes last, so it takes the place of any --run among the options.
+# Programs started over D-Bus, such as the file chooser's portal, must hear which display to use, and the
+# portals only start once there is a graphical session. This comes last, so it takes the place of any --run
+# among the options.
 "$here/Majorsilence.Compositor" --hardware "$@" \
-    --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE"
+    --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE &&
+        systemctl --user start majorsilence-session.target"
 status=$?
 
+systemctl --user stop majorsilence-session.target
 # Or the next desktop you log in to would be told of a display that is gone.
 systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 exit $status

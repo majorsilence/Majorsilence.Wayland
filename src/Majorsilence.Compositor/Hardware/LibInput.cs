@@ -11,6 +11,8 @@ namespace Majorsilence.Compositor.Hardware
 
         public const int DeviceAdded = 1, KeyboardKey = 300, PointerMotion = 400, PointerMotionAbsolute = 401,
             PointerButton = 402, ScrollWheel = 404, ScrollFinger = 405, ScrollContinuous = 406;
+        public const int SwipeBegin = 800, SwipeUpdate = 801, SwipeEnd = 802, PinchBegin = 803, PinchUpdate = 804, PinchEnd = 805,
+            HoldBegin = 806, HoldEnd = 807;
         public const int VerticalAxis = 0, HorizontalAxis = 1;
         public const int TapEnabled = 1;
 
@@ -77,6 +79,33 @@ namespace Majorsilence.Compositor.Hardware
 
         [LibraryImport (Library)]
         public static partial int libinput_device_config_accel_set_speed (nint device, double speed);
+
+        [LibraryImport (Library)]
+        public static partial nint libinput_event_get_gesture_event (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_pointer_get_dx_unaccelerated (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_pointer_get_dy_unaccelerated (nint input);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_event_gesture_get_finger_count (nint input);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_event_gesture_get_cancelled (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_gesture_get_dx (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_gesture_get_dy (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_gesture_get_scale (nint input);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_gesture_get_angle_delta (nint input);
 
         [LibraryImport (Library)]
         public static partial nint libinput_event_get_keyboard_event (nint input);

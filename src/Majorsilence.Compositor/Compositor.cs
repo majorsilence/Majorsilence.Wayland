@@ -58,6 +58,10 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<WpViewporter> (1, BindViewporter);
             Server.CreateGlobal<WpFractionalScaleManagerV1> (1, BindFractionalScale);
             Server.CreateGlobal<ZwpIdleInhibitManagerV1> (1, BindIdleInhibit);
+            CreateIdleGlobals ();
+            CreateDialogGlobals ();
+            Server.CreateGlobal<ZwlrGammaControlManagerV1> (1, BindGamma);
+            Server.CreateGlobal<WpPresentation> (1, BindPresentation);
             _gpu = gpu;
             Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)
@@ -65,6 +69,7 @@ namespace Majorsilence.Compositor
             WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
             PrimarySelection = new PrimarySelection (this);
+            DataControl = new DataControl (this);
             Bindings = new KeyBindings (this);
             InputMethod = new InputMethod (this);
             Seat = new Seat (this);
@@ -86,6 +91,8 @@ namespace Majorsilence.Compositor
         public Clipboard Clipboard { get; }
 
         public PrimarySelection PrimarySelection { get; }
+
+        public DataControl DataControl { get; }
 
         public KeyBindings Bindings { get; }
 
@@ -128,10 +135,15 @@ namespace Majorsilence.Compositor
         /// <summary>Raises a window, bringing it back if it was put away, and gives it the keyboard.</summary>
         public void Activate (Toplevel window)
         {
-            if (Active == window || !Toplevels.Contains (window))
+            if (!Toplevels.Contains (window))
+                return;
+
+            window = Blocking (window);
+            if (Active == window)
                 return;
 
             var previous = Active;
+            RaiseParents (window);
             Toplevels.Remove (window);
             if (Effects)
                 window.Appeared = Stopwatch.GetTimestamp ();
@@ -140,6 +152,7 @@ namespace Majorsilence.Compositor
                 window.Minimized = false;
                 window.Surface.EnterOutput ();
             }
+
 
             previous?.Configure ();
             window.Configure ();
@@ -171,6 +184,8 @@ namespace Majorsilence.Compositor
             _orphans[resource] = adopt;
             resource.Destroyed += () => _orphans.Remove (resource);
         }
+
+        public Toplevel? Find (XdgToplevel resource) => _windows.GetValueOrDefault (resource);
 
         /// <summary>Remembers which window a client's object stands for.</summary>
         public void Register (XdgToplevel resource, Toplevel window)
@@ -220,6 +235,7 @@ namespace Majorsilence.Compositor
             Toplevels.Add (window);
             previous?.Configure ();
             window.Configure ();
+            window.CentreOnParent ();
             window.Surface.EnterOutput ();
             Seat.Refresh ();
             ScheduleFrame ();
@@ -234,6 +250,9 @@ namespace Majorsilence.Compositor
             CloseAssist ();
             var wasActive = list[^1] == window;
             list.Remove (window);
+            // Its dialogs belong to whatever it belonged to.
+            foreach (var child in AllToplevels.Where (t => t.Parent == window).ToArray ())
+                child.Parent = window.Parent;
             if (wasActive && list == Toplevels)
                 Active?.Configure ();
             Seat.Refresh ();
@@ -391,6 +410,8 @@ namespace Majorsilence.Compositor
         private void Present ()
         {
             _frameScheduled = false;
+            _frames++;
+            ShownAtOnce ();
             if (Renderer is null)
                 Render (_picture, cursor: true);
             else

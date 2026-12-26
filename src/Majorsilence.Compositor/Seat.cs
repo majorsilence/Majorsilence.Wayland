@@ -11,7 +11,7 @@ namespace Majorsilence.Compositor
     /// The one seat. Whatever supplies input calls the methods here, in the output's logical coordinates and
     /// with Linux input event codes; this decides which client hears of it.
     /// </summary>
-    internal sealed class Seat
+    internal sealed partial class Seat
     {
         private const uint FirstButton = 0x110;
         private const int CursorSize = 24;
@@ -58,6 +58,8 @@ namespace Majorsilence.Compositor
             _compositor = compositor;
             compositor.Server.CreateGlobal<WlSeat> (8, Bind);
             compositor.Server.CreateGlobal<WpCursorShapeManagerV1> (1, BindShapes);
+            compositor.Server.CreateGlobal<ZwpKeyboardShortcutsInhibitManagerV1> (1, BindShortcutsInhibit);
+            CreatePointerGlobals ();
         }
 
         /// <summary>True while the client under the pointer has its own say in how it looks.</summary>
@@ -86,6 +88,8 @@ namespace Majorsilence.Compositor
         {
             _compositor.Activity ();
             _pointerPresent = true;
+            (x, y) = Constrain (x, y);
+            var held = _constraint?.Locked is not null;
             (_x, _y) = (x, y);
             if (_compositor.Clipboard.Dragging) {
                 Refresh ();
@@ -99,7 +103,7 @@ namespace Majorsilence.Compositor
             } else {
                 var before = _pointerFocus;
                 Refresh ();
-                if (_pointerFocus is { } focus && focus == before)
+                if (!held && _pointerFocus is { } focus && focus == before)
                     foreach (var pointer in PointersOf (focus)) {
                         pointer.Motion (Time, Local (focus).X, Local (focus).Y);
                         pointer.Frame ();
@@ -213,7 +217,7 @@ namespace Majorsilence.Compositor
 
                 if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
                     _compositor.Activate (window);
-                    if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {
+                    if (!ShortcutsInhibited && _compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {
                         Done ();
                         return;
                     }
@@ -318,8 +322,17 @@ namespace Majorsilence.Compositor
                     }
                 }
 
+                var held = _modifiers.Depressed | _modifiers.Latched;
+                if (ShortcutsInhibited && code == Escape && (held & (KeyBindings.Super | KeyBindings.Shift)) == (KeyBindings.Super | KeyBindings.Shift)) {
+                    _overruled.Add (_keyboardFocus!);
+                    UpdateInhibitor ();
+                    _shortcutKeys.Add (code);
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Bindings.PressMedia (code)
-                    || !_compositor.IsLocked && _compositor.Bindings.Press (code, _modifiers.Depressed | _modifiers.Latched)) {
+                    || !_compositor.IsLocked && !ShortcutsInhibited && _compositor.Bindings.Press (code, held)) {
                     _shortcutKeys.Add (code);
                     Done ();
                     return;
@@ -476,6 +489,7 @@ namespace Majorsilence.Compositor
 
             // After the keyboard has arrived: text input follows it.
             _compositor.InputMethod.FocusChanged (keyboard);
+            UpdateInhibitor ();
 
             var dropping = _compositor.Clipboard.Dragging;
             // A press holds the pointer on the surface it began on, while that is still on screen.
@@ -493,6 +507,7 @@ namespace Majorsilence.Compositor
             if (target == _pointerFocus) {
                 if (dropping)
                     _compositor.Clipboard.DragOver (under);
+                UpdateConstraint ();
                 return;
             }
 
@@ -519,6 +534,7 @@ namespace Majorsilence.Compositor
                 _compositor.Clipboard.DragOver (under);
             }
 
+            UpdateConstraint ();
             _compositor.ScheduleFrame ();
         }
 
@@ -624,6 +640,8 @@ namespace Majorsilence.Compositor
 
         public void Forget (Surface surface)
         {
+            _overruled.Remove (surface);
+            _inhibitors.RemoveAll (i => i.Surface == surface && i.Inhibitor.IsDestroyed);
             if (_pointerFocus == surface)
                 _pointerFocus = null;
             if (_keyboardFocus == surface)

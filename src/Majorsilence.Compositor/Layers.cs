@@ -147,7 +147,7 @@ namespace Majorsilence.Compositor
 
             foreach (var item in At (ZwlrLayerShellV1Layer.Background).Concat (At (ZwlrLayerShellV1Layer.Bottom)))
                 yield return item;
-            foreach (var window in Toplevels)
+            foreach (var window in Stacked ())
                 if (!window.Minimized)
                     yield return window;
             // A window that fills the screen covers the panels.

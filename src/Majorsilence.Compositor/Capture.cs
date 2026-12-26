@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Majorsilence.Wayland.Server;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
@@ -10,6 +12,9 @@ namespace Majorsilence.Compositor
     {
         // Captures that wait for the screen to change.
         private readonly List<Capture> _waiting = new ();
+        // Which frame each client was last given, out of how many there have been.
+        private readonly ConditionalWeakTable<WaylandClient, StrongBox<long>> _captured = new ();
+        private long _frames;
 
         /// <summary>
         /// A copy of what is on the output, without the pointer: all of it, or the active window and its title
@@ -77,9 +82,13 @@ namespace Majorsilence.Compositor
 
             capture.Buffer = buffer;
             capture.WithDamage = whenChanged;
-            if (whenChanged)
+            if (whenChanged) {
                 _waiting.Add (capture);
-            else
+                // One that is behind the screen, or has never seen it, is not made to wait for something to
+                // happen on a quiet desktop.
+                if (!_captured.TryGetValue (capture.Frame.Client, out var seen) || seen.Value != _frames)
+                    ScheduleFrame ();
+            } else
                 Complete (capture);
         }
 
@@ -118,6 +127,7 @@ namespace Majorsilence.Compositor
             var now = Stopwatch.GetTimestamp ();
             var seconds = (ulong) (now / Stopwatch.Frequency);
             var nanoseconds = (uint) ((now % Stopwatch.Frequency) * 1_000_000_000 / Stopwatch.Frequency);
+            _captured.GetValue (frame.Client, static _ => new StrongBox<long> ()).Value = _frames;
             frame.Flags (0);
             if (capture.WithDamage && frame.Version >= 2)
                 frame.Damage (0, 0, (uint) region.Width, (uint) region.Height);

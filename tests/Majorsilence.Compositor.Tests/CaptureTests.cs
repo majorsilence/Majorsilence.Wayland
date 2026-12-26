@@ -129,17 +129,23 @@ namespace Majorsilence.Compositor.Tests
             var shot = Watch (_manager.CaptureOutput (0, _output));
             var (memory, buffer) = Buffer (shot);
             using (memory) {
-                // Whatever connecting set off has been drawn by now.
-                Thread.Sleep (100);
+                // One that has not seen the screen is given it, without anything having to happen there.
                 shot.Frame.CopyWithDamage (buffer);
-                _connection.Roundtrip ();
-                Thread.Sleep (100);
-                _connection.Roundtrip ();
-                Assert.False (shot.Ready);
-
-                _host.Do (compositor => compositor.ScheduleFrame ());
                 Until (() => shot.Ready);
                 Assert.True (shot.Damaged);
+            }
+
+            var next = Watch (_manager.CaptureOutput (0, _output));
+            var (other, second) = Buffer (next);
+            using (other) {
+                next.Frame.CopyWithDamage (second);
+                _connection.Roundtrip ();
+                Thread.Sleep (100);
+                _connection.Roundtrip ();
+                Assert.False (next.Ready);
+
+                _host.Do (compositor => compositor.ScheduleFrame ());
+                Until (() => next.Ready);
             }
         }
 

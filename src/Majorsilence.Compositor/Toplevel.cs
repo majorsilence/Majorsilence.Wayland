@@ -36,6 +36,7 @@ namespace Majorsilence.Compositor
                 compositor.ScheduleFrame ();
             };
             resource.SetAppId += appId => AppId = appId;
+            resource.SetParent += parent => Parent = parent is null ? null : compositor.Find (parent);
             resource.Move += (_, serial) => {
                 // A maximized or snapped window can be dragged out of its place.
                 if (!_fullscreen)
@@ -87,6 +88,37 @@ namespace Majorsilence.Compositor
         private int BarHeight => Decorated ? TitleBar.Height : 0;
 
         public string AppId { get; private set; } = string.Empty;
+
+        private Toplevel? _parent;
+
+        /// <summary>The window this one is a dialog of.</summary>
+        public Toplevel? Parent {
+            get => _parent;
+            set {
+                // Never a circle.
+                for (var above = value; above is not null; above = above.Parent)
+                    if (above == this)
+                        return;
+
+                _parent = value;
+                _compositor.ScheduleFrame ();
+            }
+        }
+
+        /// <summary>Its parent is waiting for it.</summary>
+        public bool Modal { get; set; }
+
+        public XdgDialogV1? Dialog { get; set; }
+
+        /// <summary>A new dialog opens over the middle of what it belongs to.</summary>
+        public void CentreOnParent ()
+        {
+            if (Parent is not { } parent || IsTiled || _fullscreen)
+                return;
+
+            var (over, size) = (parent.Bounds, ShellSurface.Geometry);
+            MoveTo (new SKPointI (Math.Max (0, over.MidX - size.Width / 2), Math.Max (0, over.MidY - (size.Height - BarHeight) / 2)));
+        }
 
         public override SKPointI Position {
             get {

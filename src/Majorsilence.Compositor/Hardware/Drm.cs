@@ -9,6 +9,7 @@ namespace Majorsilence.Compositor.Hardware
         public static readonly nuint GetResources = ReadWrite<CardResources> (0xA0);
         public static readonly nuint GetCrtc = ReadWrite<Crtc> (0xA1);
         public static readonly nuint SetCrtc = ReadWrite<Crtc> (0xA2);
+        public static readonly nuint SetGamma = ReadWrite<Lut> (0xA5);
         public static readonly nuint GetEncoder = ReadWrite<Encoder> (0xA6);
         public static readonly nuint GetConnector = ReadWrite<Connector> (0xA7);
         public static readonly nuint AddFramebuffer = ReadWrite<Framebuffer> (0xAE);
@@ -54,6 +55,13 @@ namespace Majorsilence.Compositor.Hardware
             public ulong Connectors;
             public uint ConnectorCount, Id, FramebufferId, X, Y, GammaSize, ModeValid;
             public Mode Mode;
+        }
+
+        [StructLayout (LayoutKind.Sequential)]
+        public struct Lut
+        {
+            public uint CrtcId, Size;
+            public ulong Red, Green, Blue;
         }
 
         [StructLayout (LayoutKind.Sequential)]

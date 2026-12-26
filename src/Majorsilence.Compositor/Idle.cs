@@ -37,6 +37,7 @@ namespace Majorsilence.Compositor
         {
             _active = Stopwatch.GetTimestamp ();
             _lockAsked = false;
+            Resume ();
             var woke = IsBlanked;
             if (woke)
                 Blank (false);
@@ -80,6 +81,8 @@ namespace Majorsilence.Compositor
         {
             IsBlanked = blank;
             BlankedChanged?.Invoke ();
+            foreach (var power in _powers)
+                SendPower (power);
             ScheduleFrame ();
         }
 

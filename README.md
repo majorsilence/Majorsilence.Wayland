@@ -42,7 +42,7 @@ build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm     
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell` |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), pointer capture and gestures, dialogs that stay over their windows (`xdg-dialog`, `xdg-foreign`), presentation times, idle notification and screen power, colour ramps for night lights, clipboard tools (`ext-data-control`), shortcut inhibiting, GPU buffers (`linux-dmabuf`) and `xdg-shell` |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -99,6 +99,14 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   `--lock-after` take other numbers of minutes, 0 for never. A video player that asks (`idle-inhibit`) holds
   both off.
 - **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
+- **Screen sharing** in browsers and video calls goes through `xdg-desktop-portal-wlr`
+  (`sudo apt install xdg-desktop-portal-wlr pipewire`); the installed session is set up for it.
+- **Games, virtual machines and remote desktops** can capture the mouse and be given the Super shortcuts;
+  Super+Shift+Escape takes the shortcuts back.
+- **Touchpad:** pinching zooms where an application supports it, and a three-finger swipe to the side changes
+  workspace.
+- **Helpers from elsewhere:** `swayidle`, night lights such as `wlsunset` and `gammastep`, and clipboard history
+  tools that speak `ext-data-control` work with it.
 - **Print Screen** saves the screen to `Pictures/Screenshots`; with Alt, only the active window.
 - **Keyboard and touchpad:** the layout is the system's (`/etc/default/keyboard`) unless `--keyboard-layout`
   names others, such as `us,de`, switched with Super+Space. Also `--keyboard-variant`, `--keyboard-options`,
