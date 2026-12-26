@@ -269,6 +269,7 @@ namespace Majorsilence.Compositor
             var keyboard = _compositor.KeyboardTarget;
             // What there is to paste must be known by the time the keyboard arrives.
             _compositor.Clipboard.FocusChanged (keyboard?.Resource.Client);
+            _compositor.PrimarySelection.FocusChanged (keyboard?.Resource.Client);
             if (keyboard != _keyboardFocus) {
                 if (_keyboardFocus is { Resource.IsDestroyed: false } old)
                     foreach (var resource in KeyboardsOf (old))

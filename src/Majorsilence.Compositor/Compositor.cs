@@ -53,6 +53,7 @@ namespace Majorsilence.Compositor
                 Server.CreateGlobal<ZwpLinuxDmabufV1> (4, BindDmabuf);
             WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
+            PrimarySelection = new PrimarySelection (this);
             Bindings = new KeyBindings (this);
             Seat = new Seat (this);
             Present ();
@@ -66,6 +67,8 @@ namespace Majorsilence.Compositor
         public Seat Seat { get; }
 
         public Clipboard Clipboard { get; }
+
+        public PrimarySelection PrimarySelection { get; }
 
         public KeyBindings Bindings { get; }
 

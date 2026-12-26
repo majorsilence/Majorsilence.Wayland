@@ -28,6 +28,14 @@
     <WaylandProtocol Include="..\..\protocols\xdg-output-unstable-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\ext-session-lock-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\linux-dmabuf-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\primary-selection-unstable-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\cursor-shape-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\tablet-v2.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-activation-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xdg-toplevel-icon-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\viewporter.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\fractional-scale-v1.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\text-input-unstable-v3.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />
