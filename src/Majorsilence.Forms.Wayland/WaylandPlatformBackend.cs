@@ -84,6 +84,9 @@ namespace Majorsilence.Forms.Wayland
             _running = true;
             using var registration = token.Register (loop.Wake);
 
+            // So that what follows an await in a handler runs on this thread again, as WinForms has it.
+            var previous = SynchronizationContext.Current;
+            var installed = InstallSynchronizationContext (previous);
             _loopDepth++;
             try {
                 while (_running && !token.IsCancellationRequested && !_disposed)
@@ -93,7 +96,20 @@ namespace Majorsilence.Forms.Wayland
                     Turn (0);
             } finally {
                 _loopDepth--;
+                if (installed)
+                    SynchronizationContext.SetSynchronizationContext (previous);
             }
+        }
+
+        // Unless the program has one of its own, or has said that it wants none. A plain one counts as none.
+        private static bool InstallSynchronizationContext (SynchronizationContext? current)
+        {
+            if (!MF.WindowsFormsSynchronizationContext.AutoInstall
+                || current is not null && current.GetType () != typeof (SynchronizationContext))
+                return false;
+
+            SynchronizationContext.SetSynchronizationContext (new MF.WindowsFormsSynchronizationContext ());
+            return true;
         }
 
         /// <inheritdoc/>
