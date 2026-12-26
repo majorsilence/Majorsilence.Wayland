@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Majorsilence.Forms;
+using Majorsilence.Forms.Backends;
 using Majorsilence.Forms.Wayland;
 using Color = System.Drawing.Color;
 
@@ -29,6 +30,15 @@ namespace Majorsilence.Shell
                 : null;
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display), lockScreen, windows, () => Battery.Describe ());
+            // Where another desktop already takes the notifications, they stay with it.
+            using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+            using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);
+            if (notifications is not null && popups is not null) {
+                // Heard on the bus's thread; the windows belong to this one.
+                notifications.Posted += n => Platform.Backend.Post (() => popups.Post (n));
+                notifications.Withdrawn += id => Platform.Backend.Post (() => popups.Remove (id, NotificationClosed.Withdrawn));
+            }
+
             desktop.Wallpaper.Show ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);
