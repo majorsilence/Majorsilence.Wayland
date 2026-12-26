@@ -26,6 +26,8 @@ namespace Majorsilence.Compositor
         private readonly List<WlCallback> _pendingCallbacks = new ();
         private readonly List<WlCallback> _heldCallbacks = new ();
         private readonly List<WlCallback> _callbacks = new ();
+        // Who asked to hear when this content is seen: for the next commit, held back, and committed.
+        private readonly List<WpPresentationFeedback> _pendingFeedback = new (), _heldFeedback = new (), _feedback = new ();
         private WlBuffer? _pendingBuffer;
         private bool _pendingAttach;
         private SKPointI _offset;
@@ -78,6 +80,9 @@ namespace Majorsilence.Compositor
         public WlSurface Resource { get; }
 
         public ISurfaceRole? Role { get; set; }
+
+        /// <summary>Raised when a commit takes effect, for state that other protocols keep with the surface.</summary>
+        public event Action? Applied;
 
         /// <summary>The committed pixels, or null when the surface has no content.</summary>
         public SurfaceContent? Content { get; private set; }
@@ -187,6 +192,24 @@ namespace Majorsilence.Compositor
             Content!.Draw (canvas, from, to, sharp ? SKSamplingOptions.Default : new SKSamplingOptions (SKFilterMode.Linear), _compositor.Renderer);
         }
 
+        /// <summary>The client wants to hear when what it commits next is on the screen.</summary>
+        public void Feedback (WpPresentationFeedback feedback) => _pendingFeedback.Add (feedback);
+
+        /// <summary>What is committed is on its way to the screen: whoever asked about it is now waiting.</summary>
+        public void TakeFeedback (List<WpPresentationFeedback> into)
+        {
+            into.AddRange (_feedback);
+            _feedback.Clear ();
+        }
+
+        private static void Discard (List<WpPresentationFeedback> feedback)
+        {
+            foreach (var one in feedback)
+                if (!one.IsDestroyed && !one.Client.IsDisconnected)
+                    one.Discarded ();
+            feedback.Clear ();
+        }
+
         public void FrameDone (uint time)
         {
             foreach (var callback in _callbacks)
@@ -231,10 +254,16 @@ namespace Majorsilence.Compositor
             }
 
             _input = _pendingInput;
+            // What was never shown, and now never will be: a commit without a new picture replaces nothing.
+            if (attached)
+                Discard (_feedback);
+            _feedback.AddRange (_heldFeedback);
+            _heldFeedback.Clear ();
             _callbacks.AddRange (_heldCallbacks);
             _heldCallbacks.Clear ();
             Stack.Clear ();
             Stack.AddRange (PendingStack);
+            Applied?.Invoke ();
             Role?.Committed (attached);
 
             foreach (var surface in Stack)
@@ -247,6 +276,9 @@ namespace Majorsilence.Compositor
 
         public void Dispose ()
         {
+            Discard (_pendingFeedback);
+            Discard (_heldFeedback);
+            Discard (_feedback);
             Content?.Dispose ();
             _heldContent?.Dispose ();
             _spare?.Dispose ();
@@ -273,6 +305,11 @@ namespace Majorsilence.Compositor
 
             _heldCallbacks.AddRange (_pendingCallbacks);
             _pendingCallbacks.Clear ();
+            // A held picture that another replaces is never seen.
+            if (_held && buffer is not null)
+                Discard (_heldFeedback);
+            _heldFeedback.AddRange (_pendingFeedback);
+            _pendingFeedback.Clear ();
             _held = true;
             if (Role is not Subsurface { IsSynchronized: true })
                 ApplyHeld ();

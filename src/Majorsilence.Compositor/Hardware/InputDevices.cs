@@ -112,7 +112,10 @@ namespace Majorsilence.Compositor.Hardware
                 }
                 case LibInput.PointerMotion: {
                     var motion = LibInput.libinput_event_get_pointer_event (input);
-                    MoveTo (_x + LibInput.libinput_event_pointer_get_dx (motion), _y + LibInput.libinput_event_pointer_get_dy (motion));
+                    var (dx, dy) = (LibInput.libinput_event_pointer_get_dx (motion), LibInput.libinput_event_pointer_get_dy (motion));
+                    _seat.PointerRelative (dx, dy, LibInput.libinput_event_pointer_get_dx_unaccelerated (motion),
+                        LibInput.libinput_event_pointer_get_dy_unaccelerated (motion));
+                    MoveTo (_x + dx, _y + dy);
                     break;
                 }
                 case LibInput.PointerMotionAbsolute: {
@@ -135,6 +138,28 @@ namespace Majorsilence.Compositor.Hardware
                     _seat.PointerScroll (Notches (scroll, type, LibInput.HorizontalAxis), Notches (scroll, type, LibInput.VerticalAxis));
                     break;
                 }
+                case LibInput.SwipeBegin:
+                case LibInput.PinchBegin:
+                case LibInput.HoldBegin: {
+                    var gesture = LibInput.libinput_event_get_gesture_event (input);
+                    var kind = type == LibInput.SwipeBegin ? Seat.Gesture.Swipe : type == LibInput.PinchBegin ? Seat.Gesture.Pinch : Seat.Gesture.Hold;
+                    _seat.GestureBegin (kind, LibInput.libinput_event_gesture_get_finger_count (gesture));
+                    break;
+                }
+                case LibInput.SwipeUpdate:
+                case LibInput.PinchUpdate: {
+                    var gesture = LibInput.libinput_event_get_gesture_event (input);
+                    var pinch = type == LibInput.PinchUpdate;
+                    _seat.GestureUpdate (LibInput.libinput_event_gesture_get_dx (gesture), LibInput.libinput_event_gesture_get_dy (gesture),
+                        pinch ? LibInput.libinput_event_gesture_get_scale (gesture) : 1,
+                        pinch ? LibInput.libinput_event_gesture_get_angle_delta (gesture) : 0);
+                    break;
+                }
+                case LibInput.SwipeEnd:
+                case LibInput.PinchEnd:
+                case LibInput.HoldEnd:
+                    _seat.GestureEnd (LibInput.libinput_event_gesture_get_cancelled (LibInput.libinput_event_get_gesture_event (input)) != 0);
+                    break;
             }
         }
 
@@ -168,6 +193,8 @@ namespace Majorsilence.Compositor.Hardware
             _x = Math.Clamp (x, 0, _width - 1);
             _y = Math.Clamp (y, 0, _height - 1);
             _seat.PointerMoved (_x, _y);
+            // Held or walled in, it may not have gone there.
+            (_x, _y) = _seat.Position;
         }
 
         [UnmanagedCallersOnly]

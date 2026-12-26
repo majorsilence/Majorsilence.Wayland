@@ -24,6 +24,9 @@ namespace Majorsilence.Compositor
             window.Configure ();
             if (wasActive)
                 Active?.Configure ();
+            // Its dialogs go with it.
+            foreach (var child in Toplevels.Where (t => t.Parent == window).ToArray ())
+                Minimize (child);
             Seat.Refresh ();
             ScheduleFrame ();
         }
