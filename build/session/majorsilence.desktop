@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Majorsilence
+Comment=The Majorsilence desktop
+Exec=/usr/local/lib/majorsilence/majorsilence-session
+TryExec=/usr/local/lib/majorsilence/Majorsilence.Compositor
+Type=Application
+DesktopNames=Majorsilence

@@ -77,6 +77,17 @@ started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
 
+## Starting it from the login screen
+
+```sh
+./build/install-session.sh              # builds, then asks for sudo to copy
+```
+
+Log out, pick your name, choose **Majorsilence** with the gear at the bottom right, and sign in. Options go
+in `~/.config/majorsilence/session-options`, one to a line, such as `--scale 1.25`. The log is
+`~/.local/state/majorsilence/session.log`. Ctrl+Alt+Backspace ends the session. Run the script again to
+update, or with `--uninstall` to remove it.
+
 ## Larger text, and other scripts
 
 `--scale 1.25` (or any value from 1 to 4) makes everything larger. Applications that know fractional

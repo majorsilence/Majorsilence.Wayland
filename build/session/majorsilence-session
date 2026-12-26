@@ -1,0 +1,42 @@
+#!/bin/sh
+# What the login screen starts: the desktop on the real screen, with your options and a log.
+#
+# Options for the compositor (see its --help) go in ~/.config/majorsilence/session-options, one to a
+# line with its value after it, for example:
+#     --scale 1.25
+# What it prints is kept in ~/.local/state/majorsilence/session.log, and the time before in
+# session.previous.log.
+here=$(dirname "$(readlink -f "$0")")
+logs="${XDG_STATE_HOME:-$HOME/.local/state}/majorsilence"
+mkdir -p "$logs"
+if [ -f "$logs/session.log" ]; then
+    mv -f "$logs/session.log" "$logs/session.previous.log"
+fi
+exec >"$logs/session.log" 2>&1
+
+export XDG_CURRENT_DESKTOP=Majorsilence XDG_SESSION_TYPE=wayland
+
+set --
+options="${XDG_CONFIG_HOME:-$HOME/.config}/majorsilence/session-options"
+if [ -f "$options" ]; then
+    while read -r option value || [ -n "$option" ]; do
+        case $option in
+            '' | '#'*) continue ;;
+        esac
+        if [ -n "$value" ]; then
+            set -- "$@" "$option" "$value"
+        else
+            set -- "$@" "$option"
+        fi
+    done <"$options"
+fi
+
+# Programs started over D-Bus, such as the file chooser's portal, must hear which display to use. This
+# comes last, so it takes the place of any --run among the options.
+"$here/Majorsilence.Compositor" --hardware "$@" \
+    --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE"
+status=$?
+
+# Or the next desktop you log in to would be told of a display that is gone.
+systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+exit $status
