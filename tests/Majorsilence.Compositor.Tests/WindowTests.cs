@@ -246,6 +246,29 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public unsafe void TheUnusedByteOfAnOpaqueBufferDoesNotMakeItSeeThrough ()
+        {
+            var client = new RawClient (_host);
+            // Wider than a vector, with some over, and the unused byte zero as X programs leave it.
+            using var memory = new SharedMemory (19 * 4);
+            new Span<uint> ((void*) memory.Address, 19).Fill (0x00ff0000);
+            var surface = client.Compositor.CreateSurface ();
+            var shellSurface = client.Shell.GetXdgSurface (surface);
+            shellSurface.GetToplevel ();
+            shellSurface.Configure += shellSurface.AckConfigure;
+            surface.Commit ();
+            client.Connection.Roundtrip ();
+
+            surface.Attach (client.Shm.CreatePool (memory.Descriptor, memory.Size).CreateBuffer (0, 19, 1, 19 * 4, WlShmFormat.Xrgb8888), 0, 0);
+            surface.Commit ();
+            client.Connection.Roundtrip ();
+            Thread.Sleep (100);
+
+            for (var x = 0; x < 19; x++)
+                Assert.Equal (SKColors.Red, _host.Pixel (x, 0));
+        }
+
+        [Fact]
         public void ASubsurfaceChangesWithItsParentUntilItIsDesynchronized ()
         {
             var client = new RawClient (_host);

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Numerics;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
@@ -217,6 +219,17 @@ namespace Majorsilence.Compositor
                 ApplyHeld ();
         }
 
+        private static void MakeOpaque (Span<uint> pixels)
+        {
+            const uint Alpha = 0xff000000;
+            var vectors = MemoryMarshal.Cast<uint, Vector<uint>> (pixels);
+            var mask = new Vector<uint> (Alpha);
+            for (var i = 0; i < vectors.Length; i++)
+                vectors[i] |= mask;
+            for (var i = vectors.Length * Vector<uint>.Count; i < pixels.Length; i++)
+                pixels[i] |= Alpha;
+        }
+
         // Copies a newly attached buffer. False if the client is being disconnected over it.
         private unsafe bool Take (WlBuffer? buffer)
         {
@@ -246,8 +259,15 @@ namespace Majorsilence.Compositor
 
                 var row = access.Width * 4;
                 var target = (byte*) _heldContent.GetPixels ();
-                for (var y = 0; y < access.Height; y++)
-                    access.Pixels.Slice (y * access.Stride, row).CopyTo (new Span<byte> (target + y * _heldContent.RowBytes, row));
+                for (var y = 0; y < access.Height; y++) {
+                    var copy = new Span<byte> (target + y * _heldContent.RowBytes, row);
+                    access.Pixels.Slice (y * access.Stride, row).CopyTo (copy);
+                    // The fourth byte of XRGB means nothing, and is often zero. Skia would take it for alpha
+                    // and leave a hole in the picture.
+                    if (alpha == SKAlphaType.Opaque)
+                        MakeOpaque (MemoryMarshal.Cast<byte, uint> (copy));
+                }
+
                 _heldContent.NotifyPixelsChanged ();
             }
 
