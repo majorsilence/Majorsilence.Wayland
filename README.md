@@ -66,6 +66,18 @@ started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
 
+## X11 programs
+
+The compositor speaks only Wayland. For the odd program that needs X11, `Xwayland` can run as an ordinary
+window holding an X desktop of its own. From a terminal inside the compositor:
+
+```sh
+Xwayland :7 -geometry 1024x768 &
+DISPLAY=:7 xterm
+```
+
+Those windows have no title bars unless an X window manager is started there too.
+
 ## Majorsilence.Forms
 
 ```csharp
