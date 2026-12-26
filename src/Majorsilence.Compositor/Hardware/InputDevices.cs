@@ -8,6 +8,7 @@ namespace Majorsilence.Compositor.Hardware
     {
         private readonly Seat _seat;
         private readonly Keyboard _keyboard;
+        private readonly InputSettings _settings;
         private int _width, _height;
         private GCHandle _session;
         private readonly LibInput.Interface* _callbacks;
@@ -20,8 +21,10 @@ namespace Majorsilence.Compositor.Hardware
         /// <param name="keyboard">Hears of the keys.</param>
         /// <param name="width">The output's width in logical units, which the pointer stays within.</param>
         /// <param name="height">The same for its height.</param>
-        public InputDevices (ISession session, Seat seat, Keyboard keyboard, int width, int height)
+        /// <param name="settings">How touchpads and pointers are to behave.</param>
+        public InputDevices (ISession session, Seat seat, Keyboard keyboard, int width, int height, InputSettings? settings = null)
         {
+            _settings = settings ?? new InputSettings ();
             _seat = seat;
             _keyboard = keyboard;
             (_width, _height) = (width, height);
@@ -96,9 +99,7 @@ namespace Majorsilence.Compositor.Hardware
             var type = LibInput.libinput_event_get_type (input);
             switch (type) {
                 case LibInput.DeviceAdded:
-                    var device = LibInput.libinput_event_get_device (input);
-                    if (LibInput.libinput_device_config_tap_get_finger_count (device) > 0)
-                        _ = LibInput.libinput_device_config_tap_set_enabled (device, LibInput.TapEnabled);
+                    Configure (LibInput.libinput_event_get_device (input));
                     break;
                 case LibInput.KeyboardKey: {
                     var key = LibInput.libinput_event_get_keyboard_event (input);
@@ -135,6 +136,20 @@ namespace Majorsilence.Compositor.Hardware
                     break;
                 }
             }
+        }
+
+        private void Configure (nint device)
+        {
+            // Only a touchpad can be tapped.
+            if (LibInput.libinput_device_config_tap_get_finger_count (device) > 0) {
+                _ = LibInput.libinput_device_config_tap_set_enabled (device, _settings.Tap ? LibInput.TapEnabled : 0);
+                // A mouse's wheel keeps to the usual way round.
+                if (LibInput.libinput_device_config_scroll_has_natural_scroll (device) != 0)
+                    _ = LibInput.libinput_device_config_scroll_set_natural_scroll_enabled (device, _settings.NaturalScroll ? 1 : 0);
+            }
+
+            if (_settings.Speed is { } speed && LibInput.libinput_device_config_accel_is_available (device) != 0)
+                _ = LibInput.libinput_device_config_accel_set_speed (device, speed);
         }
 
         private static double Notches (nint scroll, int type, int axis)

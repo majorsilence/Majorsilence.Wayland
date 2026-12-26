@@ -17,7 +17,7 @@ namespace Majorsilence.Compositor.Hardware
         private readonly Backlight _backlight = new ();
         private Action? _woken;
 
-        public HardwareBackend (ISession session, double scale, bool useGpu = true)
+        public HardwareBackend (ISession session, double scale, bool useGpu = true, InputSettings? settings = null)
         {
             _session = session;
             try {
@@ -42,14 +42,18 @@ namespace Majorsilence.Compositor.Hardware
                 Compositor.Output.Describe (_display.Name, _display.Refresh);
                 var seat = Compositor.Seat;
                 seat.DrawsPointer = true;
-                var keyboard = new Keyboard (seat, DefaultKeymap.Load ());
+                settings ??= new InputSettings ();
+                var usual = File.Exists (InputSettings.SystemKeyboard) ? File.ReadAllLines (InputSettings.SystemKeyboard) : [];
+                var keymap = DefaultKeymap.Load (settings.Names (usual, Environment.GetEnvironmentVariable));
+                seat.SetKeymap (keymap);
+                var keyboard = new Keyboard (seat, keymap);
                 _owned.Add (keyboard);
                 // Not while locked: leaving could hand the console it was started from to whoever is there.
                 keyboard.QuitRequested += () => {
                     if (!Compositor.IsLocked)
                         QuitRequested?.Invoke ();
                 };
-                var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height);
+                var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height, settings);
                 _owned.Add (input);
                 var hotplug = new Hotplug ();
                 _owned.Add (hotplug);

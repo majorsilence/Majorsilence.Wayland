@@ -67,6 +67,18 @@ namespace Majorsilence.Compositor.Hardware
         public static partial int libinput_device_config_tap_set_enabled (nint device, int enabled);
 
         [LibraryImport (Library)]
+        public static partial int libinput_device_config_scroll_has_natural_scroll (nint device);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_device_config_scroll_set_natural_scroll_enabled (nint device, int enabled);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_device_config_accel_is_available (nint device);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_device_config_accel_set_speed (nint device, double speed);
+
+        [LibraryImport (Library)]
         public static partial nint libinput_event_get_keyboard_event (nint input);
 
         [LibraryImport (Library)]

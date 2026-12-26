@@ -16,6 +16,8 @@ const string usage = """
                                    [--no-lock-on-suspend]
                                    [--input-method COMMAND]
                                    [--blank-after MINUTES] [--lock-after MINUTES]
+                                   [--keyboard-layout NAMES] [--keyboard-variant NAMES] [--keyboard-options LIST]
+                                   [--natural-scroll] [--no-tap] [--pointer-speed -1..1]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
@@ -37,6 +39,11 @@ const string usage = """
     unless --no-lock-on-suspend is given. Left alone, the screen goes dark after 5 minutes and locks after 10;
     --blank-after and --lock-after change that, and 0 is never. A video player can hold both off.
 
+    The keyboard is the one the system was set up with (/etc/default/keyboard) unless --keyboard-layout
+    names another, such as "de", or several, "us,de", with Super+Space between them. --keyboard-options takes
+    XKB's, such as ctrl:nocaps. A tap on the touchpad clicks unless --no-tap is given, --natural-scroll moves
+    the page with the fingers, and --pointer-speed goes from -1 to 1. These are for --hardware and --direct.
+
     Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
       Enter  open a terminal          Q      close the window          F  maximize or restore
       H      minimize
@@ -55,6 +62,7 @@ bool? desktopWanted = null;
 var desktopOnly = false;
 var lockOnSuspend = true;
 int? blankAfter = null, lockAfter = null;
+var inputSettings = new InputSettings ();
 var (nested, direct, logind, useGpu) = (false, false, false, true);
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
@@ -79,6 +87,12 @@ for (var i = 0; i < args.Length; i += 2) {
 
     if (args[i] == "--desktop-only") {
         desktopOnly = true;
+        i--;
+        continue;
+    }
+
+    if (args[i] is "--natural-scroll" or "--no-tap") {
+        inputSettings = args[i] == "--no-tap" ? inputSettings with { Tap = false } : inputSettings with { NaturalScroll = true };
         i--;
         continue;
     }
@@ -113,6 +127,21 @@ for (var i = 0; i < args.Length; i += 2) {
         continue;
     if (args[i] == "--scale" && value is not null && Scale (value, out scale))
         continue;
+    if (args[i] is "--keyboard-layout" or "--keyboard-variant" or "--keyboard-options" && value is not null) {
+        inputSettings = args[i] switch {
+            "--keyboard-layout" => inputSettings with { Layout = value },
+            "--keyboard-variant" => inputSettings with { Variant = value },
+            _ => inputSettings with { Options = value }
+        };
+        continue;
+    }
+
+    if (args[i] == "--pointer-speed" && double.TryParse (value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture, out var speed) && speed is >= -1 and <= 1) {
+        inputSettings = inputSettings with { Speed = speed };
+        continue;
+    }
+
     if (args[i] == "--blank-after" && value is not null && Minutes (value, out var blank)) {
         blankAfter = blank;
         continue;
@@ -203,7 +232,7 @@ try {
     using var outer = nested ? WindowSystem.Connect () : null;
     // On hardware the monitor decides the size.
     using var hardware = direct || logind
-        ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale, useGpu)
+        ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale, useGpu, inputSettings)
         : null;
     // On hardware the backend has already seen to it.
     var gpu = useGpu && hardware is null ? EglGpu.TryCreate () : null;
