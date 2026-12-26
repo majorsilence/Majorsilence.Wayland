@@ -41,7 +41,7 @@ build/vm/run.sh --logind publish/compositor/Majorsilence.Compositor publish/vm  
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client) and `xdg-shell`, drawn in memory |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), GPU buffers (`linux-dmabuf`) and `xdg-shell`, composited in memory |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -65,6 +65,14 @@ name) and type the password into the new one.
 started in `$TERMINAL`, or `foot`.
 
 A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, options)`.
+
+## Programs that draw on the GPU
+
+With a render node (`/dev/dri/renderD*`) and Mesa's GBM, EGL and OpenGL ES libraries, the compositor offers
+`linux-dmabuf`, so OpenGL and Vulkan programs draw on the graphics card. Each frame they hand over is copied
+back once and composited in memory like any other. `--no-gpu` turns this off, and programs then draw in
+software. This is about programs using the system's own Wayland libraries; the windowing layer here draws
+into shared memory.
 
 ## X11 programs
 

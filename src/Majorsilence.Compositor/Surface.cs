@@ -20,7 +20,7 @@ namespace Majorsilence.Compositor
     internal sealed class Surface : IDisposable
     {
         // Far beyond any screen, and small enough that a client cannot ask for gigabytes.
-        private const int MaxSize = 16384;
+        internal const int MaxSize = 16384;
 
         private readonly Compositor _compositor;
         private readonly List<WlCallback> _pendingCallbacks = new ();
@@ -230,12 +230,40 @@ namespace Majorsilence.Compositor
                 pixels[i] |= Alpha;
         }
 
+        // The bitmap the next buffer is copied into, reusing one of the right shape.
+        private SKBitmap Holder (SKImageInfo info)
+        {
+            if (_heldContent is null && _spare?.Info == info)
+                (_heldContent, _spare) = (_spare, null);
+            if (_heldContent is null || _heldContent.Info != info) {
+                _heldContent?.Dispose ();
+                _heldContent = new SKBitmap (info);
+            }
+
+            return _heldContent;
+        }
+
         // Copies a newly attached buffer. False if the client is being disconnected over it.
         private unsafe bool Take (WlBuffer? buffer)
         {
             if (buffer is null) {
                 _heldContent?.Dispose ();
                 _heldContent = null;
+                return true;
+            }
+
+            if (_compositor.GpuBufferOf (buffer) is { } imported) {
+                var described = new SKImageInfo (imported.Width, imported.Height, SKColorType.Bgra8888,
+                    DrmFormat.IsOpaque (imported.Format) ? SKAlphaType.Opaque : SKAlphaType.Premul);
+                // What cannot be read leaves the surface showing what it showed before.
+                var holder = Holder (described);
+                if (!imported.Read (holder))
+                    Console.Error.WriteLine ("A buffer could not be read from the GPU.");
+                    // Not left to the driver: see the same for shared memory below.
+                    if (DrmFormat.IsOpaque (imported.Format))
+                        MakeOpaque (new Span<uint> ((void*) holder.GetPixels (), holder.Width * holder.Height));
+                    holder.NotifyPixelsChanged ();
+                buffer.Release ();
                 return true;
             }
 
@@ -250,15 +278,10 @@ namespace Majorsilence.Compositor
 
                 var alpha = access.Format == WlShmFormat.Xrgb8888 ? SKAlphaType.Opaque : SKAlphaType.Premul;
                 var info = new SKImageInfo (access.Width, access.Height, SKColorType.Bgra8888, alpha);
-                if (_heldContent is null && _spare?.Info == info)
-                    (_heldContent, _spare) = (_spare, null);
-                if (_heldContent is null || _heldContent.Info != info) {
-                    _heldContent?.Dispose ();
-                    _heldContent = new SKBitmap (info);
-                }
+                Holder (info);
 
                 var row = access.Width * 4;
-                var target = (byte*) _heldContent.GetPixels ();
+                var target = (byte*) _heldContent!.GetPixels ();
                 for (var y = 0; y < access.Height; y++) {
                     var copy = new Span<byte> (target + y * _heldContent.RowBytes, row);
                     access.Pixels.Slice (y * access.Stride, row).CopyTo (copy);

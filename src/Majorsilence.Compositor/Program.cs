@@ -10,6 +10,7 @@ using SkiaSharp;
 const string usage = """
     Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
                                    [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
+                                   [--no-gpu]
 
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
     --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
@@ -26,13 +27,19 @@ const string usage = """
 var (width, height, scale) = (1280, 720, 1);
 string? socket = null, screenshot = null, run = null, modifier = null;
 var terminal = "foot";
-var (nested, direct, logind) = (false, false, false);
+var (nested, direct, logind, useGpu) = (false, false, false, true);
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
     return 0;
 }
 
 for (var i = 0; i < args.Length; i += 2) {
+    if (args[i] == "--no-gpu") {
+        useGpu = false;
+        i--;
+        continue;
+    }
+
     if (args[i] == "--nested") {
         nested = true;
         i--;   // no value follows it
@@ -108,9 +115,12 @@ try {
     using var desktop = nested ? WindowSystem.Connect () : null;
     // On hardware the monitor decides the size.
     using var hardware = direct || logind
-        ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale)
+        ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale, useGpu)
         : null;
-    using var owned = hardware is null ? new Compositor (width, height, scale) : null;
+    var gpu = useGpu ? EglGpu.TryCreate () : null;
+    if (useGpu && gpu is null)
+        Console.Error.WriteLine ("No usable GPU: applications will draw in software.");
+    using var owned = hardware is null ? new Compositor (width, height, scale, gpu) : null;
     var compositor = hardware?.Compositor ?? owned!;
     compositor.Server.HandlerFailed += (client, ex) => Console.Error.WriteLine ($"{client}: {ex}");
     if (socket is null)

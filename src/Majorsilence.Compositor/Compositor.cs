@@ -25,7 +25,7 @@ namespace Majorsilence.Compositor
         private bool _frameScheduled;
         private int _placed;
 
-        public Compositor (int width = 1280, int height = 720, int scale = 1)
+        public Compositor (int width = 1280, int height = 720, int scale = 1, IGpu? gpu = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
@@ -44,6 +44,9 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<ZwlrLayerShellV1> (4, BindLayerShell);
             Server.CreateGlobal<ZwlrScreencopyManagerV1> (3, BindScreencopy);
             Server.CreateGlobal<ExtSessionLockManagerV1> (1, BindSessionLock);
+            _gpu = gpu;
+            if (gpu is not null)
+                Server.CreateGlobal<ZwpLinuxDmabufV1> (4, BindDmabuf);
             WorkArea = SKRectI.Create (width, height);
             Clipboard = new Clipboard (this);
             Bindings = new KeyBindings (this);
@@ -217,6 +220,7 @@ namespace Majorsilence.Compositor
             Server.Dispose ();
             foreach (var surface in _surfaces.ToArray ())
                 surface.Dispose ();
+            _gpu?.Dispose ();
             Picture.Dispose ();
         }
 

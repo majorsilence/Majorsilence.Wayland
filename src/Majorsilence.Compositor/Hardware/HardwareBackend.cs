@@ -12,7 +12,7 @@ namespace Majorsilence.Compositor.Hardware
         private readonly DrmDisplay _display;
         private readonly List<IDisposable> _owned = new ();
 
-        public HardwareBackend (ISession session, int scale)
+        public HardwareBackend (ISession session, int scale, bool useGpu = true)
         {
             _session = session;
             try {
@@ -23,7 +23,7 @@ namespace Majorsilence.Compositor.Hardware
             }
 
             try {
-                Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale);
+                Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale, useGpu ? EglGpu.TryCreate () : null);
                 Compositor.Output.Describe (_display.Name, _display.Refresh);
                 var seat = Compositor.Seat;
                 seat.DrawsPointer = true;
