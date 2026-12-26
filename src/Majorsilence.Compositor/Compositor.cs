@@ -28,13 +28,19 @@ namespace Majorsilence.Compositor
         private SKBitmap _picture;
         private bool _stale;
 
-        public Compositor (int width = 1280, int height = 720, int scale = 1, IGpu? gpu = null, bool composeOnGpu = false)
+        /// <param name="width">The output's width, in logical units.</param>
+        /// <param name="height">The output's height, in logical units.</param>
+        /// <param name="scale">Pixels to a logical unit.</param>
+        /// <param name="gpu">What accepts buffers made on the graphics card, if anything.</param>
+        /// <param name="composeOnGpu">Whether it also draws the picture.</param>
+        /// <param name="pixels">The monitor's mode, where there is one.</param>
+        public Compositor (int width = 1280, int height = 720, double scale = 1, IGpu? gpu = null, bool composeOnGpu = false, SKSizeI? pixels = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
-            Output = new Output (width, height, scale);
-            _picture = new SKBitmap (new SKImageInfo (checked (width * scale), checked (height * scale), SKColorType.Bgra8888, SKAlphaType.Premul));
+            Output = new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale));
+            _picture = NewPicture (Output.Pixels);
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
@@ -49,6 +55,8 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<ExtSessionLockManagerV1> (1, BindSessionLock);
             Server.CreateGlobal<XdgActivationV1> (1, BindActivation);
             Server.CreateGlobal<XdgToplevelIconManagerV1> (1, BindIcons);
+            Server.CreateGlobal<WpViewporter> (1, BindViewporter);
+            Server.CreateGlobal<WpFractionalScaleManagerV1> (1, BindFractionalScale);
             _gpu = gpu;
             Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)
@@ -218,15 +226,16 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>Gives the output another size, in logical units.</summary>
-        public void Resize (int width, int height)
+        public void Resize (int width, int height, SKSizeI? pixels = null)
         {
-            if (width == Output.Width && height == Output.Height)
+            var size = pixels ?? PixelsFor (width, height, Output.Scale);
+            if (width == Output.Width && height == Output.Height && size == Output.Pixels)
                 return;
 
-            var picture = new SKBitmap (new SKImageInfo (checked (width * Output.Scale), checked (height * Output.Scale), SKColorType.Bgra8888, SKAlphaType.Premul));
+            var picture = NewPicture (size);
             _picture.Dispose ();
             _picture = picture;
-            Output.Resize (width, height);
+            Output.Resize (width, height, size);
             foreach (var surface in _lock?.Surfaces ?? [])
                 surface.Configure ();
             Arrange ();
@@ -249,6 +258,12 @@ namespace Majorsilence.Compositor
             Cursors.Dispose ();
             _picture.Dispose ();
         }
+
+        private static SKSizeI PixelsFor (int width, int height, double scale)
+            => new (checked ((int) Math.Round (width * scale, MidpointRounding.AwayFromZero)), checked ((int) Math.Round (height * scale, MidpointRounding.AwayFromZero)));
+
+        private static SKBitmap NewPicture (SKSizeI pixels)
+            => new (new SKImageInfo (pixels.Width, pixels.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
         private void BindCompositor (WlCompositor compositor)
         {
@@ -341,7 +356,7 @@ namespace Majorsilence.Compositor
         {
             canvas.Save ();
             canvas.Clear (IsLocked ? SKColors.Black : new SKColor (0x33, 0x41, 0x55));
-            canvas.Scale (Output.Scale);
+            canvas.Scale ((float) Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
             if (cursor)

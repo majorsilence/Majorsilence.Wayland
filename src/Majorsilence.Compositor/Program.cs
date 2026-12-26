@@ -16,6 +16,8 @@ const string usage = """
                                    [--no-lock-on-suspend]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
+    --scale makes everything larger; it need not be whole, as in --scale 1.25.
+
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
     --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
     Ctrl+Alt+F1 to F12 switch consoles and Ctrl+Alt+Backspace leaves it. --direct is the same without logind:
@@ -35,7 +37,7 @@ const string usage = """
       drag with the left button to move a window, with the right one to resize it
     """;
 
-var (width, height, scale) = (1280, 720, 1);
+var (width, height, scale) = (1280, 720, 1.0);
 string? socket = null, screenshot = null, run = null, modifier = null;
 var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : "foot";
 var color = Color.FromArgb (0x33, 0x41, 0x55);
@@ -99,7 +101,7 @@ for (var i = 0; i < args.Length; i += 2) {
     var sides = value?.Split ('x');
     if (args[i] == "--size" && sides is { Length: 2 } && Number (sides[0], out width) && Number (sides[1], out height))
         continue;
-    if (args[i] == "--scale" && value is not null && Number (value, out scale))
+    if (args[i] == "--scale" && value is not null && Scale (value, out scale))
         continue;
     if (args[i] == "--socket" && value is not null) {
         socket = value;
@@ -247,6 +249,14 @@ try {
 
 static bool Number (string text, out int number)
     => int.TryParse (text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number is > 0 and <= 8192;
+
+// From 1 to 4, in the 120ths the protocol counts in.
+static bool Scale (string text, out double scale)
+{
+    var parsed = double.TryParse (text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out scale) && scale is >= 1 and <= 4;
+    scale = Math.Round (scale * 120) / 120;
+    return parsed;
+}
 
 // A first application, so that there is something to use on a screen with nothing else on it.
 static Process? Start (string command, string socket)

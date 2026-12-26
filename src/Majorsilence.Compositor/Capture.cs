@@ -22,7 +22,7 @@ namespace Majorsilence.Compositor
                 Offer (frame, cursor != 0, region);
             };
 
-            int Scaled (int value) => (int) Math.Clamp ((long) value * Output.Scale, short.MinValue, short.MaxValue);
+            int Scaled (int value) => (int) Math.Clamp (Math.Round (value * Output.Scale), short.MinValue, short.MaxValue);
         }
 
         // Says what buffer to bring, then waits for it.

@@ -37,6 +37,10 @@ namespace Majorsilence.Compositor
         private SurfaceContent? _heldContent;
         private SurfaceContent? _spare;
 
+        // What wp_viewport says of how the buffer is shown: a part of it, at a size of its own.
+        private SKRect? _pendingSource, _source;
+        private SKSizeI? _pendingDestination, _destination;
+
         public Surface (Compositor compositor, WlSurface resource)
         {
             _compositor = compositor;
@@ -68,7 +72,19 @@ namespace Majorsilence.Compositor
         public int BufferScale { get; private set; } = 1;
 
         /// <summary>The size in logical units.</summary>
-        public SKSizeI Size => Content is null ? default : new SKSizeI (Content.Width / BufferScale, Content.Height / BufferScale);
+        public SKSizeI Size => Content is null ? default
+            : _destination
+            ?? (_source is { } source ? new SKSizeI ((int) source.Width, (int) source.Height) : new SKSizeI (Content.Width / BufferScale, Content.Height / BufferScale));
+
+        public WpViewport? Viewport { get; set; }
+
+        public WpFractionalScaleV1? FractionalScale { get; set; }
+
+        /// <summary>The part of the buffer to show, from the next commit; null for all of it.</summary>
+        public void SetSource (SKRect? source) => _pendingSource = source;
+
+        /// <summary>The size to show it at, from the next commit; null for its own.</summary>
+        public void SetDestination (SKSizeI? destination) => _pendingDestination = destination;
 
         public bool HasBuffer => Content is not null || (_pendingAttach && _pendingBuffer is not null);
 
@@ -111,7 +127,7 @@ namespace Majorsilence.Compositor
             IsOnOutput = true;
             foreach (var output in _compositor.Output.ResourcesOf (Resource.Client)) {
                 Resource.Enter (output);
-                Resource.PreferredBufferScale (_compositor.Output.Scale);
+                Resource.PreferredBufferScale (_compositor.Output.WholeScale);
             }
 
             EnterChildren ();
@@ -132,12 +148,30 @@ namespace Majorsilence.Compositor
 
             foreach (var surface in Stack) {
                 if (surface == this) {
-                    var size = Size;
-                    Content.Draw (canvas, SKRect.Create (x, y, size.Width, size.Height), _compositor.Renderer);
+                    DrawContent (canvas, x, y);
                 } else if (surface.Role is Subsurface child) {
                     surface.Draw (canvas, x + child.Position.X, y + child.Position.Y);
                 }
             }
+        }
+
+        private void DrawContent (SKCanvas canvas, int x, int y)
+        {
+            var size = Size;
+            var from = _source is { } source
+                ? new SKRect (source.Left * BufferScale, source.Top * BufferScale, source.Right * BufferScale, source.Bottom * BufferScale)
+                : SKRect.Create (Content!.Width, Content.Height);
+            var scale = (float) _compositor.Output.Scale;
+            var to = SKRect.Create (x, y, size.Width, size.Height);
+            var (across, down) = (size.Width * scale / from.Width, size.Height * scale / from.Height);
+            // A buffer made for this scale goes onto the screen pixel for pixel: a fraction of a pixel out,
+            // and all its text would be blurred.
+            var exact = MathF.Abs (size.Width * scale - from.Width) <= 1 && MathF.Abs (size.Height * scale - from.Height) <= 1;
+            if (exact)
+                to = SKRect.Create (MathF.Round (x * scale, MidpointRounding.AwayFromZero) / scale, MathF.Round (y * scale, MidpointRounding.AwayFromZero) / scale,
+                    from.Width / scale, from.Height / scale);
+            var sharp = exact || (across == MathF.Floor (across) && down == MathF.Floor (down));
+            Content!.Draw (canvas, from, to, sharp ? SKSamplingOptions.Default : new SKSamplingOptions (SKFilterMode.Linear), _compositor.Renderer);
         }
 
         public void FrameDone (uint time)
@@ -165,9 +199,22 @@ namespace Majorsilence.Compositor
             }
 
             BufferScale = _pendingScale;
-            if (Content is not null && (Content.Width % BufferScale != 0 || Content.Height % BufferScale != 0)) {
+            (_source, _destination) = (_pendingSource, _pendingDestination);
+            if (Content is not null && _source is null && _destination is null && (Content.Width % BufferScale != 0 || Content.Height % BufferScale != 0)) {
                 Resource.PostError ((uint) WlSurfaceError.InvalidSize, "The buffer size is not a multiple of the buffer scale.");
                 return;
+            }
+
+            if (Content is not null && _source is { } shown) {
+                if (shown.Right * BufferScale > Content.Width || shown.Bottom * BufferScale > Content.Height) {
+                    Viewport?.PostError ((uint) WpViewportError.OutOfBuffer, "The source rectangle is not within the buffer.");
+                    return;
+                }
+
+                if (_destination is null && (shown.Width != MathF.Floor (shown.Width) || shown.Height != MathF.Floor (shown.Height))) {
+                    Viewport?.PostError ((uint) WpViewportError.BadSize, "Without a destination, the source must be a whole size.");
+                    return;
+                }
             }
 
             _input = _pendingInput;

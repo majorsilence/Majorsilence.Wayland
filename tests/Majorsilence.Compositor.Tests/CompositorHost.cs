@@ -18,7 +18,7 @@ namespace Majorsilence.Compositor.Tests
         private volatile bool _stopping;
 
         /// <param name="desktop">If given, the compositor runs nested in a window over this connection.</param>
-        public CompositorHost (int width = 400, int height = 300, int scale = 1, WaylandConnection? desktop = null, Func<IGpu?>? gpu = null, bool composeOnGpu = false)
+        public CompositorHost (int width = 400, int height = 300, double scale = 1, WaylandConnection? desktop = null, Func<IGpu?>? gpu = null, bool composeOnGpu = false)
         {
             _thread = new Thread (() => Run (width, height, scale, desktop, gpu, composeOnGpu)) { IsBackground = true, Name = "compositor" };
             _thread.Start ();
@@ -88,7 +88,7 @@ namespace Majorsilence.Compositor.Tests
             _directory.Delete (recursive: true);
         }
 
-        private void Run (int width, int height, int scale, WaylandConnection? connection, Func<IGpu?>? gpu, bool composeOnGpu)
+        private void Run (int width, int height, double scale, WaylandConnection? connection, Func<IGpu?>? gpu, bool composeOnGpu)
         {
             Compositor compositor;
             try {

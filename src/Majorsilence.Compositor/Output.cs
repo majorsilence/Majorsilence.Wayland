@@ -1,12 +1,17 @@
 using Majorsilence.Wayland.Server;
 using Majorsilence.Wayland.Server.Protocols;
+using SkiaSharp;
 
 namespace Majorsilence.Compositor
 {
-    /// <summary>The one screen. Its size is in logical units.</summary>
-    internal sealed class Output (int width, int height, int scale)
+    /// <summary>
+    /// The one screen. Its size is in logical units; <see cref="Scale"/> says how many pixels one of those is,
+    /// and need not be a whole number.
+    /// </summary>
+    internal sealed class Output (int width, int height, double scale, SKSizeI pixels)
     {
         private int _width = width, _height = height;
+        private SKSizeI _pixels = pixels;
         private readonly List<WlOutput> _resources = new ();
         // Those listening through xdg-output, with the wl_output each asked about.
         private readonly List<(ZxdgOutputV1 Extended, WlOutput Output)> _extended = new ();
@@ -15,7 +20,13 @@ namespace Majorsilence.Compositor
 
         public int Height => _height;
 
-        public int Scale => scale;
+        public double Scale => scale;
+
+        /// <summary>The size in pixels: the monitor's mode, which the logical size times the scale only rounds to.</summary>
+        public SKSizeI Pixels => _pixels;
+
+        /// <summary>For clients that only know whole scales: they draw larger, and are shrunk.</summary>
+        public int WholeScale => (int) Math.Ceiling (scale);
 
         private string _name = "HEADLESS-1";
         private int _refresh = 60;
@@ -27,9 +38,9 @@ namespace Majorsilence.Compositor
         /// Another size, or another monitor. Those already listening hear of the size; the connector's name
         /// is given once, so they keep the one they heard.
         /// </summary>
-        public void Resize (int width, int height)
+        public void Resize (int width, int height, SKSizeI pixels)
         {
-            (_width, _height) = (width, height);
+            (_width, _height, _pixels) = (width, height, pixels);
             foreach (var (extended, _) in _extended)
                 SendLogicalSize (extended);
             foreach (var resource in _resources) {
@@ -46,7 +57,7 @@ namespace Majorsilence.Compositor
             resource.Destroyed += () => _resources.Remove (resource);
             resource.Geometry (0, 0, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
             SendMode (resource);
-            resource.Scale (scale);
+            resource.Scale (WholeScale);
             resource.Name (_name);
             resource.Done ();
         }
@@ -80,6 +91,6 @@ namespace Majorsilence.Compositor
         }
 
         private void SendMode (WlOutput resource)
-            => resource.Mode (WlOutputMode.Current | WlOutputMode.Preferred, _width * scale, _height * scale, _refresh * 1000);
+            => resource.Mode (WlOutputMode.Current | WlOutputMode.Preferred, _pixels.Width, _pixels.Height, _refresh * 1000);
     }
 }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Majorsilence.Wayland.Server;
+using SkiaSharp;
 
 namespace Majorsilence.Compositor.Hardware
 {
@@ -16,7 +17,7 @@ namespace Majorsilence.Compositor.Hardware
         private readonly Backlight _backlight = new ();
         private Action? _woken;
 
-        public HardwareBackend (ISession session, int scale, bool useGpu = true)
+        public HardwareBackend (ISession session, double scale, bool useGpu = true)
         {
             _session = session;
             try {
@@ -32,7 +33,9 @@ namespace Majorsilence.Compositor.Hardware
                 var composes = gpu is { IsHardware: true } && _display.TryUse (gpu);
                 if (useGpu && gpu is null)
                     gpu = EglGpu.TryCreate ();
-                Compositor = new Compositor (_display.Width / scale, _display.Height / scale, scale, gpu, composes);
+                int Logical (int pixels) => (int) Math.Round (pixels / scale);
+                Compositor = new Compositor (Logical (_display.Width), Logical (_display.Height), scale, gpu, composes,
+                    new SKSizeI (_display.Width, _display.Height));
                 Console.WriteLine (composes ? "Drawing on the GPU" : "Drawing in memory");
                 _display.Picture = () => Compositor.Picture;
                 _display.Paint = canvas => Compositor.Paint (canvas, cursor: true);
@@ -58,7 +61,7 @@ namespace Majorsilence.Compositor.Hardware
                     changed = false;
                     _display.Rescan ();
                     Compositor.Output.Describe (_display.Name, _display.Refresh);
-                    Compositor.Resize (_display.Width / scale, _display.Height / scale);
+                    Compositor.Resize (Logical (_display.Width), Logical (_display.Height), new SKSizeI (_display.Width, _display.Height));
                     input.Resize (Compositor.Output.Width, Compositor.Output.Height);
                     _display.Apply ();
                     Console.WriteLine (_display.Disconnected ? "No monitor is connected" : $"Now showing on {Description}");

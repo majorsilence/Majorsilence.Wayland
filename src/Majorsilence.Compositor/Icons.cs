@@ -70,7 +70,7 @@ namespace Majorsilence.Compositor
                 // A name is what the theme draws best; pixels are what to use when it has none.
                 _windows.GetValueOrDefault (toplevel)?.SetIcon (Named (icon?.Name) ?? icon?.Pixels?.Copy ());
             };
-            manager.IconSize (16 * Output.Scale);
+            manager.IconSize ((int) Math.Ceiling (16 * Output.Scale));
             manager.Done ();
         }
 

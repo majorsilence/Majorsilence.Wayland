@@ -44,18 +44,18 @@ namespace Majorsilence.Compositor
             _texture = texture;
         }
 
-        public void Draw (SKCanvas canvas, SKRect where, IGpuRenderer? renderer)
+        public void Draw (SKCanvas canvas, SKRect from, SKRect where, SKSamplingOptions sampling, IGpuRenderer? renderer)
         {
             if (renderer is not null) {
                 _texture ??= renderer.Upload (_memory!);
                 // Too big for the card: the window is missing from the picture, and no worse.
                 if (_texture is not null)
-                    canvas.DrawImage (_texture, where, SKSamplingOptions.Default);
+                    canvas.DrawImage (_texture, from, where, sampling);
                 return;
             }
 
             using var image = SKImage.FromPixels (_memory!.PeekPixels ());
-            canvas.DrawImage (image, where, SKSamplingOptions.Default);
+            canvas.DrawImage (image, from, where, sampling);
         }
 
         public void Dispose ()
