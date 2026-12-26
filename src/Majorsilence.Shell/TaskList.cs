@@ -12,6 +12,7 @@ namespace Majorsilence.Shell
         private const int Offered = 4;
 
         private static readonly Color Idle = Color.FromArgb (0x37, 0x41, 0x51), Current = Color.FromArgb (0x25, 0x63, 0xeb);
+        private static readonly Color Calling = Color.FromArgb (0xd9, 0x77, 0x06);
 
         private readonly IWindowList _windows;
         private WindowList? _shown;
@@ -63,13 +64,13 @@ namespace Majorsilence.Shell
                     continue;
 
                 var number = i;
-                var button = Add ((i + 1).ToString (System.Globalization.CultureInfo.CurrentCulture), i == list.Workspace);
+                var button = Add ((i + 1).ToString (System.Globalization.CultureInfo.CurrentCulture), i == list.Workspace, (list.Urgent & 1 << i) != 0);
                 button.Click += (_, _) => _windows.SwitchWorkspace (number);
                 Workspaces[i] = button;
             }
 
             foreach (var window in list.Windows) {
-                var button = Add (window.Title, window.Active);
+                var button = Add (window.Title, window.Active, window.Urgent);
                 button.Click += (_, _) => _windows.Activate (window.Id);
                 Windows[window.Id] = button;
             }
@@ -77,9 +78,9 @@ namespace Majorsilence.Shell
             Arrange ();
         }
 
-        private Button Add (string text, bool current)
+        private Button Add (string text, bool current, bool calling)
         {
-            var button = new Button { Text = text, AutoEllipsis = true, ForeColor = Color.White, BackColor = current ? Current : Idle };
+            var button = new Button { Text = text, AutoEllipsis = true, ForeColor = Color.White, BackColor = current ? Current : calling ? Calling : Idle };
             Controls.Add (button);
             return button;
         }

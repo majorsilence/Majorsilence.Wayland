@@ -49,10 +49,10 @@ namespace Majorsilence.Compositor
             return edges == 0 ? default : (FramePart.Edge, (XdgToplevelResizeEdge) edges);
         }
 
-        public static void Draw (SKCanvas canvas, SKRectI window, string title, bool active)
+        public static void Draw (SKCanvas canvas, SKRectI window, string title, bool active, bool urgent = false, SKBitmap? icon = null)
         {
             var bar = SKRect.Create (window.Left, window.Top - Height, window.Width, Height);
-            using var paint = new SKPaint { Color = active ? new SKColor (0xf0, 0xf0, 0xf0) : new SKColor (0xc8, 0xc8, 0xc8) };
+            using var paint = new SKPaint { Color = urgent ? new SKColor (0xf5, 0x9e, 0x0b) : active ? new SKColor (0xf0, 0xf0, 0xf0) : new SKColor (0xc8, 0xc8, 0xc8) };
             canvas.DrawRect (bar, paint);
 
             paint.Color = new SKColor (0x20, 0x20, 0x20);
@@ -60,7 +60,14 @@ namespace Majorsilence.Compositor
             using var font = new SKFont (typeface, 14);
             canvas.Save ();
             canvas.ClipRect (new SKRect (bar.Left, bar.Top, bar.Right - 2 * Height, bar.Bottom));
-            canvas.DrawText (title, bar.Left + 10, bar.Top + 19, SKTextAlign.Left, font, paint);
+            var left = bar.Left + 10;
+            if (icon is not null) {
+                using var image = SKImage.FromPixels (icon.PeekPixels ());
+                canvas.DrawImage (image, SKRect.Create (left, bar.Top + 6, 16, 16), new SKSamplingOptions (SKFilterMode.Linear, SKMipmapMode.Linear));
+                left += 22;
+            }
+
+            canvas.DrawText (title, left, bar.Top + 19, SKTextAlign.Left, font, paint);
             canvas.Restore ();
 
             paint.Style = SKPaintStyle.Stroke;

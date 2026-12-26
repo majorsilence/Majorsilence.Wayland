@@ -83,22 +83,26 @@ namespace Majorsilence.Compositor
         // Every change to the windows is followed by a frame. Most frames change nothing, and cost nothing here.
         private void Look ()
         {
-            var occupied = 0;
-            for (var i = 0; i < Compositor.WorkspaceCount; i++)
-                occupied |= _compositor.WindowsOn (i).Count > 0 ? 1 << i : 0;
+            var (occupied, urgent) = (0, 0);
+            for (var i = 0; i < Compositor.WorkspaceCount; i++) {
+                var there = _compositor.WindowsOn (i);
+                occupied |= there.Count > 0 ? 1 << i : 0;
+                for (var j = 0; j < there.Count; j++)
+                    urgent |= there[j].Urgent ? 1 << i : 0;
+            }
 
             var windows = _compositor.Toplevels;
             var last = _current;
-            if (last.Workspace == _compositor.Workspace && last.Occupied == occupied && Same (windows, last.Windows))
+            if (last.Workspace == _compositor.Workspace && last.Occupied == occupied && last.Urgent == urgent && Same (windows, last.Windows))
                 return;
 
-            _current = new WindowList (_compositor.Workspace, occupied, Listed (windows));
+            _current = new WindowList (_compositor.Workspace, occupied, Listed (windows), urgent);
             Changed?.Invoke ();
         }
 
         // Apart from Look, which would otherwise allocate for this on every frame.
         private static OpenWindow[] Listed (List<Toplevel> windows)
-            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1])).OrderBy (w => w.Id).ToArray ();
+            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1], w.Urgent)).OrderBy (w => w.Id).ToArray ();
 
         private static bool Same (List<Toplevel> windows, IReadOnlyList<OpenWindow> listed)
         {
@@ -108,7 +112,7 @@ namespace Majorsilence.Compositor
             for (var i = 0; i < windows.Count; i++) {
                 var (window, found) = (windows[i], false);
                 for (var j = 0; j < listed.Count && !found; j++)
-                    found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1);
+                    found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1) && listed[j].Urgent == window.Urgent;
                 if (!found)
                     return false;
             }

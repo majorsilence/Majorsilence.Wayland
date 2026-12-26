@@ -36,6 +36,7 @@ namespace Majorsilence.Compositor
         private double _pressX, _pressY;
         private uint _enterSerial;
         private uint _buttonSerial, _keySerial;
+        private uint _releaseSerial;
         // The frame button pressed, which acts if let go in the same place.
         private (Toplevel Window, FramePart Part)? _framePress;
         private Surface? _cursor;
@@ -65,6 +66,12 @@ namespace Majorsilence.Compositor
 
         /// <summary>True if <paramref name="serial"/> is that of the last button or key press.</summary>
         public bool IsPress (uint serial) => serial == _buttonSerial || serial == _keySerial;
+
+        /// <summary>True if the keyboard is with <paramref name="client"/>.</summary>
+        public bool TypedInto (WaylandClient client) => _keyboardFocus?.Resource.Client == client;
+
+        /// <summary>True if <paramref name="serial"/> is that of the last thing pressed or let go.</summary>
+        public bool IsInput (uint serial) => serial != 0 && (IsPress (serial) || serial == _releaseSerial);
 
         private uint Time => (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
 
@@ -146,6 +153,8 @@ namespace Majorsilence.Compositor
                 var serial = _compositor.Server.NextSerial ();
                 if (pressed)
                     _buttonSerial = serial;
+                else
+                    _releaseSerial = serial;
                 foreach (var pointer in PointersOf (focus)) {
                     pointer.Button (serial, Time, button, pressed ? WlPointerButtonState.Pressed : WlPointerButtonState.Released);
                     pointer.Frame ();
@@ -223,6 +232,8 @@ namespace Majorsilence.Compositor
                 var serial = _compositor.Server.NextSerial ();
                 if (pressed)
                     _keySerial = serial;
+                else
+                    _releaseSerial = serial;
                 foreach (var keyboard in KeyboardsOf (focus))
                     keyboard.Key (serial, Time, code, pressed ? WlKeyboardKeyState.Pressed : WlKeyboardKeyState.Released);
             }

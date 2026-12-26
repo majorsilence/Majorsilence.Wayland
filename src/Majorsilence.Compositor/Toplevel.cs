@@ -21,6 +21,7 @@ namespace Majorsilence.Compositor
         private bool _ownDecorations;
         private bool _maximized;
         private bool _fullscreen;
+        private SKBitmap? _icon;
 
         public Toplevel (Compositor compositor, ShellSurface shellSurface, XdgToplevel resource) : base (shellSurface)
         {
@@ -58,6 +59,17 @@ namespace Majorsilence.Compositor
 
         public bool IsFullscreen => _fullscreen;
 
+        /// <summary>The window has asked to be looked at, and has not been since.</summary>
+        public bool Urgent { get; set; }
+
+        /// <summary>Takes the picture to show on the title bar, and owns it.</summary>
+        public void SetIcon (SKBitmap? icon)
+        {
+            _icon?.Dispose ();
+            _icon = icon;
+            _compositor.ScheduleFrame ();
+        }
+
         private int BarHeight => Decorated ? TitleBar.Height : 0;
 
         public string AppId { get; private set; } = string.Empty;
@@ -92,7 +104,7 @@ namespace Majorsilence.Compositor
         public override void Draw (SKCanvas canvas)
         {
             if (Decorated)
-                TitleBar.Draw (canvas, Contents, Title, _compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this);
+                TitleBar.Draw (canvas, Contents, Title, _compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this, Urgent, _icon);
             base.Draw (canvas);
         }
 
@@ -187,8 +199,10 @@ namespace Majorsilence.Compositor
         {
             Span<uint> states = stackalloc uint[4];
             var count = 0;
-            if (_compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this)
+            if (_compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this) {
                 states[count++] = (uint) XdgToplevelState.Activated;
+                Urgent = false;
+            }
             if (_maximized)
                 states[count++] = (uint) XdgToplevelState.Maximized;
             if (_fullscreen)
@@ -209,7 +223,11 @@ namespace Majorsilence.Compositor
                 MemoryMarshal.AsBytes (states[..count]));
         }
 
-        protected override void Forget () => _compositor.Unmap (this);
+        protected override void Forget ()
+        {
+            SetIcon (null);
+            _compositor.Unmap (this);
+        }
 
         // Every request of this kind is answered with a configure, whether or not anything changes.
         private void Change (ref bool state, bool value)

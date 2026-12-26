@@ -47,6 +47,8 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<ZwlrLayerShellV1> (4, BindLayerShell);
             Server.CreateGlobal<ZwlrScreencopyManagerV1> (3, BindScreencopy);
             Server.CreateGlobal<ExtSessionLockManagerV1> (1, BindSessionLock);
+            Server.CreateGlobal<XdgActivationV1> (1, BindActivation);
+            Server.CreateGlobal<XdgToplevelIconManagerV1> (1, BindIcons);
             _gpu = gpu;
             Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)

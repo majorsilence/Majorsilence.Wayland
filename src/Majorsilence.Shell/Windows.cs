@@ -1,13 +1,14 @@
 namespace Majorsilence.Shell
 {
     /// <summary>An open window, as the panel lists it.</summary>
-    internal sealed record OpenWindow (int Id, string Title, bool Active);
+    internal sealed record OpenWindow (int Id, string Title, bool Active, bool Urgent = false);
 
     /// <summary>What the panel shows of the compositor's windows.</summary>
+    /// <param name="Urgent">A bit for every workspace with a window asking to be looked at.</param>
     /// <param name="Workspace">The workspace on screen, from 0.</param>
     /// <param name="Occupied">A bit for every workspace with a window on it.</param>
     /// <param name="Windows">Those of the workspace on screen, in the order they opened.</param>
-    internal sealed record WindowList (int Workspace, int Occupied, IReadOnlyList<OpenWindow> Windows);
+    internal sealed record WindowList (int Workspace, int Occupied, IReadOnlyList<OpenWindow> Windows, int Urgent = 0);
 
     /// <summary>
     /// The compositor's windows, for a panel in the same program. Everything here may be used from any thread.

@@ -51,6 +51,8 @@ namespace Majorsilence.Wayland.Windowing
     public sealed class Toplevel : Window
     {
         private XdgToplevel? _toplevel;
+
+        internal XdgToplevel? XdgToplevel => _toplevel;
         private ZxdgToplevelDecorationV1? _decoration;
         private bool _serverDecorated;
         private DecorationMode _decorations = DecorationMode.Automatic;
