@@ -1,0 +1,67 @@
+using System.Diagnostics;
+using System.Globalization;
+using Majorsilence.Forms;
+using Majorsilence.Forms.Wayland;
+using Color = System.Drawing.Color;
+
+namespace Majorsilence.Shell
+{
+    /// <summary>The desktop, and the lock screen, as something to run.</summary>
+    internal static class DesktopSession
+    {
+        /// <summary>
+        /// Shows the desktop on <paramref name="display"/> and returns when it is closed. A compositor that goes
+        /// away ends it with an exception.
+        /// </summary>
+        /// <param name="display">The compositor's socket, which whatever is started from here is given too.</param>
+        /// <param name="terminal">The terminal for applications that need one.</param>
+        /// <param name="lockArgument">What makes this program the lock screen when started again.</param>
+        public static void Run (string display, Color color, string? image, string terminal, string lockArgument)
+        {
+            HarfBuzz.BindToItself ();
+            WaylandApplication.Use (display);
+            var language = Environment.GetEnvironmentVariable ("LC_MESSAGES") ?? Environment.GetEnvironmentVariable ("LANG") ?? string.Empty;
+            // The lock screen is a process of its own, so that it stands whatever becomes of the panel.
+            Action? lockScreen = WaylandApplication.CanLock && Pam.IsAvailable && Environment.ProcessPath is { } self
+                ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display)
+                : null;
+            using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
+                entry => Start (entry.StartInfo (terminal), display), lockScreen);
+            desktop.Wallpaper.Show ();
+            // The panel is the main form: the desktop lasts as long as it does.
+            Application.Run (desktop.Panel);
+        }
+
+        /// <summary>Locks the screen until the password is typed. False if it could not.</summary>
+        public static bool Lock ()
+        {
+            // Better not locked than locked with no way to check the password.
+            if (!Pam.IsAvailable) {
+                Console.Error.WriteLine ("Not locking: PAM is not available to check the password.");
+                return false;
+            }
+
+            try {
+                HarfBuzz.BindToItself ();
+                WaylandApplication.Use ();
+                var (user, service) = (Environment.UserName, Pam.DefaultService);
+                if (Locker.Run (password => Task.Run (() => Pam.Check (service, user, password))))
+                    return true;
+
+                Console.Error.WriteLine ("The screen was not locked: another lock program may be holding it.");
+            } catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException) {
+                Console.Error.WriteLine ($"The lock screen stopped: {ex.Message}");
+            }
+
+            return false;
+        }
+
+        // Started and forgotten about: it belongs to the person, not to us.
+        private static void Start (ProcessStartInfo start, string display)
+        {
+            start.Environment["WAYLAND_DISPLAY"] = display;
+            start.Environment.Remove ("DISPLAY");
+            Process.Start (start)?.Dispose ();
+        }
+    }
+}

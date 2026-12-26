@@ -1,13 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The desktop around the windows, for the compositor or any other with the layer shell:
-       a wallpaper, a panel and a launcher. start it with the compositor's run option. -->
+  <!-- The desktop around the windows: a wallpaper, a panel, a launcher and the lock screen. It is part of
+       the compositor's program, which talks to it over Wayland as to any other client. -->
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -16,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.Compositor" />
     <InternalsVisibleTo Include="Majorsilence.Shell.Tests" />
   </ItemGroup>
 

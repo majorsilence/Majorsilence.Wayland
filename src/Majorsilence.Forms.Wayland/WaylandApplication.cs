@@ -4,7 +4,7 @@ using Majorsilence.Wayland.Windowing;
 namespace Majorsilence.Forms.Wayland
 {
     /// <summary>
-    /// Selects the Wayland backend: call <see cref="Use"/> before creating any window, then run the
+    /// Selects the Wayland backend: call <see cref="Use()"/> before creating any window, then run the
     /// application as usual (<c>Application.Run (new MainForm ())</c>).
     /// </summary>
     public static class WaylandApplication
@@ -16,6 +16,13 @@ namespace Majorsilence.Forms.Wayland
             // which is exactly the case this method exists to handle.
             if (Platform.ConfiguredBackend is not WaylandPlatformBackend)
                 Platform.Backend = new WaylandPlatformBackend ();
+        }
+
+        /// <summary>The same, for the compositor listening on <paramref name="display"/>.</summary>
+        public static void Use (string display)
+        {
+            if (Platform.ConfiguredBackend is not WaylandPlatformBackend)
+                Platform.Backend = new WaylandPlatformBackend (display);
         }
 
         /// <summary>Whether the compositor can lock the session.</summary>
@@ -59,7 +66,7 @@ namespace Majorsilence.Forms.Wayland
 
         /// <summary>
         /// Makes <paramref name="form"/> part of the desktop, such as a panel or wallpaper: it has no title bar,
-        /// and goes where <paramref name="options"/> says once shown. Call <see cref="Use"/> first, and this
+        /// and goes where <paramref name="options"/> says once shown. Call <see cref="Use()"/> first, and this
         /// before showing the form. Showing it needs a compositor with the layer shell.
         /// </summary>
         public static void ShowAsLayer (Form form, LayerOptions options)

@@ -52,12 +52,19 @@ cp -L "$(command -v busybox)" "$root/bin/busybox"
 for tool in sh mount insmod setsid sleep cat poweroff mkdir; do ln -s busybox "$root/bin/$tool"; done
 
 mkdir -p "$root/opt"
-cp "$compositor" "$(dirname "$compositor")/libSkiaSharp.so" "$root/opt/"
-add "$compositor"; add "$(dirname "$compositor")/libSkiaSharp.so"
+cp "$compositor" "$root/opt/"
+add "$compositor"
+# The panel's text is shaped by the second.
+for name in libSkiaSharp.so libHarfBuzzSharp.so; do
+    cp "$(dirname "$compositor")/$name" "$root/opt/"
+    add "$(dirname "$compositor")/$name"
+done
 rm -rf "${root:?}$(dirname "$compositor")"
 lib=/usr/lib/x86_64-linux-gnu
 # Loaded by name while running, so ldd does not show them.
 for name in libwayland-server.so.0 libwayland-client.so.0 libxkbcommon.so.0 libinput.so.10 libudev.so.1; do add "$lib/$name"; done
+# For the panel's clock and names, in the person's language.
+for name in "$lib"/libicu{uc,i18n,data}.so.??; do add "$name"; done
 add "$(command -v foot)"
 add "$(command -v kbd_mode)"
 add /usr/bin/udevadm

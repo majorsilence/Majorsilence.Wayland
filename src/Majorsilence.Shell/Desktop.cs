@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Wayland;
@@ -139,9 +138,5 @@ namespace Majorsilence.Shell
             Panel.Dispose ();
             Wallpaper.Dispose ();
         }
-
-        /// <summary>Starts an application and forgets about it.</summary>
-        public static void StartProcess (DesktopEntry entry)
-            => Process.Start (entry.StartInfo (Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } t ? t : "foot"))?.Dispose ();
     }
 }

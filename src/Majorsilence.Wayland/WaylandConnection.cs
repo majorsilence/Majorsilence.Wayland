@@ -59,6 +59,14 @@ namespace Majorsilence.Wayland
             return display != 0 ? new WaylandConnection (display) : throw LibC.Error ("Connecting to the Wayland compositor");
         }
 
+        /// <summary>Connects to <paramref name="display"/>, a socket name or path, whatever the environment says.</summary>
+        public static WaylandConnection Connect (string display)
+        {
+            ArgumentNullException.ThrowIfNull (display);
+            var connected = LibWayland.wl_display_connect (display);
+            return connected != 0 ? new WaylandConnection (connected) : throw LibC.Error ($"Connecting to the Wayland compositor {display}");
+        }
+
         /// <summary>Connects over an already connected socket, which the connection then owns.</summary>
         public static WaylandConnection ConnectToDescriptor (int fd)
         {

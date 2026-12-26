@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Runtime.ExceptionServices;
 using Majorsilence.Forms.Backends;
+using Majorsilence.Wayland;
 using Majorsilence.Wayland.Windowing;
 using Tmds.DBus.Protocol;
 using MF = Majorsilence.Forms;
@@ -30,6 +31,9 @@ namespace Majorsilence.Forms.Wayland
 
         /// <summary>Creates a backend for the compositor named by the environment.</summary>
         public WaylandPlatformBackend () : this (WindowSystem.Connect) { }
+
+        /// <summary>Creates a backend for the compositor listening on <paramref name="display"/>.</summary>
+        public WaylandPlatformBackend (string display) : this (() => WindowSystem.Connect (WaylandConnection.Connect (display))) { }
 
         internal WaylandPlatformBackend (Func<WindowSystem> connect) => _connect = connect;
 

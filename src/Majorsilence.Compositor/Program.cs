@@ -3,19 +3,26 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Majorsilence.Compositor;
 using Majorsilence.Compositor.Hardware;
+using Majorsilence.Shell;
 using Majorsilence.Wayland;
 using Majorsilence.Wayland.Windowing;
 using SkiaSharp;
+using Color = System.Drawing.Color;
 
 const string usage = """
     Usage: Majorsilence.Compositor [--nested | --hardware | --direct] [--size WIDTHxHEIGHT] [--scale N] [--socket NAME]
                                    [--run COMMAND] [--screenshot FILE.png] [--mod super|alt] [--terminal COMMAND]
-                                   [--no-gpu]
+                                   [--no-gpu] [--desktop | --no-desktop] [--wallpaper IMAGE] [--color RRGGBB]
+           Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
 
     With none of the first three it draws only in memory. --nested shows it in a window on this desktop.
     --hardware takes over the monitor, keyboard and mouse: start it from a text console you are logged in on.
     Ctrl+Alt+F1 to F12 switch consoles and Ctrl+Alt+Backspace leaves it. --direct is the same without logind:
     it needs the rights to the devices, cannot switch consoles and is meant for test machines.
+
+    The desktop (wallpaper, panel and application launcher) comes with --nested, --hardware and --direct;
+    --no-desktop leaves it out and --desktop adds it in memory. --desktop-only shows it on the compositor
+    already running, and --lock locks that compositor's screen.
 
     Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
       Enter  open a terminal          Q      close the window          F  maximize or restore
@@ -26,14 +33,33 @@ const string usage = """
 
 var (width, height, scale) = (1280, 720, 1);
 string? socket = null, screenshot = null, run = null, modifier = null;
-var terminal = "foot";
+var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : "foot";
+var color = Color.FromArgb (0x33, 0x41, 0x55);
+string? wallpaper = null;
+bool? desktopWanted = null;
+var desktopOnly = false;
 var (nested, direct, logind, useGpu) = (false, false, false, true);
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
     return 0;
 }
 
+if (args is ["--lock"])
+    return DesktopSession.Lock () ? 0 : 1;
+
 for (var i = 0; i < args.Length; i += 2) {
+    if (args[i] is "--desktop" or "--no-desktop") {
+        desktopWanted = args[i] == "--desktop";
+        i--;
+        continue;
+    }
+
+    if (args[i] == "--desktop-only") {
+        desktopOnly = true;
+        i--;
+        continue;
+    }
+
     if (args[i] == "--no-gpu") {
         useGpu = false;
         i--;
@@ -69,6 +95,16 @@ for (var i = 0; i < args.Length; i += 2) {
         continue;
     }
 
+    if (args[i] == "--wallpaper" && value is not null && File.Exists (value)) {
+        wallpaper = value;
+        continue;
+    }
+
+    if (args[i] == "--color" && value is { Length: 6 } && int.TryParse (value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) {
+        color = Color.FromArgb (unchecked((int) 0xff000000) | rgb);
+        continue;
+    }
+
     if (args[i] == "--screenshot" && value is not null) {
         screenshot = value;
         continue;
@@ -98,6 +134,18 @@ if ((nested ? 1 : 0) + (direct ? 1 : 0) + (logind ? 1 : 0) > 1) {
     return 2;
 }
 
+if (desktopOnly) {
+    try {
+        var running = Environment.GetEnvironmentVariable ("WAYLAND_DISPLAY") is { Length: > 0 } name ? name : "wayland-0";
+        DesktopSession.Run (running, color, wallpaper, terminal, "--lock");
+        return 0;
+    } catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException) {
+        // An I/O error is the compositor going away, which is how a session ends.
+        Console.Error.WriteLine ($"The desktop stopped: {ex.Message}");
+        return 1;
+    }
+}
+
 var stopping = false;
 EventLoop? loop = null;
 void Stop (PosixSignalContext context)
@@ -111,8 +159,10 @@ using var interrupted = PosixSignalRegistration.Create (PosixSignal.SIGINT, Stop
 using var terminated = PosixSignalRegistration.Create (PosixSignal.SIGTERM, Stop);
 
 try {
-    // Connected before we listen, so that there is no mistaking ourselves for the desktop.
-    using var desktop = nested ? WindowSystem.Connect () : null;
+    // Declared first, so that it is waited for after the compositor has gone.
+    using var desktop = new DesktopThread ();
+    // Connected before we listen, so that there is no mistaking ourselves for the outer compositor.
+    using var outer = nested ? WindowSystem.Connect () : null;
     // On hardware the monitor decides the size.
     using var hardware = direct || logind
         ? new HardwareBackend (logind ? new LogindSession () : new DirectSession (), scale, useGpu)
@@ -144,14 +194,16 @@ try {
         }
     };
 
+    if (desktopWanted ?? (nested || direct || logind))
+        desktop.Start (socket, color, wallpaper, terminal);
     using var program = run is null ? null : Start (run, socket);
 
-    if (desktop is null) {
+    if (outer is null) {
         while (!Volatile.Read (ref stopping))
             compositor.Dispatch (100);
     } else {
-        using var window = new NestedWindow (compositor, desktop);
-        loop = desktop.Loop;
+        using var window = new NestedWindow (compositor, outer);
+        loop = outer.Loop;
         if (!Volatile.Read (ref stopping))
             loop.Run ();
     }
@@ -161,6 +213,7 @@ try {
         compositor.Picture.Encode (file, SKEncodedImageFormat.Png, 100);
     }
 
+    desktop.Closing ();
     return 0;
 } catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or WaylandProtocolException) {
     Console.Error.WriteLine ($"The compositor failed: {ex.Message}");

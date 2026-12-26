@@ -1,19 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A Wayland compositor that composites its clients into a picture in memory, and with "nested" shows
-       that picture in a window on another desktop. -->
+  <!-- The desktop in one program: a Wayland compositor, on the hardware, in a window on another desktop
+       or in memory, with the wallpaper, panel and launcher of Majorsilence.Shell. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
-    <InvariantGlobalization>true</InvariantGlobalization>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.Shell\Majorsilence.Shell.csproj" />
     <ProjectReference Include="..\Majorsilence.Wayland.Server\Majorsilence.Wayland.Server.csproj" />
     <ProjectReference Include="..\Majorsilence.Wayland.Windowing\Majorsilence.Wayland.Windowing.csproj" />
   </ItemGroup>

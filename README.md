@@ -47,19 +47,25 @@ build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm     
 
 ## The desktop
 
-`Majorsilence.Shell` is a wallpaper, a panel with a clock, and a launcher for the installed applications,
-written in Majorsilence.Forms. It runs on any compositor with the layer shell, ours included:
+The compositor, a wallpaper, a panel with a clock and a launcher for the installed applications are one
+Native AOT program. The panel and the rest are `Majorsilence.Shell`, written in Majorsilence.Forms, running on
+a thread of its own.
 
 ```sh
-dotnet publish src/Majorsilence.Shell -c Release -r linux-x64 -o publish/shell
-dotnet run --project src/Majorsilence.Compositor -- --nested --run publish/shell/Majorsilence.Shell
+dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+publish/compositor/Majorsilence.Compositor --nested      # in a window
+publish/compositor/Majorsilence.Compositor --hardware    # from a text console
 ```
 
+It needs `libicu`, as the desktop distributions have it, for the clock and names in your language.
+`--no-desktop` leaves the panel and wallpaper out, and `--desktop-only` shows them on another compositor that
+has the layer shell.
+
 "Applications" opens the launcher: type to narrow the list, Enter to start, Escape to close.
-"Lock" locks the screen until your password is typed; `Majorsilence.Shell --lock` does the same from a
+"Lock" locks the screen until your password is typed; `Majorsilence.Compositor --lock` does the same from a
 script. The password is checked by PAM, with the rules in `/etc/pam.d/majorsilence-lock` if there is such a
 file and those for `login` otherwise. Should the lock program ever die, the screen stays locked: from
-another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Shell --lock` (with the compositor's socket
+another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Compositor --lock` (with the compositor's socket
 name) and type the password into the new one.
 
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
