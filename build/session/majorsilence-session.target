@@ -1,0 +1,7 @@
+# Started by majorsilence-session once the display is up. Services that belong to a graphical login, the
+# desktop portals among them, wait for graphical-session.target, which this brings up.
+[Unit]
+Description=Majorsilence desktop session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

@@ -99,6 +99,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   `--lock-after` take other numbers of minutes, 0 for never. A video player that asks (`idle-inhibit`) holds
   both off.
 - **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
+- **Screen sharing** in browsers and video calls goes through `xdg-desktop-portal-wlr`
+  (`sudo apt install xdg-desktop-portal-wlr pipewire`); the installed session is set up for it.
 - **Games, virtual machines and remote desktops** can capture the mouse and be given the Super shortcuts;
   Super+Shift+Escape takes the shortcuts back.
 - **Touchpad:** pinching zooms where an application supports it, and a three-finger swipe to the side changes

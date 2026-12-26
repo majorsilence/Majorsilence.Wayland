@@ -8,6 +8,9 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 destination="${DESTDIR:-}"
 program="$destination/usr/local/lib/majorsilence"
 entry="$destination/usr/share/wayland-sessions/majorsilence.desktop"
+target="$destination/usr/lib/systemd/user/majorsilence-session.target"
+portals="$destination/usr/share/xdg-desktop-portal/majorsilence-portals.conf"
+sharing="$destination/etc/xdg/xdg-desktop-portal-wlr/Majorsilence"
 root() { if [ -n "$destination" ]; then "$@"; else sudo "$@"; fi; }
 
 if [ "$(id -u)" = 0 ] && [ -z "$destination" ]; then
@@ -16,7 +19,7 @@ if [ "$(id -u)" = 0 ] && [ -z "$destination" ]; then
 fi
 
 if [ "${1:-}" = "--uninstall" ]; then
-    root rm -f "$entry"
+    root rm -f "$entry" "$target" "$portals" "$sharing"
     root rm -rf "${program:?}"
     echo "Removed."
     exit 0
@@ -28,4 +31,10 @@ root install -d "$program" "$(dirname "$entry")"
 root install -m 755 publish/compositor/Majorsilence.Compositor build/session/majorsilence-session "$program/"
 root install -m 644 publish/compositor/*.so "$program/"
 root install -m 644 build/session/majorsilence.desktop "$entry"
+root install -D -m 644 build/session/majorsilence-session.target "$target"
+root install -D -m 644 build/session/majorsilence-portals.conf "$portals"
+root install -D -m 644 build/session/xdg-desktop-portal-wlr.conf "$sharing"
+if [ ! -x /usr/libexec/xdg-desktop-portal-wlr ]; then
+    echo "For screen sharing in browsers and calls, also: sudo apt install xdg-desktop-portal-wlr pipewire"
+fi
 echo "Installed. Log out, pick your name, then choose \"Majorsilence\" with the gear at the bottom right."
