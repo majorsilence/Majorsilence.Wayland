@@ -97,6 +97,7 @@ namespace Majorsilence.Compositor.Hardware
                 if (session.Descriptor >= 0)
                     Watch (session.Descriptor, session.Dispatch);
 
+                Compositor.BlankedChanged += () => _display.Power (!Compositor.IsBlanked);
                 Compositor.Presented += _display.Show;
                 _display.Apply ();
                 Watch (_display.Descriptor, _display.Dispatch);
@@ -123,12 +124,16 @@ namespace Majorsilence.Compositor.Hardware
         {
             var guard = new SuspendLock (Compositor, startLocker,
                 beforeSleep ? _session.HoldSleep : static () => { }, _session.AllowSleep);
+            Compositor.LockWhenIdle = guard.Lock;
             _session.LockAsked += guard.Lock;
             _session.Sleeping += going => {
                 if (beforeSleep)
                     guard.Sleeping (going);
-                if (!going)
+                if (!going) {
+                    // Opening the lid is somebody being there.
+                    Compositor.Activity ();
                     _woken?.Invoke ();
+                }
             };
         }
 

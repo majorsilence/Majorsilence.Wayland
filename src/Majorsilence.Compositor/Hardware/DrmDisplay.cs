@@ -21,6 +21,8 @@ namespace Majorsilence.Compositor.Hardware
         private int _front;
         private bool _flipping;
         private bool _suspended;
+        // Switched off to save power.
+        private bool _off;
         // There is something newer to show than what was last sent.
         private bool _waiting;
         private EglGpu? _gpu;
@@ -117,7 +119,7 @@ namespace Majorsilence.Compositor.Hardware
         /// </summary>
         public void Show ()
         {
-            if (_flipping || _suspended || _disconnected) {
+            if (_flipping || _suspended || _disconnected || _off) {
                 _waiting = true;
                 return;
             }
@@ -230,6 +232,19 @@ namespace Majorsilence.Compositor.Hardware
             Native.TryControl (_card, Drm.SetCrtc, &previous);
         }
 
+        /// <summary>Switches the monitor off, backlight and all, or on again.</summary>
+        public void Power (bool on)
+        {
+            if (on != _off)
+                return;
+
+            _off = !on;
+            if (on)
+                Apply ();
+            else if (!_suspended && !_disconnected)
+                Disable ();
+        }
+
         /// <summary>Another console has the monitor: nothing is sent to it until <see cref="Resume"/>.</summary>
         public void Suspend () => _suspended = true;
 
@@ -300,7 +315,7 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>Sets the mode afresh and shows the picture: the monitor may have been anyone's in the meantime.</summary>
         public void Apply ()
         {
-            if (_disconnected || _suspended)
+            if (_disconnected || _suspended || _off)
                 return;
 
             // Setting the mode overtakes any flip still on its way, whose report is then not wanted.

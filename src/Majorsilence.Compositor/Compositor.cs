@@ -57,6 +57,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<XdgToplevelIconManagerV1> (1, BindIcons);
             Server.CreateGlobal<WpViewporter> (1, BindViewporter);
             Server.CreateGlobal<WpFractionalScaleManagerV1> (1, BindFractionalScale);
+            Server.CreateGlobal<ZwpIdleInhibitManagerV1> (1, BindIdleInhibit);
             _gpu = gpu;
             Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)
@@ -369,6 +370,12 @@ namespace Majorsilence.Compositor
         {
             canvas.Save ();
             canvas.Clear (IsLocked ? SKColors.Black : new SKColor (0x33, 0x41, 0x55));
+            if (IsBlanked) {
+                canvas.Clear (SKColors.Black);
+                canvas.Restore ();
+                return;
+            }
+
             canvas.Scale ((float) Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
@@ -391,7 +398,8 @@ namespace Majorsilence.Compositor
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
             // Those out of sight are not: they can rest until they are shown.
             foreach (var surface in _surfaces)
-                if (!IsHidden (surface))
+                // Nothing need draw for a dark screen.
+                if (!IsBlanked && !IsHidden (surface))
                     surface.FrameDone (time);
 
             // Surfaces can appear and go under a pointer that is not moving. Not while being constructed.
