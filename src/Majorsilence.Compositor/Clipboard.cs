@@ -6,7 +6,7 @@ namespace Majorsilence.Compositor
 {
     /// <summary>
     /// <c>wl_data_device_manager</c>: the selection, passed from the client that has it to the one with the
-    /// keyboard. Drag and drop is not supported.
+    /// keyboard, and drag and drop.
     /// </summary>
     internal sealed partial class Clipboard
     {
@@ -14,7 +14,7 @@ namespace Majorsilence.Compositor
         private const int MaxTypes = 256;
 
         private readonly Compositor _compositor;
-        private readonly Dictionary<WlDataSource, List<string>> _sources = new ();
+        private readonly Dictionary<WlDataSource, DataSource> _sources = new ();
         private readonly List<WlDataDevice> _devices = new ();
         private WlDataSource? _selection;
         private WaylandClient? _focus;
@@ -38,14 +38,21 @@ namespace Majorsilence.Compositor
         private void Bind (WlDataDeviceManager manager)
         {
             manager.CreateDataSource += source => {
-                var types = new List<string> ();
-                _sources[source] = types;
+                var made = new DataSource ();
+                _sources[source] = made;
                 source.Offer += type => {
-                    if (types.Count < MaxTypes)
-                        types.Add (type);
+                    if (made.Types.Count < MaxTypes)
+                        made.Types.Add (type);
+                };
+                source.SetActions += actions => {
+                    if ((actions & ~AllActions) != 0)
+                        source.PostError ((uint) WlDataSourceError.InvalidActionMask, "There is no such action.");
+                    else
+                        made.Actions = actions;
                 };
                 source.Destroyed += () => {
                     _sources.Remove (source);
+                    SourceGone (source);
                     if (_selection == source) {
                         _selection = null;
                         Offer (_devices.Where (d => d.Client == _focus));
@@ -56,8 +63,7 @@ namespace Majorsilence.Compositor
                 _devices.Add (device);
                 device.Destroyed += () => _devices.Remove (device);
                 device.SetSelection += (source, _) => Select (device.Client, source);
-                // Refused: a drag that never starts is cancelled at once.
-                device.StartDrag += (source, _, _, _) => source?.Cancelled ();
+                device.StartDrag += (source, origin, icon, serial) => StartDrag (device, source, origin, icon, serial);
                 if (device.Client == _focus)
                     Offer ([device]);
             };
@@ -97,10 +103,17 @@ namespace Majorsilence.Compositor
                     _ = Close (fd);
                 };
                 device.DataOffer (offer);
-                foreach (var type in _sources[source])
+                foreach (var type in _sources[source].Types)
                     offer.Offer (type);
                 device.Selection (offer);
             }
+        }
+
+        private sealed class DataSource
+        {
+            public List<string> Types { get; } = new ();
+
+            public WlDataDeviceManagerDndAction Actions { get; set; }
         }
 
         [LibraryImport ("libc", EntryPoint = "close")]

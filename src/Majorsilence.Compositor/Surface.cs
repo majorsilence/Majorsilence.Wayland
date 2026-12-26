@@ -28,6 +28,7 @@ namespace Majorsilence.Compositor
         private readonly List<WlCallback> _callbacks = new ();
         private WlBuffer? _pendingBuffer;
         private bool _pendingAttach;
+        private SKPointI _offset;
         private int _pendingScale = 1;
         private Region? _pendingInput;
         private Region? _input;
@@ -47,10 +48,14 @@ namespace Majorsilence.Compositor
             Resource = resource;
             Stack.Add (this);
             PendingStack.Add (this);
-            resource.Attach += (buffer, _, _) => {
+            resource.Attach += (buffer, x, y) => {
+                // Newer clients say where with a request of its own.
+                if (resource.Version < 5)
+                    _offset = new SKPointI (x, y);
                 _pendingBuffer = buffer;
                 _pendingAttach = true;
             };
+            resource.Offset += (x, y) => _offset = new SKPointI (x, y);
             resource.Frame += _pendingCallbacks.Add;
             resource.SetBufferScale += scale => {
                 if (scale < 1)
@@ -60,6 +65,14 @@ namespace Majorsilence.Compositor
             };
             resource.SetInputRegion += region => _pendingInput = region is null ? null : compositor.Find (region)?.Copy ();
             resource.Commit += Commit;
+        }
+
+        /// <summary>How far the client has moved the surface since this was last asked, for those that follow it.</summary>
+        public SKPointI TakeOffset ()
+        {
+            var offset = _offset;
+            _offset = default;
+            return offset;
         }
 
         public WlSurface Resource { get; }
