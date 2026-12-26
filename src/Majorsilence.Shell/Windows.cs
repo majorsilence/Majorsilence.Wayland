@@ -1,7 +1,7 @@
 namespace Majorsilence.Shell
 {
     /// <summary>An open window, as the panel lists it.</summary>
-    internal sealed record OpenWindow (int Id, string Title, bool Active, bool Urgent = false);
+    internal sealed record OpenWindow (int Id, string Title, bool Active, bool Urgent = false, bool Minimized = false);
 
     /// <summary>What the panel shows of the compositor's windows.</summary>
     /// <param name="Urgent">A bit for every workspace with a window asking to be looked at.</param>

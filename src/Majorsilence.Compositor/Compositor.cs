@@ -119,20 +119,26 @@ namespace Majorsilence.Compositor
         public Popup? Grab => IsLocked ? null : Popups.LastOrDefault (p => p.Grabbed);
 
         /// <summary>Where the keyboard belongs: an open menu, or else the active window.</summary>
-        public Surface? KeyboardTarget => IsLocked ? LockTarget : Grab?.Surface ?? KeyboardLayer?.Surface ?? (Toplevels.Count > 0 ? Toplevels[^1].Surface : null);
+        public Surface? KeyboardTarget => IsLocked ? LockTarget : Grab?.Surface ?? KeyboardLayer?.Surface ?? Active?.Surface;
 
         /// <summary>Closes every menu that holds the grab.</summary>
         public void DismissGrab () => Popups.FirstOrDefault (p => p.Grabbed)?.Dismiss ();
 
-        /// <summary>Raises a window and gives it the keyboard.</summary>
+        /// <summary>Raises a window, bringing it back if it was put away, and gives it the keyboard.</summary>
         public void Activate (Toplevel window)
         {
-            if (Toplevels[^1] == window || !Toplevels.Remove (window))
+            if (Active == window || !Toplevels.Contains (window))
                 return;
 
-            var previous = Toplevels[^1];
+            var previous = Active;
+            Toplevels.Remove (window);
             Toplevels.Add (window);
-            previous.Configure ();
+            if (window.Minimized) {
+                window.Minimized = false;
+                window.Surface.EnterOutput ();
+            }
+
+            previous?.Configure ();
             window.Configure ();
             Seat.Refresh ();
             ScheduleFrame ();
@@ -207,7 +213,7 @@ namespace Majorsilence.Compositor
         public void Map (Toplevel window)
         {
             CloseAssist ();
-            var previous = Toplevels.Count > 0 ? Toplevels[^1] : null;
+            var previous = Active;
             Toplevels.Add (window);
             previous?.Configure ();
             window.Configure ();
@@ -225,8 +231,8 @@ namespace Majorsilence.Compositor
             CloseAssist ();
             var wasActive = list[^1] == window;
             list.Remove (window);
-            if (wasActive && list == Toplevels && list.Count > 0)
-                list[^1].Configure ();
+            if (wasActive && list == Toplevels)
+                Active?.Configure ();
             Seat.Refresh ();
             ScheduleFrame ();
         }

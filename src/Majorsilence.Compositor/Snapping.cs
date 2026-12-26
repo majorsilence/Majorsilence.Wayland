@@ -108,13 +108,13 @@ namespace Majorsilence.Compositor
                 SnapZone.BottomRight => [SnapZone.BottomLeft, SnapZone.TopRight, SnapZone.TopLeft],
                 _ => []
             };
-            bool Taken (SnapZone wanted) => Toplevels.Any (w => w.Zone != SnapZone.None && TileOf (w.Zone).IntersectsWithInclusive (Shrunk (wanted)));
+            bool Taken (SnapZone wanted) => Toplevels.Any (w => !w.Minimized && w.Zone != SnapZone.None && TileOf (w.Zone).IntersectsWithInclusive (Shrunk (wanted)));
             var free = beside.FirstOrDefault (z => !Taken (z));
             if (free == SnapZone.None)
                 return;
 
             // Those not already snapped somewhere out of the way.
-            var others = Toplevels.Where (w => w != snapped && (w.Zone == SnapZone.None || TileOf (w.Zone).IntersectsWithInclusive (Shrunk (free))))
+            var others = Toplevels.Where (w => w != snapped && !w.Minimized && (w.Zone == SnapZone.None || TileOf (w.Zone).IntersectsWithInclusive (Shrunk (free))))
                 .Reverse ().ToList ();
             if (others.Count == 0)
                 return;

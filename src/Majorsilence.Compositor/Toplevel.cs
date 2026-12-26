@@ -47,6 +47,7 @@ namespace Majorsilence.Compositor
             };
             resource.SetMinSize += (width, height) => _minimum = new SKSizeI (width, height);
             resource.SetMaxSize += (width, height) => _maximum = new SKSizeI (width, height);
+            resource.SetMinimized += () => compositor.Minimize (this);
             resource.SetMaximized += Maximize;
             resource.UnsetMaximized += () => Change (ref _maximized, false);
             resource.SetFullscreen += _ => Change (ref _fullscreen, true);
@@ -68,6 +69,9 @@ namespace Majorsilence.Compositor
 
         /// <summary>Held in place by the compositor, by maximizing or snapping.</summary>
         public bool IsTiled => _maximized || _zone != SnapZone.None;
+
+        /// <summary>Put away: see <see cref="Compositor.Minimize"/>.</summary>
+        public bool Minimized { get; set; }
 
         /// <summary>The window has asked to be looked at, and has not been since.</summary>
         public bool Urgent { get; set; }
@@ -119,7 +123,7 @@ namespace Majorsilence.Compositor
         public override void Draw (SKCanvas canvas)
         {
             if (Decorated)
-                TitleBar.Draw (canvas, Contents, Title, _compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this, Urgent, _icon);
+                TitleBar.Draw (canvas, Contents, Title, _compositor.Active == this, Urgent, _icon);
             base.Draw (canvas);
         }
 
@@ -253,7 +257,7 @@ namespace Majorsilence.Compositor
         {
             Span<uint> states = stackalloc uint[8];
             var count = 0;
-            if (_compositor.Toplevels.Count > 0 && _compositor.Toplevels[^1] == this) {
+            if (_compositor.Active == this) {
                 states[count++] = (uint) XdgToplevelState.Activated;
                 Urgent = false;
             }
@@ -273,7 +277,9 @@ namespace Majorsilence.Compositor
                         states[count++] = (uint) side;
             }
 
-            Span<uint> capabilities = [(uint) XdgToplevelWmCapabilities.Maximize, (uint) XdgToplevelWmCapabilities.Fullscreen];
+            Span<uint> capabilities = [
+                (uint) XdgToplevelWmCapabilities.Maximize, (uint) XdgToplevelWmCapabilities.Fullscreen, (uint) XdgToplevelWmCapabilities.Minimize
+            ];
             _resource.WmCapabilities (MemoryMarshal.AsBytes (capabilities));
 
             if (_decoration is { IsDestroyed: false } decoration)

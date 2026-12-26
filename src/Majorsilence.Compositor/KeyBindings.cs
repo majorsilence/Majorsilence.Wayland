@@ -14,12 +14,14 @@ namespace Majorsilence.Compositor
         // As XKB numbers them in the usual keymaps.
         public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
 
-        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33;
+        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33, H = 35;
         private const uint Up = 103, Left = 105, Right = 106, Down = 108;
 
         // The windows as they lay when cycling began, top first, and how far down it has got.
         private List<Toplevel>? _cycle;
         private int _step;
+        // Those that were put away then, and are again when the cycle moves past them.
+        private HashSet<Toplevel> _away = new ();
 
         /// <summary>The modifier the shortcuts are made with.</summary>
         public uint Modifier { get; set; } = Super;
@@ -58,7 +60,7 @@ namespace Majorsilence.Compositor
                 return false;
 
             var shift = held != Modifier;
-            var window = compositor.Toplevels.Count > 0 ? compositor.Toplevels[^1] : null;
+            var window = compositor.Active;
             switch (key) {
                 case >= Key1 and <= Key9:
                     if (shift)
@@ -74,6 +76,10 @@ namespace Majorsilence.Compositor
                     return true;
                 case Q when !shift:
                     window?.Close ();
+                    return true;
+                case H when !shift:
+                    if (window is not null)
+                        compositor.Minimize (window);
                     return true;
                 case F when !shift:
                     window?.ToggleMaximized ();
@@ -151,14 +157,20 @@ namespace Majorsilence.Compositor
             // Raising a window reorders the list, so the order to walk is the one found at the start.
             if (_cycle is null || _cycle.Count != compositor.Toplevels.Count || !_cycle.All (compositor.Toplevels.Contains)) {
                 _cycle = Enumerable.Reverse (compositor.Toplevels).ToList ();
-                _step = 0;
+                _away = _cycle.Where (w => w.Minimized).ToHashSet ();
+                // With nothing active, the first step is to the top of them.
+                _step = compositor.Active is null ? -1 : 0;
             }
 
-            if (_cycle.Count < 2)
+            if (_cycle.Count == 0)
                 return;
 
-            _step = (_step + direction + _cycle.Count) % _cycle.Count;
-            compositor.Activate (_cycle[_step]);
+            var passed = compositor.Active;
+            _step = (_step + direction + 2 * _cycle.Count) % _cycle.Count;
+            var next = _cycle[_step];
+            compositor.Activate (next);
+            if (passed is not null && passed != next && _away.Contains (passed))
+                compositor.Minimize (passed);
         }
     }
 }

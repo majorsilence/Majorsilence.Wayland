@@ -46,8 +46,7 @@ namespace Majorsilence.Compositor
         // marked, on its title bar and on the panel.
         private void Request (Toplevel window, bool earned)
         {
-            var active = Toplevels.Count > 0 && Toplevels[^1] == window;
-            if (active)
+            if (Active == window)
                 return;
 
             if (earned && !IsLocked) {

@@ -8,6 +8,7 @@ namespace Majorsilence.Compositor
     {
         None,
         Title,
+        Minimize,
         Maximize,
         Close,
         Edge
@@ -33,9 +34,10 @@ namespace Majorsilence.Compositor
         {
             var top = window.Top - Height;
             if (x >= window.Left && x < window.Right && y >= top && y < window.Top) {
-                // Square buttons at the right: close, and maximize beside it.
+                // Square buttons at the right: close, maximize beside it, and then minimize.
                 var fromRight = window.Right - x;
-                var part = fromRight <= Height ? FramePart.Close : fromRight <= 2 * Height ? FramePart.Maximize : FramePart.Title;
+                var part = fromRight <= Height ? FramePart.Close : fromRight <= 2 * Height ? FramePart.Maximize
+                    : fromRight <= 3 * Height ? FramePart.Minimize : FramePart.Title;
                 return (part, XdgToplevelResizeEdge.None);
             }
 
@@ -59,7 +61,7 @@ namespace Majorsilence.Compositor
             paint.IsAntialias = true;
             using var font = new SKFont (typeface, 14);
             canvas.Save ();
-            canvas.ClipRect (new SKRect (bar.Left, bar.Top, bar.Right - 2 * Height, bar.Bottom));
+            canvas.ClipRect (new SKRect (bar.Left, bar.Top, bar.Right - 3 * Height, bar.Bottom));
             var left = bar.Left + 10;
             if (icon is not null) {
                 using var image = SKImage.FromPixels (icon.PeekPixels ());
@@ -77,6 +79,8 @@ namespace Majorsilence.Compositor
             canvas.DrawLine (cx - 5, cy + 5, cx + 5, cy - 5, paint);
             cx -= Height;
             canvas.DrawRect (SKRect.Create (cx - 5, cy - 5, 10, 10), paint);
+            cx -= Height;
+            canvas.DrawLine (cx - 5, cy + 5, cx + 5, cy + 5, paint);
         }
     }
 }

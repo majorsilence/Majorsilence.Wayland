@@ -239,6 +239,8 @@ namespace Majorsilence.Compositor
             if (_compositor.At (_x, _y) is { Framed: { } window, Part: var part } && window == press.Window && part == press.Part) {
                 if (part == FramePart.Close)
                     window.Close ();
+                else if (part == FramePart.Minimize)
+                    _compositor.Minimize (window);
                 else
                     window.ToggleMaximized ();
             }
