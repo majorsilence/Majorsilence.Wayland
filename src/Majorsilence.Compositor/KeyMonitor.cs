@@ -36,6 +36,40 @@ namespace Majorsilence.Compositor
             }
         }
 
+        // Where the pointer last was, and whether the next move is to be told of.
+        private (int Process, double X, double Y) _pointer;
+        private bool _awaitingMove;
+
+        /// <summary>The pointer has moved since it was last asked after.</summary>
+        public event Action? PointerMoved;
+
+        /// <summary>
+        /// The pointer is over a window of <paramref name="process"/>, 0 for none, at this place within it.
+        /// </summary>
+        public void Point (int process, double x, double y)
+        {
+            bool tell;
+            lock (_lock) {
+                if (_pointer == (process, x, y))
+                    return;
+
+                _pointer = (process, x, y);
+                (tell, _awaitingMove) = (_awaitingMove, false);
+            }
+
+            if (tell)
+                PointerMoved?.Invoke ();
+        }
+
+        /// <summary>Where the pointer is; its next move raises <see cref="PointerMoved"/>, once.</summary>
+        public (int Process, double X, double Y) Locate ()
+        {
+            lock (_lock) {
+                _awaitingMove = true;
+                return _pointer;
+            }
+        }
+
         public void Watch (string client, bool watching) => Change (client, c => c.Watches = watching);
 
         public void Grab (string client, bool grabbing) => Change (client, c => c.Grabs = grabbing);

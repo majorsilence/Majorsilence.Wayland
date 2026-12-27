@@ -118,6 +118,18 @@ namespace Majorsilence.Compositor
 
             Hover ();
             Done ();
+            if (_compositor.KeyMonitor.Listening)
+                PointOut ();
+        }
+
+        // For the screen reader, which says what is under the pointer. Never of a locked screen.
+        private void PointOut ()
+        {
+            var root = _compositor.IsLocked ? null : _pointerFocus?.Root;
+            if (root is not null && _compositor.Toplevels.Find (w => w.Surface == root) is { } window)
+                _compositor.KeyMonitor.Point (window.ProcessId, _x - window.Origin.X, _y - window.Origin.Y);
+            else
+                _compositor.KeyMonitor.Point (0, _x, _y);
         }
 
         // The title bar button under the pointer, which lights up.
