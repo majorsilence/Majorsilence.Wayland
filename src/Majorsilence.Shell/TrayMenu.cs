@@ -17,10 +17,11 @@ namespace Majorsilence.Shell
         public TrayMenu (ITray tray, TrayItem item, IReadOnlyList<TrayEntry> entries)
         {
             // Ours go under whatever it offers; one that only draws its own menu gets a line that asks for it.
-            entries = [
-                .. entries.Count > 0 ? entries : [new (Own, "Open its menu")],
-                new (0, string.Empty, Separator: true), new (Quit, "Close"), new (ForceQuit, "Force close")
-            ];
+            if (item.Quits)
+                entries = [
+                    .. entries.Count > 0 ? entries : [new (Own, "Open its menu")],
+                    new (0, string.Empty, Separator: true), new (Quit, "Close"), new (ForceQuit, "Force close")
+                ];
             _tray = tray;
             Tray = item;
             Text = item.Title;

@@ -39,7 +39,17 @@ namespace Majorsilence.Shell
             // Left to systemd, which asks for a password if others are logged in.
             Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display, xDisplay) : null;
             // Where another desktop already has the tray, it stays with it.
-            using var tray = TrayService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+            using var programs = TrayService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+            // What is said of drives waits for there to be somewhere to say it.
+            Action<string, string> tell = static (_, _) => { };
+            using var drives = DriveService.TryStart (DBusAddress.System, folder => {
+                try {
+                    Start (new ProcessStartInfo ("xdg-open") { ArgumentList = { folder } }, display, xDisplay);
+                } catch (Exception ex) when (ex is Win32Exception or IOException) {
+                    Console.Error.WriteLine ($"Could not open {folder}: {ex.Message}");
+                }
+            }, (summary, body) => tell (summary, body));
+            ITray? tray = programs is null ? drives : drives is null ? programs : new JoinedTray (programs, drives);
             var path = Settings.DefaultPath ();
             Desktop? shown = null;
             void OpenCalendar ()
@@ -124,6 +134,14 @@ namespace Majorsilence.Shell
                 // Heard on the bus's thread; the windows belong to this one.
                 notifications.Posted += n => Platform.Backend.Post (() => popups.Post (n));
                 notifications.Withdrawn += id => Platform.Backend.Post (() => popups.Remove (id, NotificationClosed.Withdrawn));
+            }
+
+            if (popups is not null) {
+                var screen = Platform.Backend;
+                // Ids counting down from the top, where no program's will be.
+                var last = BatteryWarning.Id;
+                tell = (summary, body) => screen.Post (() => popups.Post (
+                    new Notification (--last, "Drives", summary, body, [], Critical: false, TimeSpan.FromSeconds (8))));
             }
 
             // Looked at twice a minute: a battery takes far longer than that to get from low to empty.
