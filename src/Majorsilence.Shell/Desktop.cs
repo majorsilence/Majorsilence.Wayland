@@ -28,8 +28,9 @@ namespace Majorsilence.Shell
         /// <param name="session">What the power button offers; without anything there is no button.</param>
         /// <param name="windows">Without it the panel lists no windows or workspaces.</param>
         /// <param name="battery">Says how the battery is, if there is one.</param>
+        /// <param name="wallpaper">Make one; not where the compositor draws its own.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
-            SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null)
+            SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true)
         {
             Look.Apply ();
             _battery = battery;
@@ -37,11 +38,11 @@ namespace Majorsilence.Shell
             _session = session ?? new SessionActions ();
             _applications = applications;
             _start = start;
-            Wallpaper = CreateWallpaper (color, image);
+            Wallpaper = wallpaper ? CreateWallpaper (color, image) : null;
             Panel = CreatePanel ();
         }
 
-        public Form Wallpaper { get; }
+        public Form? Wallpaper { get; }
 
         public Form Panel { get; }
 
@@ -62,7 +63,7 @@ namespace Majorsilence.Shell
 
         public void Show ()
         {
-            Wallpaper.Show ();
+            Wallpaper?.Show ();
             Panel.Show ();
         }
 
@@ -216,7 +217,7 @@ namespace Majorsilence.Shell
             Menu?.Dispose ();
             Launcher?.Dispose ();
             Panel.Dispose ();
-            Wallpaper.Dispose ();
+            Wallpaper?.Dispose ();
         }
     }
 }

@@ -312,9 +312,12 @@ try {
 
     var withDesktop = desktopWanted ?? (nested || direct || logind);
     using var panel = withDesktop ? new PanelLink (compositor) : null;
-    if (withDesktop)
+    if (withDesktop) {
+        compositor.Wallpaper = new Wallpaper (color, wallpaper);
         // Restarting and the like belong to whoever has the machine, not to a window on another desktop.
-        desktop.Start (socket, color, wallpaper, terminal, panel, power: hardware is not null);
+        desktop.Start (socket, terminal, panel, power: hardware is not null);
+    }
+
     using var composer = inputMethod is null ? null : Start (inputMethod, socket);
     using var program = run is null ? null : Start (run, socket);
 

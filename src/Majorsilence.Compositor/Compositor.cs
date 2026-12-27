@@ -25,8 +25,10 @@ namespace Majorsilence.Compositor
         private bool _frameScheduled;
         private int _placed;
 
-        private SKBitmap _picture;
-        private bool _stale;
+        // Made when first wanted: drawing on the GPU, that may be never.
+        private SKBitmap? _picture;
+        private bool _stale = true;
+        private Wallpaper? _wallpaper;
 
         /// <param name="width">The output's width, in logical units.</param>
         /// <param name="height">The output's height, in logical units.</param>
@@ -40,7 +42,6 @@ namespace Majorsilence.Compositor
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
             Output = new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale));
-            _picture = NewPicture (Output.Pixels);
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
@@ -102,12 +103,23 @@ namespace Majorsilence.Compositor
         public SKBitmap Picture {
             get {
                 // Drawn on the GPU, it is only fetched when somebody wants it.
+                _picture ??= NewPicture (Output.Pixels);
                 if (_stale) {
                     _stale = false;
                     Render (_picture, cursor: true);
                 }
 
                 return _picture;
+            }
+        }
+
+        /// <summary>Drawn under everything, if anything is. Disposed with the compositor.</summary>
+        public Wallpaper? Wallpaper {
+            get => _wallpaper;
+            set {
+                _wallpaper?.Dispose ();
+                _wallpaper = value;
+                ScheduleFrame ();
             }
         }
 
@@ -266,9 +278,8 @@ namespace Majorsilence.Compositor
             if (width == Output.Width && height == Output.Height && size == Output.Pixels)
                 return;
 
-            var picture = NewPicture (size);
-            _picture.Dispose ();
-            _picture = picture;
+            _picture?.Dispose ();
+            (_picture, _stale) = (null, true);
             Output.Resize (width, height, size);
             foreach (var surface in _lock?.Surfaces ?? [])
                 surface.Configure ();
@@ -290,7 +301,8 @@ namespace Majorsilence.Compositor
                 surface.Dispose ();
             _gpu?.Dispose ();
             Cursors.Dispose ();
-            _picture.Dispose ();
+            _wallpaper?.Dispose ();
+            _picture?.Dispose ();
         }
 
         private static SKSizeI PixelsFor (int width, int height, double scale)
@@ -397,6 +409,8 @@ namespace Majorsilence.Compositor
                 return;
             }
 
+            if (!IsLocked)
+                _wallpaper?.Draw (canvas, Output.Pixels, Output.Scale, keep: Renderer is null);
             canvas.Scale ((float) Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
@@ -412,10 +426,9 @@ namespace Majorsilence.Compositor
             _frameScheduled = false;
             _frames++;
             ShownAtOnce ();
+            _stale = true;
             if (Renderer is null)
-                Render (_picture, cursor: true);
-            else
-                _stale = true;
+                _ = Picture;
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;

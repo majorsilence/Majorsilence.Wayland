@@ -1,10 +1,9 @@
-using System.Drawing;
 using Majorsilence.Shell;
 
 namespace Majorsilence.Compositor
 {
     /// <summary>
-    /// The panel, wallpaper and launcher, in this process on a thread of their own. They talk to the compositor
+    /// The panel and launcher, in this process on a thread of their own. They talk to the compositor
     /// over its socket like any client, so neither waits on the other.
     /// </summary>
     internal sealed class DesktopThread : IDisposable
@@ -13,12 +12,14 @@ namespace Majorsilence.Compositor
         private volatile bool _closing;
 
         /// <summary>Starts it. The compositor must be dispatching soon after, to answer it.</summary>
-        public void Start (string display, Color? color, string? image, string terminal, IWindowList? windows, bool power)
+        public void Start (string display, string terminal, IWindowList? windows, bool power)
         {
             _thread = new Thread (() => {
                 try {
-                    DesktopSession.Run (display, color, image, terminal, "--lock", windows,
-                        windows is null ? null : windows.LogOut, power);
+                    DesktopSession.Run (display, null, null, terminal, "--lock", windows,
+                        windows is null ? null : windows.LogOut, power,
+                        // The compositor draws that itself.
+                        wallpaper: false);
                 } catch (Exception ex) {
                     // Whatever went wrong with the panel, the windows stay. At the end it is only our going away.
                     if (!_closing)

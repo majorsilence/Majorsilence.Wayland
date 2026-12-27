@@ -44,12 +44,12 @@ namespace Majorsilence.Compositor
 
         private void BindScreencopy (ZwlrScreencopyManagerV1 manager)
         {
-            manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (Picture.Width, Picture.Height));
+            manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height));
             manager.CaptureOutputRegion += (frame, cursor, _, x, y, width, height) => {
                 // The region is in logical units; the pixels are the output's own.
                 var region = SKRectI.Intersect (
                     SKRectI.Create (Scaled (x), Scaled (y), Scaled (Math.Max (0, width)), Scaled (Math.Max (0, height))),
-                    SKRectI.Create (Picture.Width, Picture.Height));
+                    SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height));
                 Offer (frame, cursor != 0, region);
             };
 
@@ -96,7 +96,7 @@ namespace Majorsilence.Compositor
         {
             var (frame, region) = (capture.Frame, capture.Region);
             // The output may have shrunk since the size was given.
-            if (frame.IsDestroyed || region.Right > Picture.Width || region.Bottom > Picture.Height) {
+            if (frame.IsDestroyed || region.Right > Output.Pixels.Width || region.Bottom > Output.Pixels.Height) {
                 if (!frame.IsDestroyed)
                     frame.Failed ();
                 return;
@@ -115,7 +115,7 @@ namespace Majorsilence.Compositor
                 }
 
                 // Drawn afresh: current, and with or without the pointer as asked.
-                using var picture = new SKBitmap (Picture.Info);
+                using var picture = NewPicture (Output.Pixels);
                 Render (picture, capture.Cursor);
                 var source = (byte*) picture.GetPixels ();
                 var row = region.Width * 4;
