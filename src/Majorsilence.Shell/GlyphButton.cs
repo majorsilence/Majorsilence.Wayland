@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 namespace Majorsilence.Shell
 {
     /// <summary>The pictures on the desktop's buttons, drawn rather than loaded.</summary>
-    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings }
+    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth }
 
     /// <summary>
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
@@ -19,6 +19,12 @@ namespace Majorsilence.Shell
         public GlyphButton (Glyph glyph) => Glyph = glyph;
 
         public Glyph Glyph { get; }
+
+        /// <summary>How much of the picture to light: waves of the speaker, arcs of the Wi-Fi fan; 0 to 3.</summary>
+        public int Level { get; set; } = 3;
+
+        /// <summary>Struck through: muted, or switched off.</summary>
+        public bool Struck { get; set; }
 
         protected override void OnPaint (PaintEventArgs e)
         {
@@ -38,14 +44,14 @@ namespace Majorsilence.Shell
             if (Glyph != Glyph.None) {
                 var x = Text.Length == 0 ? (Width - Picture) / 2 : 12;
                 // The same colour as the words, whatever state the button is in.
-                Draw (graphics, Glyph, x, (Height - Picture) / 2, CurrentStyle.GetForegroundColor ());
+                Draw (graphics, Glyph, x, (Height - Picture) / 2, CurrentStyle.GetForegroundColor (), Level, Struck);
             }
 
             graphics.Restore (state);
         }
 
         // In a box 16 across.
-        private static void Draw (Graphics graphics, Glyph glyph, float x, float y, Color colour)
+        private static void Draw (Graphics graphics, Glyph glyph, float x, float y, Color colour, int level, bool struck)
         {
             using var pen = new Pen (colour, 1.6f);
             using var brush = new SolidBrush (colour);
@@ -88,11 +94,35 @@ namespace Majorsilence.Shell
                     }
 
                     break;
+                case Glyph.Speaker:
+                    graphics.FillRectangle (brush, x + 1, y + 5.5f, 3, 5);
+                    for (var i = 0; i < 5; i++)
+                        graphics.DrawLine (pen, x + 4 + i, y + 5.5f - i, x + 4 + i, y + 10.5f + i);
+                    for (var i = 0; i < (struck ? 0 : level); i++)
+                        graphics.DrawArc (pen, x + 7 - i * 2.5f, y + 5 - i * 2.5f, 5 + i * 5, 6 + i * 5, -40, 80);
+                    break;
+                case Glyph.Wifi: {
+                    using var faint = new Pen (Color.FromArgb (colour.A / 3, colour), 1.6f);
+                    graphics.FillEllipse (brush, x + 6.5f, y + 11.5f, 3, 3);
+                    for (var i = 1; i <= 3; i++)
+                        graphics.DrawArc (i <= level && !struck ? pen : faint, x + 8 - i * 3.5f, y + 13 - i * 3.5f, i * 7, i * 7, 225, 90);
+                    break;
+                }
+                case Glyph.Bluetooth:
+                    graphics.DrawLine (pen, x + 8, y + 1, x + 8, y + 15);
+                    graphics.DrawLine (pen, x + 8, y + 1, x + 12, y + 4.5f);
+                    graphics.DrawLine (pen, x + 12, y + 4.5f, x + 4, y + 11.5f);
+                    graphics.DrawLine (pen, x + 4, y + 4.5f, x + 12, y + 11.5f);
+                    graphics.DrawLine (pen, x + 12, y + 11.5f, x + 8, y + 15);
+                    break;
                 case Glyph.Close:
                     graphics.DrawLine (pen, x + 4, y + 4, x + 12, y + 12);
                     graphics.DrawLine (pen, x + 12, y + 4, x + 4, y + 12);
                     break;
             }
+
+            if (struck)
+                graphics.DrawLine (pen, x + 1, y + 1, x + 15, y + 15);
         }
     }
 }
