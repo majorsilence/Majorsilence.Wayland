@@ -71,6 +71,9 @@ Button.danger { background-color: rgb(238 111 118 / 18%); color: #ffb4b8; }
 Button.danger:hover { background-color: var(--rose); color: #2b0608; }
 Button.action { background-color: var(--raised); }
 Button.action:hover { background-color: #374259; }
+/* The one that goes ahead. */
+Button.primary { background-color: var(--tide); color: var(--foreground-color-on-accent); font-weight: 600; }
+Button.primary:hover { background-color: #8fe0d1; }
 
 TextBox {
   background-color: var(--ink);

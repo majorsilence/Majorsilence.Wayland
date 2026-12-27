@@ -4,6 +4,8 @@ using System.Globalization;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Backends;
 using Majorsilence.Forms.Wayland;
+using Majorsilence.Wayland.Windowing;
+using Tmds.DBus.Protocol;
 using Color = System.Drawing.Color;
 
 namespace Majorsilence.Shell
@@ -122,6 +124,34 @@ namespace Majorsilence.Shell
                 // Heard on the bus's thread; the windows belong to this one.
                 notifications.Posted += n => Platform.Backend.Post (() => popups.Post (n));
                 notifications.Withdrawn += id => Platform.Backend.Post (() => popups.Remove (id, NotificationClosed.Withdrawn));
+            }
+
+            // Looked at twice a minute: a battery takes far longer than that to get from low to empty.
+            using var battery = new Majorsilence.Forms.Timer { Interval = 30_000 };
+            if (popups is not null) {
+                var warning = new BatteryWarning (popups.Post, id => popups.Remove (id, NotificationClosed.Withdrawn));
+                battery.Tick += (_, _) => warning.Look (Battery.Measure ());
+                battery.Start ();
+                warning.Look (Battery.Measure ());
+            }
+
+            // What needs an administrator asks here; refused where another agent already answers.
+            var desktopThread = Platform.Backend;
+            using var polkit = PolkitAgent.TryStart (DBusAddress.System, Environment.GetEnvironmentVariable ("XDG_SESSION_ID"),
+                (asked, cancel) => {
+                    var proved = new TaskCompletionSource<Task<bool>> ();
+                    desktopThread.Post (() => proved.SetResult (Authorizer.RunAsync (asked, Ask, PolkitHelper.ConnectAsync, cancel)));
+                    return proved.Task.Unwrap ();
+                });
+
+            static void Ask (PasswordPrompt prompt)
+            {
+                WaylandApplication.ShowAsLayer (prompt, new LayerOptions {
+                    Name = "session",
+                    Layer = Layer.Overlay,
+                    Keyboard = KeyboardInteractivity.Exclusive
+                });
+                prompt.Show ();
             }
 
             desktop.Wallpaper?.Show ();

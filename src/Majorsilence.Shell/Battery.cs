@@ -10,6 +10,16 @@ namespace Majorsilence.Shell
         /// a machine without one.
         /// </summary>
         public static string? Describe (string folder = "/sys/class/power_supply")
+            => Look (folder) is { } found
+                ? string.Create (CultureInfo.CurrentCulture, $"{found.State} {found.Percent}%") : null;
+
+        /// <summary>Whether it is running down, and how full it is; null on a machine without one.</summary>
+        public static (bool Draining, int Percent)? Measure (string folder = "/sys/class/power_supply")
+            => Look (folder) is { } found ? (found.State == Draining, found.Percent) : null;
+
+        private const string Draining = "On battery";
+
+        private static (string State, int Percent)? Look (string folder)
         {
             try {
                 if (!Directory.Exists (folder))
@@ -32,10 +42,9 @@ namespace Majorsilence.Shell
                 }
 
                 // A charger too weak to keep up leaves it draining, which is what matters.
-                var state = charging ? "Charging" : draining ? "On battery" : held || mains ? "Plugged in" : "Battery";
+                var state = charging ? "Charging" : draining ? Draining : held || mains ? "Plugged in" : "Battery";
 
-                return count == 0 ? null
-                    : string.Create (CultureInfo.CurrentCulture, $"{state} {total / count}%");
+                return count == 0 ? null : (state, total / count);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 return null;
             }
