@@ -52,6 +52,7 @@ Button.chip { background-color: rgb(255 255 255 / 5%); }
 Button.chip:hover { background-color: rgb(255 255 255 / 12%); }
 Button.chip.current { background-color: var(--raised); }
 Button.chip.away { color: var(--mist); }
+Button.app { border-radius: 10px; font-weight: 600; }
 Button.calling { background-color: var(--ember); color: #2a1a05; }
 Button.calling:hover { background-color: #f6b766; color: #2a1a05; }
 

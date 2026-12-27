@@ -121,7 +121,7 @@ namespace Majorsilence.Compositor
 
         // Apart from Look, which would otherwise allocate for this on every frame.
         private static OpenWindow[] Listed (List<Toplevel> windows)
-            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1] && !w.Minimized, w.Urgent, w.Minimized)).OrderBy (w => w.Id).ToArray ();
+            => windows.Select (w => new OpenWindow (w.Id, Name (w), w == windows[^1] && !w.Minimized, w.Urgent, w.Minimized, w.AppId)).OrderBy (w => w.Id).ToArray ();
 
         private static bool Same (List<Toplevel> windows, IReadOnlyList<OpenWindow> listed)
         {
@@ -132,7 +132,7 @@ namespace Majorsilence.Compositor
                 var (window, found) = (windows[i], false);
                 for (var j = 0; j < listed.Count && !found; j++)
                     found = listed[j].Id == window.Id && listed[j].Title == Name (window) && listed[j].Active == (i == windows.Count - 1 && !window.Minimized) && listed[j].Urgent == window.Urgent
-                        && listed[j].Minimized == window.Minimized;
+                        && listed[j].Minimized == window.Minimized && listed[j].AppId == window.AppId;
                 if (!found)
                     return false;
             }
