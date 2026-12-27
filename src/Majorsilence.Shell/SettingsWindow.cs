@@ -83,7 +83,7 @@ namespace Majorsilence.Shell
             var computer = _machine != new Preferences ();
             if (computer)
                 height = Math.Max (height, Computer () + Pad);
-            Size = new Size (computer ? Width_ + Second : Width_, height);
+            ClientSize = new Size (computer ? Width_ + Second : Width_, height);
             FormClosed += (_, _) => StopAwaiting ();
             Show (Current);
         }
