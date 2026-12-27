@@ -190,7 +190,6 @@ namespace Majorsilence.Compositor
             var tile = compositor.TileOf (zone);
             using var paint = new SKPaint { Color = new SKColor (0x0e, 0x12, 0x1a, 0xd0), IsAntialias = true };
             canvas.DrawRect (tile.Left, tile.Top, tile.Width, tile.Height, paint);
-            using var font = new SKFont (typeface, 13);
             for (var i = 0; i < windows.Count; i++) {
                 var card = Card (i);
                 var window = windows[i];
@@ -200,7 +199,7 @@ namespace Majorsilence.Compositor
                 canvas.Save ();
                 canvas.ClipRect (SKRect.Create (card.Left, card.Top, card.Width, card.Height));
                 paint.Color = SKColors.White;
-                canvas.DrawText (window.Title.Length > 0 ? window.Title : window.AppId, card.Left + 8, card.Top + 16, SKTextAlign.Left, font, paint);
+                FallbackText.Draw (canvas, window.Title.Length > 0 ? window.Title : window.AppId, card.Left + 8, card.Top + 16, typeface, 13, paint);
 
                 var geometry = window.Geometry;
                 var (width, height) = (card.Width - 12, card.Height - Caption - 6);
