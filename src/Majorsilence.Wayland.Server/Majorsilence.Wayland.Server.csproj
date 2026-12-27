@@ -50,6 +50,7 @@
     <WaylandProtocol Include="..\..\protocols\wlr-output-power-management-unstable-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\xdg-dialog-v1.xml" WaylandRole="Server" />
     <WaylandProtocol Include="..\..\protocols\xdg-foreign-unstable-v2.xml" WaylandRole="Server" />
+    <WaylandProtocol Include="..\..\protocols\xwayland-shell-v1.xml" WaylandRole="Server" />
   </ItemGroup>
 
   <Import Project="..\Majorsilence.Wayland.Generator\Majorsilence.Wayland.Generator.targets" />

@@ -159,6 +159,8 @@ namespace Majorsilence.Compositor
                     yield return item;
             foreach (var popup in Popups)
                 yield return popup;
+            foreach (var popup in XPopups)
+                yield return popup;
             if (InputMethod.Popup is { IsMapped: true } candidates)
                 yield return candidates;
             foreach (var item in At (ZwlrLayerShellV1Layer.Overlay))

@@ -10,6 +10,7 @@ Unmodified copies. Each file carries its own copyright and permission notice (MI
 | `wlr-gamma-control-unstable-v1.xml`, `wlr-output-power-management-unstable-v1.xml` | [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), `unstable/` |
 | `presentation-time.xml`, `pointer-constraints-unstable-v1.xml`, `relative-pointer-unstable-v1.xml`, `pointer-gestures-unstable-v1.xml`, `keyboard-shortcuts-inhibit-unstable-v1.xml`, `ext-data-control-v1.xml`, `ext-idle-notify-v1.xml` | wayland-protocols, as in the GNOME 51 flatpak runtime |
 | `idle-inhibit-unstable-v1.xml` | wayland-protocols, as in the GNOME 51 flatpak runtime |
+| `xwayland-shell-v1.xml` | wayland-protocols, as in the GNOME 46 snap |
 | everything else | wayland-protocols 1.47 |
 
 Copied from the Ubuntu 26.04 packages `libwayland-dev` and `wayland-protocols`. To update, copy the newer
