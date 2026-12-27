@@ -38,8 +38,9 @@ namespace Majorsilence.Shell.Tests
             {
                 var member = context.Request.MemberAsString!;
                 if (member == "GetManagedObjects") {
-                    using var all = context.CreateReplyWriter ("a{oa{sa{sv}}}");
-                    var writer = all;
+                    // Not to be copied, or disposed as two: the buffer would go back to be shared twice over, and
+                    // later messages anywhere in the process would be written on top of one another.
+                    var writer = context.CreateReplyWriter ("a{oa{sa{sv}}}");
                     Objects (ref writer);
                     context.Reply (writer.CreateMessage ());
                     return default;
