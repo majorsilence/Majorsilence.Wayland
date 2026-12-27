@@ -1,4 +1,5 @@
 using SkiaSharp;
+using Majorsilence.Shell;
 using Color = System.Drawing.Color;
 
 namespace Majorsilence.Compositor
@@ -12,7 +13,8 @@ namespace Majorsilence.Compositor
     {
         private const int Rings = 9;
 
-        private static readonly SKColor Zenith = new (0x12, 0x17, 0x26), Horizon = new (0x1f, 0x4a, 0x57), Ink = new (0x14, 0x19, 0x22);
+        // The colours the drawing was made in.
+        private Palette? _palette;
 
         private readonly SKColor? _color;
         private readonly string? _path;
@@ -33,7 +35,8 @@ namespace Majorsilence.Compositor
         // worth its memory where the processor would otherwise redo it every frame.
         public void Draw (SKCanvas canvas, SKSizeI pixels, double scale, bool keep)
         {
-            if (pixels != _size || scale != _scale) {
+            if (pixels != _size || scale != _scale || _palette != Palette.Current) {
+                _palette = Palette.Current;
                 _scale = scale;
                 _made?.Dispose ();
                 _size = pixels;
@@ -43,7 +46,7 @@ namespace Majorsilence.Compositor
             }
 
             if (_path is not null && _made is not null) {
-                canvas.Clear (_color ?? Ink);
+                canvas.Clear (_color ?? Palette.Current.Ink.ToSk ());
                 canvas.DrawBitmap (_made, (pixels.Width - _made.Width) / 2, (pixels.Height - _made.Height) / 2, SKSamplingOptions.Default);
             } else if (_color is { } plain)
                 canvas.Clear (plain);
@@ -85,7 +88,7 @@ namespace Majorsilence.Compositor
         private static void Dusk (SKCanvas canvas, SKSizeI pixels, double scale)
         {
             var (width, height) = (pixels.Width, pixels.Height);
-            using (var shader = SKShader.CreateLinearGradient (new SKPoint (0, 0), new SKPoint (0, height), [Zenith, Horizon], SKShaderTileMode.Clamp))
+            using (var shader = SKShader.CreateLinearGradient (new SKPoint (0, 0), new SKPoint (0, height), [Palette.Current.Zenith.ToSk (), Palette.Current.Horizon.ToSk ()], SKShaderTileMode.Clamp))
             using (var sky = new SKPaint { Shader = shader, IsDither = true })
                 canvas.DrawRect (0, 0, width, height, sky);
 
@@ -94,7 +97,7 @@ namespace Majorsilence.Compositor
             using var ring = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f * (float) scale };
             for (var i = 1; i <= Rings; i++) {
                 // Fainter the further it has come.
-                ring.Color = new SKColor (0x6f, 0xd3, 0xc1, (byte) (58 - i * 5));
+                ring.Color = Palette.Current.Mark.ToSk ().WithAlpha ((byte) (58 - i * 5));
                 canvas.DrawCircle (x, y, i * step, ring);
             }
         }

@@ -1,3 +1,4 @@
+using Majorsilence.Shell;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
@@ -157,13 +158,13 @@ namespace Majorsilence.Compositor
             if (floating) {
                 canvas.Restore ();
                 // A hairline, so that dark windows do not run into one another.
-                using var edge = new SKPaint { Color = new SKColor (0xff, 0xff, 0xff, 0x24), IsAntialias = true, IsStroke = true, StrokeWidth = 1 };
+                using var edge = new SKPaint { Color = (Palette.Current.Dark ? SKColors.White : SKColors.Black).WithAlpha (0x24), IsAntialias = true, IsStroke = true, StrokeWidth = 1 };
                 canvas.DrawRoundRect (bounds, Compositor.WindowRadius, Compositor.WindowRadius, edge);
             }
 
             // Which of the windows on screen has the keyboard. Alone, or filling the screen, there is no question.
             if (active && _compositor.Effects && !_maximized && !_fullscreen && _compositor.Toplevels.Any (w => w != this && !w.Minimized)) {
-                using var mark = new SKPaint { Color = new SKColor (0x6f, 0xd3, 0xc1), IsAntialias = true, IsStroke = true, StrokeWidth = 2 };
+                using var mark = new SKPaint { Color = Palette.Current.Mark.ToSk (), IsAntialias = true, IsStroke = true, StrokeWidth = 2 };
                 var radius = IsTiled ? 0 : Compositor.WindowRadius;
                 canvas.DrawRoundRect (SKRect.Inflate (bounds, -1, -1), radius, radius, mark);
             }

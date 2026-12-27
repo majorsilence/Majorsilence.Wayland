@@ -40,6 +40,8 @@ namespace Majorsilence.Shell
         private Action _arrange = () => { };
         private Action _tick = () => { };
         private System.Drawing.Color _ink;
+        private readonly ISystemAppearance? _appearance;
+        private Action? _onAppearance;
 
         /// <param name="color">The wallpaper's colour; null for the desktop's own picture.</param>
         /// <param name="session">What the power button offers; without anything there is no button.</param>
@@ -55,9 +57,8 @@ namespace Majorsilence.Shell
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
-            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null)
+            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null)
         {
-            Look.Apply ();
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
             _more = more ?? (_ => null);
@@ -66,6 +67,13 @@ namespace Majorsilence.Shell
             _tray = tray;
             _calendar = calendar;
             Settings = settings ?? new Settings ();
+            _appearance = appearance;
+            // What was chosen is said again: another desktop may have said otherwise since.
+            if (Settings.Appearance is Appearance.Light or Appearance.Dark && _appearance is not null)
+                _appearance.ColorScheme = Scheme (Settings.Appearance.Value);
+            if (Settings.Accent is { } accent)
+                _appearance?.SetAccent (GnomeName (accent));
+            Look.Apply (Palette.For (Settings, _appearance));
             _icons = icons ?? new AppIcons (DesktopEntry.Folders ().ToArray ());
             _save = save;
             _session = session ?? new SessionActions ();
@@ -74,6 +82,14 @@ namespace Majorsilence.Shell
             _applications = applications;
             _start = start;
             Wallpaper = wallpaper ? CreateWallpaper (color, image) : null;
+            if (_appearance is not null) {
+                // Heard on any thread; the colours belong to ours.
+                _onAppearance = () => Platform.Backend.Post (() => {
+                    if (Panel is { IsDisposed: false } && Recolour ())
+                        Rebuild ();
+                });
+                _appearance.Changed += _onAppearance;
+            }
             Panel = CreatePanel ();
             if (windows is not null)
                 windows.Adjusted += OnAdjusted;
@@ -420,15 +436,22 @@ namespace Majorsilence.Shell
         private void Change (Settings settings)
         {
             var before = Settings;
+            settings = Publish (before, settings with { SystemScheme = before.SystemScheme });
             Settings = settings;
             _save!.Invoke (settings);
             _windows?.Bind (settings.Keys);
             if (settings.Preferences != before.Preferences)
                 _windows?.Configure (settings.Preferences);
-            if ((before.Position, before.Size, before.Opacity, before.Floating)
+            var recoloured = (before.Appearance, before.Accent) != (settings.Appearance, settings.Accent) && Recolour ();
+            if (!recoloured && (before.Position, before.Size, before.Opacity, before.Floating)
                 == (settings.Position, settings.Size, settings.Opacity, settings.Floating))
                 return;
 
+            Rebuild ();
+        }
+
+        private void Rebuild ()
+        {
             WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
@@ -436,6 +459,47 @@ namespace Majorsilence.Shell
             Panel.Hide ();
             Fill (Panel);
             Panel.Show ();
+        }
+
+        private static string Scheme (Appearance chosen) => chosen == Appearance.Light ? "prefer-light" : "prefer-dark";
+
+        // Tells the system, and so other programs, what was chosen here.
+        private Settings Publish (Settings before, Settings settings)
+        {
+            if (_appearance is null)
+                return settings;
+
+            if (settings.Accent != before.Accent && settings.Accent is { } accent)
+                _appearance.SetAccent (GnomeName (accent));
+            if (settings.Appearance == before.Appearance)
+                return settings;
+
+            if (settings.Appearance is Appearance.Light or Appearance.Dark) {
+                // Kept, to be given back when the system is followed again.
+                settings = settings with { SystemScheme = settings.SystemScheme ?? _appearance.ColorScheme };
+                _appearance.ColorScheme = Scheme (settings.Appearance.Value);
+            } else if (settings.SystemScheme is { } was) {
+                _appearance.ColorScheme = was;
+                settings = settings with { SystemScheme = null };
+            }
+
+            return settings;
+        }
+
+        private static string GnomeName (string accent) => accent == Accent.Own ? "teal" : accent;
+
+        // False if the colours are what they were.
+        private bool Recolour ()
+        {
+            var palette = Palette.For (Settings, _appearance);
+            if (palette == Palette.Current)
+                return false;
+
+            Look.Apply (palette);
+            _windows?.Restyle ();
+            Wallpaper?.Invalidate (true);
+            SettingsOpen?.Recolour ();
+            return true;
         }
 
         private void Start (DesktopEntry entry)
@@ -472,8 +536,6 @@ namespace Majorsilence.Shell
         private Form CreatePanel ()
         {
             var form = new Form { Text = "Panel" };
-            // The stylesheet's colour, which the surface paints with as much solidity as was chosen.
-            _ink = form.BackColor;
             form.BackColor = System.Drawing.Color.Transparent;
             var timer = new Majorsilence.Forms.Timer { Interval = 1000 };
             timer.Tick += (_, _) => _tick ();
@@ -518,6 +580,8 @@ namespace Majorsilence.Shell
             var item = Math.Clamp (thickness - 8, 20, 40);
             var across = (thickness - item) / 2;
             form.Size = sideways ? new Size (thickness, 480) : new Size (640, thickness);
+            // The stylesheet's colour, which the surface paints with as much solidity as was chosen.
+            _ink = Theme.BackgroundColor;
             var surface = new PanelSurface (System.Drawing.Color.FromArgb (Settings.Opacity * 255 / 100, _ink), Settings.Floating ? 12 : 0) { Dock = DockStyle.Fill };
             form.Controls.Add (surface);
 
@@ -719,6 +783,8 @@ namespace Majorsilence.Shell
             Menu?.Dispose ();
             Launcher?.Dispose ();
             Panel.Dispose ();
+            if (_appearance is not null)
+                _appearance.Changed -= _onAppearance;
             Wallpaper?.Dispose ();
         }
     }

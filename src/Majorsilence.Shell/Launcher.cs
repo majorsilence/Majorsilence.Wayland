@@ -94,7 +94,7 @@ namespace Majorsilence.Shell
             graphics.ScaleTransform (s, s);
 
             if ((e.State & DrawItemState.Selected) != 0) {
-                using var raised = new SolidBrush (Color.FromArgb (0x2a, 0x33, 0x45));
+                using var raised = new SolidBrush (Palette.Current.Raised);
                 Shapes.FillRounded (graphics, raised, x + 2, y + 1, width - 4, height - 2, 9);
             }
 
@@ -105,7 +105,7 @@ namespace Majorsilence.Shell
 
             using var font = new Majorsilence.Forms.Drawing.Font (List.Font.FontFamily, 10);
             using var letter = new SolidBrush (Color.FromArgb (0x0c, 0x1a, 0x1a));
-            using var words = new SolidBrush (Color.FromArgb (0xee, 0xf2, 0xf8));
+            using var words = new SolidBrush (Palette.Current.Words);
             using var middle = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             using var left = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
             var first = entry.Name.Length > 0 ? StringInfo.GetNextTextElement (entry.Name).ToUpper (CultureInfo.CurrentCulture) : string.Empty;

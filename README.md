@@ -90,6 +90,10 @@ started in `$TERMINAL`, or `foot`.
 The panel, menus, notifications and lock screen are styled by
 [`Theme.css`](src/Majorsilence.Shell/Theme.css). Rules of your own in `~/.config/majorsilence/theme.css` are
 applied over it, in the [CSS that Majorsilence.Forms understands](https://github.com/majorsilence/Majorsilence.Forms/blob/main/docs/theming.md).
+
+The settings choose light, dark or the system's own, and an accent colour; they apply at once to the desktop,
+the title bars and the wallpaper. They are also written to GNOME's `color-scheme` and `accent-color`, so that
+GTK applications and browsers follow, which a GNOME session on the same account will see too.
 The compositor rounds the corners of the windows it frames and gives them shadows, and new windows fade in;
 `--no-effects` turns that off.
 

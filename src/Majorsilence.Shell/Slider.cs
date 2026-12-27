@@ -73,9 +73,9 @@ namespace Majorsilence.Shell
 
             var at = Knob / 2f + (Width - Knob) * _value / 100f;
             var top = (Height - Track) / 2f;
-            using var rest = new SolidBrush (Color.FromArgb (0x2a, 0x33, 0x45));
-            using var filled = new SolidBrush (Color.FromArgb (0x6f, 0xd3, 0xc1));
-            using var knob = new SolidBrush (Color.FromArgb (0xee, 0xf2, 0xf8));
+            using var rest = new SolidBrush (Palette.Current.Raised);
+            using var filled = new SolidBrush (Palette.Current.Mark);
+            using var knob = new SolidBrush (Palette.Current.Words);
             Shapes.FillRounded (graphics, rest, 0, top, Width, Track, Track / 2f);
             Shapes.FillRounded (graphics, filled, 0, top, at, Track, Track / 2f);
             graphics.FillEllipse (knob, at - Knob / 2f, (Height - Knob) / 2f, Knob, Knob);

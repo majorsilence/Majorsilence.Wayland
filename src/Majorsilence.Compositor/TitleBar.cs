@@ -1,3 +1,4 @@
+using Majorsilence.Shell;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
@@ -23,7 +24,11 @@ namespace Majorsilence.Compositor
         public const int Height = 28;
         private const int Margin = 6;
 
-        public static readonly SKColor ActiveBar = new (0x23, 0x2b, 0x3b), InactiveBar = new (0x17, 0x1c, 0x27), UrgentBar = new (0xf0, 0xa3, 0x4a);
+        public static SKColor ActiveBar => Palette.Current.Bar.ToSk ();
+
+        public static SKColor InactiveBar => Palette.Current.BarAway.ToSk ();
+
+        public static readonly SKColor UrgentBar = new (0xf0, 0xa3, 0x4a);
 
         // Whichever font has the letters: on a sparse system the "default" one can turn out to have none.
         private static readonly SKTypeface typeface = SKFontManager.Default.MatchFamily ("Ubuntu Sans")
@@ -62,7 +67,7 @@ namespace Majorsilence.Compositor
             using var paint = new SKPaint { Color = urgent ? UrgentBar : active ? ActiveBar : InactiveBar };
             canvas.DrawRect (bar, paint);
 
-            var ink = urgent ? new SKColor (0x2a, 0x1a, 0x05) : active ? new SKColor (0xee, 0xf2, 0xf8) : new SKColor (0x8a, 0x95, 0xa8);
+            var ink = urgent ? new SKColor (0x2a, 0x1a, 0x05) : active ? Palette.Current.Words.ToSk () : Palette.Current.Faint.ToSk ();
             paint.Color = ink;
             paint.IsAntialias = true;
             canvas.Save ();

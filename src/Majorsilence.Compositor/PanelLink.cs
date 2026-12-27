@@ -48,6 +48,8 @@ namespace Majorsilence.Compositor
 
         public void Configure (Preferences chosen) => Ask (() => _compositor.Configure?.Invoke (chosen.Over (_compositor.Machine)));
 
+        public void Restyle () => Ask (_compositor.ScheduleFrame);
+
         public void Bind (IReadOnlyDictionary<Shortcut, Chord> keys)
         {
             var copy = keys.ToDictionary ();
