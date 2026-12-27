@@ -293,6 +293,9 @@ try {
         };
     }
 
+    // For the screen reader, which can hear the keyboard only through us. On another desktop it is that one's.
+    using var reader = nested ? null : KeyMonitorService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), compositor.KeyMonitor);
+
     compositor.Quit = () => {
         Volatile.Write (ref stopping, true);
         loop?.Stop ();
