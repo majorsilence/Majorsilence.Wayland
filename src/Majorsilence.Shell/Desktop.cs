@@ -136,6 +136,7 @@ namespace Majorsilence.Shell
             }
 
             Menu?.Close ();
+            WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
             var launcher = new Launcher (_applications (), Start);
@@ -164,6 +165,7 @@ namespace Majorsilence.Shell
             }
 
             Launcher?.Close ();
+            WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
             var menu = new SessionMenu (_session);
@@ -200,16 +202,18 @@ namespace Majorsilence.Shell
                     return;
             }
 
-            if (item.Menu is null) {
+            // With the right button there is always a menu, if only to quit by.
+            if (item.Menu is null && with != MouseButtons.Right) {
                 _tray!.ContextMenu (item);
                 return;
             }
 
             var entries = await _tray!.MenuAsync (item, 0);
             // The panel may have been rebuilt, or another menu opened, while that was fetched.
-            if (entries.Count == 0 || TrayMenu is not null || button.IsDisposed)
+            if (TrayMenu is not null || button.IsDisposed)
                 return;
 
+            WindowMenu?.Close ();
             Launcher?.Close ();
             Menu?.Close ();
             StatusOpen?.Close ();
@@ -239,6 +243,7 @@ namespace Majorsilence.Shell
 
             Launcher?.Close ();
             Menu?.Close ();
+            WindowMenu?.Close ();
             TrayMenu?.Close ();
             var button = Status[kind];
             var menu = new StatusMenu (kind, _status!, _more (kind));
@@ -277,6 +282,40 @@ namespace Majorsilence.Shell
                 : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: beside, Bottom: Edge));
         }
 
+        /// <summary>The menu of a window in the dock, while it is open.</summary>
+        public ActionMenu? WindowMenu { get; private set; }
+
+        private void ShowWindowMenu (DockButton button)
+        {
+            Tip?.Close ();
+            Launcher?.Close ();
+            Menu?.Close ();
+            TrayMenu?.Close ();
+            StatusOpen?.Close ();
+            WindowMenu?.Close ();
+            var window = button.Window;
+            var windows = _windows!;
+            var menu = new ActionMenu (window.Title, [
+                new (window.Minimized ? "Show" : "Minimize", () => windows.Minimize (window.Id)),
+                new ("Close", () => windows.Close (window.Id, force: false)),
+                new ("Force close", () => windows.Close (window.Id, force: true), "Unsaved work is lost. Close?")
+            ]);
+            var (anchor, margin) = Beside (Tasks!.Left + button.Left + button.Width, Tasks.Top + button.Top + button.Height, ActionMenu.Width_, menu.Height);
+            WaylandApplication.ShowAsLayer (menu, new LayerOptions {
+                Name = "session",
+                Layer = Layer.Overlay,
+                Anchor = anchor,
+                Margin = margin,
+                Keyboard = KeyboardInteractivity.Exclusive
+            });
+            menu.FormClosed += (_, _) => {
+                if (WindowMenu == menu)
+                    WindowMenu = null;
+            };
+            WindowMenu = menu;
+            menu.Show ();
+        }
+
         /// <summary>The bubble over the dock, while there is one.</summary>
         public DockTip? Tip { get; private set; }
 
@@ -284,7 +323,7 @@ namespace Majorsilence.Shell
         private void Explain (DockButton? button)
         {
             Tip?.Close ();
-            if (button is null || Launcher is not null || Menu is not null || TrayMenu is not null)
+            if (button is null || Launcher is not null || Menu is not null || TrayMenu is not null || WindowMenu is not null)
                 return;
 
             var tip = new DockTip (button.Application, button.Window.Title);
@@ -316,6 +355,7 @@ namespace Majorsilence.Shell
 
             Launcher?.Close ();
             Menu?.Close ();
+            WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
             if (SettingsOpen is { } open) {
@@ -339,6 +379,7 @@ namespace Majorsilence.Shell
                 == (settings.Position, settings.Size, settings.Opacity, settings.Floating))
                 return;
 
+            WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
             // Taken down and put up again: a surface cannot turn from a row into a column where it stands.
@@ -477,6 +518,7 @@ namespace Majorsilence.Shell
             if (_windows is { } windows) {
                 Tasks = new TaskList (windows, _icons, sideways);
                 Tasks.Hovered += Explain;
+                Tasks.MenuWanted += ShowWindowMenu;
                 surface.Controls.Add (Tasks);
             }
 
@@ -606,6 +648,7 @@ namespace Majorsilence.Shell
             Tip?.Dispose ();
             SettingsOpen?.Dispose ();
             TrayMenu?.Dispose ();
+            WindowMenu?.Dispose ();
             StatusOpen?.Dispose ();
             Menu?.Dispose ();
             Launcher?.Dispose ();

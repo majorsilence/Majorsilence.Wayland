@@ -123,15 +123,15 @@ namespace Majorsilence.Shell.Tests
                 }
             }
 
-            void Click (Majorsilence.Forms.Button button)
+            void Click (Majorsilence.Forms.Button button, uint with = Left)
             {
                 var at = button.PointToScreen (new System.Drawing.Point (button.Width / 2, button.Height / 2));
                 var from = desktop.Panel.PointToScreen (System.Drawing.Point.Empty);
                 host.Do (compositor => {
                     // The panel is at the top left of the output.
                     compositor.Seat.PointerMoved (at.X - from.X, at.Y - from.Y);
-                    compositor.Seat.PointerButton (Left, true);
-                    compositor.Seat.PointerButton (Left, false);
+                    compositor.Seat.PointerButton (with, true);
+                    compositor.Seat.PointerButton (with, false);
                 });
             }
 
@@ -164,6 +164,31 @@ namespace Majorsilence.Shell.Tests
 
             Click (tasks.Workspaces[0]);
             Until (() => tasks.Windows.Count == 2);
+
+            // The right button asks what to do with a window, and does not also switch to it.
+            var active = link.Link.Current.Windows.Single (w => w.Active).Id;
+            var id = link.Link.Current.Windows.Single (w => !w.Active).Id;
+            Until (() => tasks.Windows[id].Width > 0);
+            Click (tasks.Windows[id], 0x111);
+            Until (() => desktop.WindowMenu is not null);
+            Assert.Equal (["Minimize", "Close", "Force close"], desktop.WindowMenu!.Items.Select (b => b.Text));
+            Assert.Equal (active, link.Link.Current.Windows.Single (w => w.Active).Id);
+
+            desktop.WindowMenu.Items[0].PerformClick ();
+            Until (() => desktop.WindowMenu is null && link.Link.Current.Windows.Single (w => w.Id == id).Minimized);
+            Until (() => tasks.Windows[id].Width > 0);
+            Click (tasks.Windows[id], 0x111);
+            Until (() => desktop.WindowMenu is not null);
+            Assert.Equal ("Show", desktop.WindowMenu!.Items[0].Text);
+
+            // Forcing asks first. The window is this program's own, so it is only closed, never killed.
+            desktop.WindowMenu.Items[2].PerformClick ();
+            Assert.NotNull (desktop.WindowMenu);
+            var closed = false;
+            (id == link.Link.Current.Windows[0].Id ? first : second).FormClosed += (_, _) => closed = true;
+            desktop.WindowMenu!.Items[2].PerformClick ();
+            Until (() => closed && tasks.Windows.Count == 1);
+            Assert.Empty (host.Failures);
         }
 
         // Made and unmade on the compositor's thread, before the compositor goes.

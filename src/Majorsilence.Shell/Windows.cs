@@ -24,6 +24,15 @@ namespace Majorsilence.Shell
         /// <summary>Raises a window and gives it the keyboard; nothing if it has gone.</summary>
         void Activate (int id);
 
+        /// <summary>Puts a window away, or brings it back.</summary>
+        void Minimize (int id);
+
+        /// <summary>
+        /// Asks a window to close, or with <paramref name="force"/> ends the program it belongs to, with
+        /// whatever it had not saved.
+        /// </summary>
+        void Close (int id, bool force);
+
         /// <summary>Shows another workspace, from 0.</summary>
         void SwitchWorkspace (int workspace);
 

@@ -11,9 +11,16 @@ namespace Majorsilence.Shell
 
         private readonly Panel _card = new ();
         private readonly ITray _tray;
+        // Ours, after the program's own lines.
+        private const int Quit = -1, ForceQuit = -2, Own = -3;
 
         public TrayMenu (ITray tray, TrayItem item, IReadOnlyList<TrayEntry> entries)
         {
+            // Ours go under whatever it offers; one that only draws its own menu gets a line that asks for it.
+            entries = [
+                .. entries.Count > 0 ? entries : [new (Own, "Open its menu")],
+                new (0, string.Empty, Separator: true), new (Quit, "Close"), new (ForceQuit, "Force close")
+            ];
             _tray = tray;
             Tray = item;
             Text = item.Title;
@@ -58,6 +65,25 @@ namespace Majorsilence.Shell
                 button.StyleClasses.Add ("row");
                 button.SetBounds (Pad, top, Width_ - 2 * Pad, Row - 2);
                 button.Click += async (_, _) => {
+                    // What cannot be undone is asked about first.
+                    if (entry.Id == ForceQuit && !button.StyleClasses.Contains ("danger")) {
+                        button.Text = "Unsaved work is lost. Close?";
+                        button.StyleClasses.Add ("danger");
+                        return;
+                    }
+
+                    if (entry.Id is Quit or ForceQuit) {
+                        Close ();
+                        await _tray.QuitAsync (Tray, entry.Id == ForceQuit);
+                        return;
+                    }
+
+                    if (entry.Id == Own) {
+                        Close ();
+                        _tray.ContextMenu (Tray);
+                        return;
+                    }
+
                     if (entry.Submenu) {
                         // The lines under it take the menu's place.
                         var under = await _tray.MenuAsync (Tray, entry.Id);

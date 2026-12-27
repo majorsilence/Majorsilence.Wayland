@@ -27,6 +27,12 @@ namespace Majorsilence.Shell.Tests
 
             public void ContextMenu (TrayItem item) => Heard.Add ("context");
 
+            public Task QuitAsync (TrayItem item, bool force)
+            {
+                Heard.Add (force ? "force quit" : "quit");
+                return Task.CompletedTask;
+            }
+
             public Task<IReadOnlyList<TrayEntry>> MenuAsync (TrayItem item, int parent)
                 => Task.FromResult<IReadOnlyList<TrayEntry>> ([new (7, "Take Screenshot"), new (8, "", Separator: true), new (9, "Quit")]);
 
@@ -79,7 +85,7 @@ namespace Majorsilence.Shell.Tests
             Click (x, y, Right);
             Until (() => desktop.TrayMenu is not null
                 && host.Invoke (() => host.Compositor.Layers.Last () is { IsMapped: true } top && top.Box.Height == desktop.TrayMenu.Height));
-            Assert.Equal (["Take Screenshot", "Quit"], desktop.TrayMenu!.Items.Select (b => b.Text));
+            Assert.Equal (["Take Screenshot", "Quit", "Close", "Force close"], desktop.TrayMenu!.Items.Select (b => b.Text));
             if (Environment.GetEnvironmentVariable ("TRAY_PICTURE") is { } path) {
                 for (var i = 0; i < 60; i++) {
                     backend.DoEvents ();
@@ -103,6 +109,15 @@ namespace Majorsilence.Shell.Tests
             Click (box.Left + at.X - from.X, box.Top + at.Y - from.Y);
             Until (() => desktop.TrayMenu is null);
             Assert.Equal ("choose 7", tray.Heard[^1]);
+
+            // Ours ask the desktop to end the program; forcing asks first.
+            Click (x, y, Right);
+            Until (() => desktop.TrayMenu is not null);
+            var force = desktop.TrayMenu!.Items[3];
+            force.PerformClick ();
+            Assert.Equal ("Unsaved work is lost. Close?", force.Text);
+            force.PerformClick ();
+            Until (() => tray.Heard[^1] == "force quit" && desktop.TrayMenu is null);
 
             // The icon goes when its program does.
             tray.Items = [];

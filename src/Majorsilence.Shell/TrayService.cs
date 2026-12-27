@@ -324,6 +324,21 @@ namespace Majorsilence.Shell
             }
         }
 
+        public async Task QuitAsync (TrayItem item, bool force)
+        {
+            if (Find (item) is not { } from)
+                return;
+
+            try {
+                var process = await _connection.CallMethodAsync (
+                    Call ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", from.Name),
+                    static (Message m, object? _) => m.GetBodyReader ().ReadUInt32 (), null).WaitAsync (Patience);
+                Processes.End ((int) process, force);
+            } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
+                Console.Error.WriteLine ($"Could not quit {item.Title}: {ex.Message}");
+            }
+        }
+
         public void ContextMenu (TrayItem item)
         {
             if (Find (item) is { } to)

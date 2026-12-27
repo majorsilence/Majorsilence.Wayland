@@ -22,6 +22,9 @@ namespace Majorsilence.Shell
         /// <summary>Raised when <see cref="Items"/> are not what they were, on any thread.</summary>
         event Action? Changed;
 
+        /// <summary>Asks its program to leave, or with <paramref name="force"/> ends it where it stands.</summary>
+        Task QuitAsync (TrayItem item, bool force);
+
         /// <summary>A click, with the left button or the middle. False if only its menu answers to that.</summary>
         Task<bool> ActivateAsync (TrayItem item, bool secondary);
 
