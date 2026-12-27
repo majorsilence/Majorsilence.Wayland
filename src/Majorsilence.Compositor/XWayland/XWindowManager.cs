@@ -299,7 +299,9 @@ namespace Majorsilence.Compositor.XWayland
                 return;
             }
 
-            var managed = new X11Window (_compositor, window);
+            var states = _x.Numbers (window.Id, _x.Atom ("_NET_WM_STATE"));
+            var managed = new X11Window (_compositor, window, states.Contains (_x.Atom ("_NET_WM_STATE_FULLSCREEN")),
+                states.Contains (_x.Atom ("_NET_WM_STATE_MAXIMIZED_VERT")) || states.Contains (_x.Atom ("_NET_WM_STATE_MAXIMIZED_HORZ")));
             window.Managed = managed;
             if (window.TransientFor != 0 && _windows.TryGetValue (window.TransientFor, out var parent))
                 managed.Parent = parent.Managed;

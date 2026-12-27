@@ -196,6 +196,49 @@ namespace Majorsilence.Compositor.Tests
             Assert.Empty (_host.Failures);
         }
 
+        [Fact]
+        public void AFramelessWindowTheSizeOfTheScreenFillsIt ()
+        {
+            if (_server is null)
+                return;
+
+            using var program = Connect ();
+            var game = program.CreateWindow ();
+            // Motif's way of asking for no frame.
+            program.SetNumbers (game, program.Atom ("_MOTIF_WM_HINTS"), program.Atom ("_MOTIF_WM_HINTS"), [2, 0, 0, 0, 0]);
+            program.Configure (game, 12, [800, 600]);
+            program.Map (game);
+            program.Flush ();
+            Until (() => On (c => c.Toplevels.Count == 1));
+            Assert.True (On (c => c.Toplevels[0].IsFullscreen));
+            Assert.Equal (default, On (c => c.Toplevels[0].Position));
+
+            // A smaller picture is a window again, and the screen's size fills it once more.
+            program.Configure (game, 12, [400, 300]);
+            program.Flush ();
+            Until (() => On (c => !c.Toplevels[0].IsFullscreen));
+            program.Configure (game, 12, [800, 600]);
+            program.Flush ();
+            Until (() => On (c => c.Toplevels[0].IsFullscreen));
+            Assert.Empty (_host.Failures);
+        }
+
+        [Fact]
+        public void AWindowThatAsksForTheScreenBeforeItIsShownGetsIt ()
+        {
+            if (_server is null)
+                return;
+
+            using var program = Connect ();
+            var window = program.CreateWindow ();
+            program.SetNumbers (window, program.Atom ("_NET_WM_STATE"), Xcb.AtomAtom, [program.Atom ("_NET_WM_STATE_FULLSCREEN")]);
+            program.Map (window);
+            program.Flush ();
+            Until (() => On (c => c.Toplevels.Count == 1));
+            Assert.True (On (c => c.Toplevels[0].IsFullscreen));
+            Assert.Empty (_host.Failures);
+        }
+
         [LibraryImport ("libc", EntryPoint = "close")]
         private static partial int CloseDescriptor (int descriptor);
 
