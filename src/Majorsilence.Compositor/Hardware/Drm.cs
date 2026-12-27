@@ -9,6 +9,7 @@ namespace Majorsilence.Compositor.Hardware
         public static readonly nuint GetResources = ReadWrite<CardResources> (0xA0);
         public static readonly nuint GetCrtc = ReadWrite<Crtc> (0xA1);
         public static readonly nuint SetCrtc = ReadWrite<Crtc> (0xA2);
+        public static readonly nuint SetCursor = ReadWrite<Cursor> (0xA3);
         public static readonly nuint SetGamma = ReadWrite<Lut> (0xA5);
         public static readonly nuint GetEncoder = ReadWrite<Encoder> (0xA6);
         public static readonly nuint GetConnector = ReadWrite<Connector> (0xA7);
@@ -22,6 +23,7 @@ namespace Majorsilence.Compositor.Hardware
         public static readonly nuint AddFramebuffer2 = ReadWrite<Framebuffer2> (0xB8);
 
         public const uint WithModifiers = 1 << 1;
+        public const uint CursorBuffer = 1;
         public const uint PageFlipEvent = 1;
         public const uint FlipComplete = 2;
         public const uint Connected = 1;
@@ -55,6 +57,14 @@ namespace Majorsilence.Compositor.Hardware
             public ulong Connectors;
             public uint ConnectorCount, Id, FramebufferId, X, Y, GammaSize, ModeValid;
             public Mode Mode;
+        }
+
+        [StructLayout (LayoutKind.Sequential)]
+        public struct Cursor
+        {
+            public uint Flags, CrtcId;
+            public int X, Y;
+            public uint Width, Height, Handle;
         }
 
         [StructLayout (LayoutKind.Sequential)]

@@ -473,7 +473,18 @@ namespace Majorsilence.Compositor.Hardware
                 ModeValid = 1,
                 Mode = _monitor.Mode
             };
-            return Native.TryControl (_card, Drm.SetCrtc, &crtc);
+            var set = Native.TryControl (_card, Drm.SetCrtc, &crtc);
+            HideCursor ();
+            return set;
+        }
+
+        // The card can lay a pointer over the picture, and one left there by the login screen or another console
+        // stays through a change of mode. Ours is drawn into the picture, so there is to be none.
+        private void HideCursor ()
+        {
+            // No buffer to show. A card without such a layer refuses, which is as good.
+            var cursor = new Drm.Cursor { Flags = Drm.CursorBuffer, CrtcId = _monitor.Crtc };
+            Native.TryControl (_card, Drm.SetCursor, &cursor);
         }
 
         // Every connected monitor of a card, each with a controller that can drive it.
