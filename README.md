@@ -136,6 +136,12 @@ the top to maximize it. The other open windows are then shown in the room that i
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
 does the same.
 
+## Passwords, the battery and autostart
+
+Anything that needs an administrator, such as `pkexec`, asks for the password in a box over the desktop. A
+notification says when the battery is down to 15% and again at 5%. Programs listed in `/etc/xdg/autostart` and
+`~/.config/autostart` are started when you log in.
+
 ## Screen reader
 
 The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus
