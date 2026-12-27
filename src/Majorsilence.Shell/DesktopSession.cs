@@ -22,18 +22,20 @@ namespace Majorsilence.Shell
         /// <param name="logOut">Ends the session, where it is ours to end.</param>
         /// <param name="power">Offer to sleep, restart and shut the machine down.</param>
         /// <param name="wallpaper">Show one; not where the compositor draws its own.</param>
+        /// <param name="xDisplay">The X server's display, for X11 programs started from here.</param>
         public static void Run (string display, Color? color, string? image, string terminal, string lockArgument,
-            IWindowList? windows = null, Action? logOut = null, bool power = false, bool wallpaper = true)
+            IWindowList? windows = null, Action? logOut = null, bool power = false, bool wallpaper = true,
+            string? xDisplay = null)
         {
             HarfBuzz.BindToItself ();
             WaylandApplication.Use (display);
             var language = Environment.GetEnvironmentVariable ("LC_MESSAGES") ?? Environment.GetEnvironmentVariable ("LANG") ?? string.Empty;
             // The lock screen is a process of its own, so that it stands whatever becomes of the panel.
             Action? lockScreen = WaylandApplication.CanLock && Pam.IsAvailable && Environment.ProcessPath is { } self
-                ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display)
+                ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display, xDisplay)
                 : null;
             // Left to systemd, which asks for a password if others are logged in.
-            Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display) : null;
+            Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display, xDisplay) : null;
             // Where another desktop already has the tray, it stays with it.
             using var tray = TrayService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             var path = Settings.DefaultPath ();
@@ -42,9 +44,9 @@ namespace Majorsilence.Shell
             {
                 try {
                     if (shown!.Settings.Calendar is { Length: > 0 } command)
-                        Start (new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } }, display);
+                        Start (new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } }, display, xDisplay);
                     else if (Calendar.Default (Calendar.Lists (), DesktopEntry.Folders ().ToArray (), language) is { } chosen)
-                        Start (chosen.StartInfo (terminal), display);
+                        Start (chosen.StartInfo (terminal), display, xDisplay);
                     else
                         // Nothing to open: where to say what should be.
                         shown.OpenSettings ();
@@ -63,7 +65,7 @@ namespace Majorsilence.Shell
             }
 
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
-                entry => Start (entry.StartInfo (terminal), display),
+                entry => Start (entry.StartInfo (terminal), display, xDisplay),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save);
             shown = desktop;
@@ -126,10 +128,13 @@ namespace Majorsilence.Shell
         }
 
         // Started and forgotten about: it belongs to the person, not to us.
-        private static void Start (ProcessStartInfo start, string display)
+        private static void Start (ProcessStartInfo start, string display, string? xDisplay)
         {
             start.Environment["WAYLAND_DISPLAY"] = display;
-            start.Environment.Remove ("DISPLAY");
+            if (xDisplay is null)
+                start.Environment.Remove ("DISPLAY");
+            else
+                start.Environment["DISPLAY"] = xDisplay;
             Process.Start (start)?.Dispose ();
         }
     }

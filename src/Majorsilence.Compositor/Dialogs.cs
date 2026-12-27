@@ -27,7 +27,7 @@ namespace Majorsilence.Compositor
                 dialog.Destroyed += () => (window.Dialog, window.Modal) = (null, false);
             });
             Server.CreateGlobal<ZxdgExporterV2> (1, exporter => exporter.ExportToplevel += (exported, resource) => {
-                if (Find (resource) is not { Role: ShellSurface { Window: Toplevel } } surface) {
+                if (Find (resource) is not { Role: IWindowRole { Window: Toplevel } } surface) {
                     exporter.PostError ((uint) ZxdgExporterV2Error.InvalidSurface, "Only a window can be exported.");
                     return;
                 }
@@ -51,9 +51,9 @@ namespace Majorsilence.Compositor
                         child.Parent = null;
                 };
                 imported.SetParentOf += resource => {
-                    if (Find (resource) is not { Role: ShellSurface { Window: Toplevel child } }) {
+                    if (Find (resource) is not { Role: IWindowRole { Window: Toplevel child } }) {
                         imported.PostError ((uint) ZxdgImportedV2Error.InvalidSurface, "Only a window can have a parent.");
-                    } else if (_exports.GetValueOrDefault (handle) is { Surface.Role: ShellSurface { Window: Toplevel parent } }) {
+                    } else if (_exports.GetValueOrDefault (handle) is { Surface.Role: IWindowRole { Window: Toplevel parent } }) {
                         children.Add (child);
                         child.Parent = parent;
                     }

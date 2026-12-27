@@ -202,7 +202,7 @@ namespace Majorsilence.Compositor
                 paint.Color = SKColors.White;
                 canvas.DrawText (window.Title.Length > 0 ? window.Title : window.AppId, card.Left + 8, card.Top + 16, SKTextAlign.Left, font, paint);
 
-                var geometry = window.ShellSurface.Geometry;
+                var geometry = window.Geometry;
                 var (width, height) = (card.Width - 12, card.Height - Caption - 6);
                 if (geometry.Width > 0 && geometry.Height > 0 && width > 0 && height > 0) {
                     var scale = Math.Min (1f, Math.Min ((float) width / geometry.Width, (float) height / geometry.Height));

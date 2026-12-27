@@ -8,14 +8,15 @@ namespace Majorsilence.Compositor
     {
         private readonly Compositor _compositor;
         private readonly XdgPopup _resource;
+        private readonly ShellSurface _shell;
         private SKRectI _area;
         private bool _dismissed;
         // As they stood when it was made, for a parent named later.
         private readonly Positioner _rules;
 
         public Popup (Compositor compositor, ShellSurface shellSurface, XdgPopup resource, IShown? parent, Positioner positioner)
-            : base (shellSurface)
         {
+            _shell = shellSurface;
             _compositor = compositor;
             _resource = resource;
             Parent = parent;
@@ -39,6 +40,18 @@ namespace Majorsilence.Compositor
                 if (Children.Count > 0)
                     shellSurface.Shell.Error (XdgWmBaseError.NotTheTopmostPopup, "Popups must be destroyed newest first.");
             };
+        }
+
+        public override Surface Surface => _shell.Surface;
+
+        public override SKRectI Geometry => _shell.Geometry;
+
+        public override bool IsConfigured => _shell.IsConfigured;
+
+        public override void Configure ()
+        {
+            base.Configure ();
+            _shell.SendConfigure ();
         }
 
         public IShown? Parent { get; private set; }

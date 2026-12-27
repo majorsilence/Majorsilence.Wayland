@@ -43,7 +43,7 @@ build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm     
 | `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
 | `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
 | `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), pointer capture and gestures, dialogs that stay over their windows (`xdg-dialog`, `xdg-foreign`), presentation times, idle notification and screen power, colour ramps for night lights, clipboard tools (`ext-data-control`), shortcut inhibiting, GPU buffers (`linux-dmabuf`) and `xdg-shell` |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), pointer capture and gestures, dialogs that stay over their windows (`xdg-dialog`, `xdg-foreign`), presentation times, idle notification and screen power, colour ramps for night lights, clipboard tools (`ext-data-control`), shortcut inhibiting, GPU buffers (`linux-dmabuf`), X11 programs through `Xwayland` and `xdg-shell` |
 | `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
@@ -171,15 +171,13 @@ into shared memory.
 
 ## X11 programs
 
-The compositor speaks only Wayland. For the odd program that needs X11, `Xwayland` can run as an ordinary
-window holding an X desktop of its own. From a terminal inside the compositor:
+Programs that speak only X11, Steam among them, work where `Xwayland` is installed (`sudo apt install
+xwayland`). The compositor takes a display number when it starts, sets `DISPLAY` for what it runs, and starts
+`Xwayland` when the first program connects. Their windows are managed like any other, with the same title bars,
+snapping and workspaces, and the clipboard and middle-click paste are shared with them.
 
-```sh
-Xwayland :7 -geometry 1024x768 &
-DISPLAY=:7 xterm
-```
-
-Those windows have no title bars unless an X window manager is started there too.
+Not yet done: dragging and dropping between an X11 program and another, and copying more than a few megabytes
+*into* an X11 program. X11 programs are not scaled by `--scale`, so at a fraction they look soft.
 
 ## Majorsilence.Forms
 

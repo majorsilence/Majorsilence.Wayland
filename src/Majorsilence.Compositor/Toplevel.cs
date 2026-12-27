@@ -1,67 +1,39 @@
-using System.Runtime.InteropServices;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
 
 namespace Majorsilence.Compositor
 {
-    /// <summary>An <c>xdg_toplevel</c>: an application's window.</summary>
-    internal sealed class Toplevel : ShellWindow
+    /// <summary>An application's window, whichever protocol it speaks.</summary>
+    internal abstract class Toplevel : ShellWindow
     {
         private static int _made;
-        private readonly Compositor _compositor;
-        private readonly XdgToplevel _resource;
+        protected readonly Compositor _compositor;
         private SKPointI _position;
-        private SKSizeI _minimum, _maximum;
+        protected SKSizeI _minimum, _maximum;
         // Set while a resize is in progress.
-        private SKSizeI? _resizing;
+        protected SKSizeI? _resizing;
         // A resize from the left or top keeps the opposite side still, whatever size the client settles on.
         private int? _anchorRight, _anchorBottom;
-        // Set when the client has asked about decorations, and whether it then chose to draw its own.
-        private ZxdgToplevelDecorationV1? _decoration;
-        private bool _ownDecorations;
-        private bool _maximized;
-        private bool _fullscreen;
+        protected bool _maximized;
+        protected bool _fullscreen;
         private SKBitmap? _icon;
         // Snapped to a half or quarter of the screen, and the size to go back to when let out of it.
         private SnapZone _zone;
-        private SKSizeI? _restore;
+        protected SKSizeI? _restore;
 
-        public Toplevel (Compositor compositor, ShellSurface shellSurface, XdgToplevel resource) : base (shellSurface)
+        protected Toplevel (Compositor compositor)
         {
             _compositor = compositor;
-            _resource = resource;
             _position = compositor.NextPosition ();
-            resource.SetTitle += title => {
-                Title = title;
-                compositor.ScheduleFrame ();
-            };
-            resource.SetAppId += appId => AppId = appId;
-            resource.SetParent += parent => Parent = parent is null ? null : compositor.Find (parent);
-            resource.Move += (_, serial) => {
-                // A maximized or snapped window can be dragged out of its place.
-                if (!_fullscreen)
-                    compositor.Seat.BeginMove (this, serial);
-            };
-            resource.Resize += (_, serial, edges) => {
-                if (!_maximized && !_fullscreen)
-                    compositor.Seat.BeginResize (this, edges, serial);
-            };
-            resource.SetMinSize += (width, height) => _minimum = new SKSizeI (width, height);
-            resource.SetMaxSize += (width, height) => _maximum = new SKSizeI (width, height);
-            resource.SetMinimized += () => compositor.Minimize (this);
-            resource.SetMaximized += Maximize;
-            resource.UnsetMaximized += () => Change (ref _maximized, false);
-            resource.SetFullscreen += _ => Change (ref _fullscreen, true);
-            resource.UnsetFullscreen += () => Change (ref _fullscreen, false);
         }
 
         /// <summary>Which window this is, for as long as it lives; later ones have higher numbers.</summary>
         public int Id { get; } = Interlocked.Increment (ref _made);
 
-        public string Title { get; private set; } = string.Empty;
+        public string Title { get; protected set; } = string.Empty;
 
         /// <summary>True while the compositor draws this window's title bar.</summary>
-        public bool Decorated => _decoration is not null && !_ownDecorations && !_fullscreen;
+        public abstract bool Decorated { get; }
 
         public bool IsFullscreen => _fullscreen;
 
@@ -85,9 +57,9 @@ namespace Majorsilence.Compositor
             _compositor.ScheduleFrame ();
         }
 
-        private int BarHeight => Decorated ? TitleBar.Height : 0;
+        protected int BarHeight => Decorated ? TitleBar.Height : 0;
 
-        public string AppId { get; private set; } = string.Empty;
+        public string AppId { get; protected set; } = string.Empty;
 
         private Toplevel? _parent;
 
@@ -116,7 +88,7 @@ namespace Majorsilence.Compositor
             if (Parent is not { } parent || IsTiled || _fullscreen)
                 return;
 
-            var (over, size) = (parent.Bounds, ShellSurface.Geometry);
+            var (over, size) = (parent.Bounds, Geometry);
             MoveTo (new SKPointI (Math.Max (0, over.MidX - size.Width / 2), Math.Max (0, over.MidY - (size.Height - BarHeight) / 2)));
         }
 
@@ -134,11 +106,11 @@ namespace Majorsilence.Compositor
                     return new SKPointI (area.Left, area.Top + BarHeight);
 
                 // Never with the title bar under a panel or off the top of the screen, out of reach.
-                var x = _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X;
+                var x = _anchorRight is { } right ? right - Geometry.Width : _position.X;
                 return new SKPointI (
                     // Likewise out from under a panel down the left side.
                     area.Left > 0 ? Math.Max (area.Left, x) : x,
-                    Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
+                    Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - Geometry.Height : _position.Y));
             }
         }
 
@@ -146,7 +118,7 @@ namespace Majorsilence.Compositor
         private SKRectI Contents {
             get {
                 var position = Position;
-                return SKRectI.Create (position.X, position.Y, ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+                return SKRectI.Create (position.X, position.Y, Geometry.Width, Geometry.Height);
             }
         }
 
@@ -201,35 +173,8 @@ namespace Majorsilence.Compositor
                 _compositor.ScheduleFrame ();
         }
 
-        /// <summary>The client wants to hear about decorations.</summary>
-        public void Decorate (ZxdgToplevelDecorationV1 decoration)
-        {
-            if (_decoration is not null) {
-                decoration.PostError ((uint) ZxdgToplevelDecorationV1Error.AlreadyConstructed, "The window already has a decoration object.");
-                return;
-            }
-
-            _decoration = decoration;
-            // Ours, unless it says it would rather draw its own.
-            decoration.SetMode += mode => Choose (mode == ZxdgToplevelDecorationV1Mode.ClientSide);
-            decoration.UnsetMode += () => Choose (false);
-            decoration.Destroyed += () => {
-                _decoration = null;
-                Choose (false);
-            };
-        }
-
-        private void Choose (bool ownDecorations)
-        {
-            _ownDecorations = ownDecorations;
-            // Before the first commit, the first configure will say.
-            if (ShellSurface.IsConfigured)
-                Configure ();
-            _compositor.ScheduleFrame ();
-        }
-
         /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>
-        public void Close () => _resource.Close ();
+        public abstract void Close ();
 
         public void ToggleMaximized ()
         {
@@ -260,13 +205,13 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>The size it has, or goes back to, when nothing holds it.</summary>
-        public SKSizeI FloatingSize => _restore ?? new SKSizeI (ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+        public SKSizeI FloatingSize => _restore ?? new SKSizeI (Geometry.Width, Geometry.Height);
 
         // Its size as it floats, before the first time it is put somewhere.
         private void Remember ()
         {
             if (!IsTiled)
-                _restore = new SKSizeI (ShellSurface.Geometry.Width, ShellSurface.Geometry.Height);
+                _restore = new SKSizeI (Geometry.Width, Geometry.Height);
         }
 
         public void MoveTo (SKPointI position)
@@ -321,50 +266,11 @@ namespace Majorsilence.Compositor
         /// <summary>Panels came or went: a maximized window takes the room there now is.</summary>
         public void WorkAreaChanged ()
         {
-            if (IsTiled && ShellSurface.IsConfigured)
+            if (IsTiled && IsConfigured)
                 Configure ();
         }
 
         public override void Map () => _compositor.Map (this);
-
-        protected override void ConfigureRole ()
-        {
-            Span<uint> states = stackalloc uint[8];
-            var count = 0;
-            if (_compositor.Active == this) {
-                states[count++] = (uint) XdgToplevelState.Activated;
-                Urgent = false;
-            }
-            if (_maximized)
-                states[count++] = (uint) XdgToplevelState.Maximized;
-            if (_fullscreen)
-                states[count++] = (uint) XdgToplevelState.Fullscreen;
-            if (_resizing is not null)
-                states[count++] = (uint) XdgToplevelState.Resizing;
-            SKSizeI? tile = null;
-            if (_zone != SnapZone.None) {
-                var place = _compositor.TileOf (_zone);
-                tile = new SKSizeI (place.Width, place.Height - BarHeight);
-                // Told that its sides are against others, a client squares its corners and drops its shadow.
-                if (_resource.Version >= 2)
-                    foreach (var side in (ReadOnlySpan<XdgToplevelState>) [XdgToplevelState.TiledLeft, XdgToplevelState.TiledRight, XdgToplevelState.TiledTop, XdgToplevelState.TiledBottom])
-                        states[count++] = (uint) side;
-            }
-
-            Span<uint> capabilities = [
-                (uint) XdgToplevelWmCapabilities.Maximize, (uint) XdgToplevelWmCapabilities.Fullscreen, (uint) XdgToplevelWmCapabilities.Minimize
-            ];
-            _resource.WmCapabilities (MemoryMarshal.AsBytes (capabilities));
-
-            if (_decoration is { IsDestroyed: false } decoration)
-                decoration.Configure (_ownDecorations ? ZxdgToplevelDecorationV1Mode.ClientSide : ZxdgToplevelDecorationV1Mode.ServerSide);
-
-            // No size means the client chooses its own.
-            _resource.Configure (
-                _fullscreen ? _compositor.Output.Width : tile?.Width ?? (_maximized ? _compositor.WorkArea.Width : _resizing?.Width ?? _restore?.Width ?? 0),
-                _fullscreen ? _compositor.Output.Height : tile?.Height ?? (_maximized ? _compositor.WorkArea.Height - BarHeight : _resizing?.Height ?? _restore?.Height ?? 0),
-                MemoryMarshal.AsBytes (states[..count]));
-        }
 
         protected override void Forget ()
         {
@@ -373,7 +279,7 @@ namespace Majorsilence.Compositor
         }
 
         // Every request of this kind is answered with a configure, whether or not anything changes.
-        private void Change (ref bool state, bool value)
+        protected void Change (ref bool state, bool value)
         {
             state = value;
             Configure ();

@@ -59,6 +59,7 @@ namespace Majorsilence.Compositor
             Server.CreateGlobal<WpViewporter> (1, BindViewporter);
             Server.CreateGlobal<WpFractionalScaleManagerV1> (1, BindFractionalScale);
             Server.CreateGlobal<ZwpIdleInhibitManagerV1> (1, BindIdleInhibit);
+            Server.CreateGlobal<XwaylandShellV1> (1, BindXWaylandShell);
             CreateIdleGlobals ();
             CreateDialogGlobals ();
             Server.CreateGlobal<ZwlrGammaControlManagerV1> (1, BindGamma);
@@ -215,7 +216,7 @@ namespace Majorsilence.Compositor
             }
 
             return surface.Role switch {
-                ShellSurface shell => shell.Window?.Origin ?? default,
+                IWindowRole role => role.Window?.Origin ?? (role as XWayland.XSurface)?.Popup?.Origin ?? default,
                 LayerSurface layer => layer.Origin,
                 InputPopup candidates => candidates.Origin,
                 _ => default
@@ -337,6 +338,7 @@ namespace Majorsilence.Compositor
                     _bySurface.Remove (resource);
                     // A window must not outlive its surface, in whatever order the client lets them go.
                     (surface.Role as ShellSurface)?.Detach ();
+                    (surface.Role as XWayland.XSurface)?.Manager.Gone (surface);
                     (surface.Role as Subsurface)?.Remove ();
                     (surface.Role as InputPopup)?.Gone ();
                     if (surface.Role is LayerSurface layer)
@@ -353,7 +355,7 @@ namespace Majorsilence.Compositor
         }
 
         private void BindDecorations (ZxdgDecorationManagerV1 manager)
-            => manager.GetToplevelDecoration += (decoration, toplevel) => _windows.GetValueOrDefault (toplevel)?.Decorate (decoration);
+            => manager.GetToplevelDecoration += (decoration, toplevel) => (_windows.GetValueOrDefault (toplevel) as XdgWindow)?.Decorate (decoration);
 
         private void BindSubcompositor (WlSubcompositor subcompositor)
         {

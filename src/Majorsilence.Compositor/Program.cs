@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Majorsilence.Compositor;
 using Majorsilence.Compositor.Hardware;
+using Majorsilence.Compositor.XWayland;
 using Majorsilence.Shell;
 using Majorsilence.Wayland;
 using Majorsilence.Wayland.Windowing;
@@ -261,6 +262,8 @@ try {
     else
         compositor.Server.AddSocket (socket);
     Console.WriteLine ($"WAYLAND_DISPLAY={socket}");
+    // For programs that speak only X11. Xwayland itself starts when the first of them connects.
+    using var x = XServer.TryStart (compositor);
     if (hardware is not null) {
         Console.WriteLine ($"Showing on {hardware.Description}");
         hardware.QuitRequested += () => Volatile.Write (ref stopping, true);
@@ -270,7 +273,7 @@ try {
     // Left to run: whatever it starts belongs to the person, not to us.
     compositor.Bindings.OpenTerminal = () => {
         try {
-            Start (terminal, socket)?.Dispose ();
+            Start (terminal, socket, x?.Display)?.Dispose ();
         } catch (System.ComponentModel.Win32Exception ex) {
             Console.Error.WriteLine ($"Could not start the terminal: {ex.Message}");
         }
@@ -317,11 +320,11 @@ try {
     if (withDesktop) {
         compositor.Wallpaper = new Wallpaper (color, wallpaper);
         // Restarting and the like belong to whoever has the machine, not to a window on another desktop.
-        desktop.Start (socket, terminal, panel, power: hardware is not null);
+        desktop.Start (socket, terminal, panel, power: hardware is not null, x?.Display);
     }
 
-    using var composer = inputMethod is null ? null : Start (inputMethod, socket);
-    using var program = run is null ? null : Start (run, socket);
+    using var composer = inputMethod is null ? null : Start (inputMethod, socket, x?.Display);
+    using var program = run is null ? null : Start (run, socket, x?.Display);
 
     if (outer is null) {
         while (!Volatile.Read (ref stopping))
@@ -364,10 +367,14 @@ static bool Scale (string text, out double scale)
 }
 
 // A first application, so that there is something to use on a screen with nothing else on it.
-static Process? Start (string command, string socket)
+static Process? Start (string command, string socket, string? x)
 {
     var start = new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } };
     start.Environment["WAYLAND_DISPLAY"] = socket;
-    start.Environment.Remove ("DISPLAY");
+    // Our X server's, never that of a desktop this one is running on.
+    if (x is null)
+        start.Environment.Remove ("DISPLAY");
+    else
+        start.Environment["DISPLAY"] = x;
     return Process.Start (start);
 }
