@@ -23,13 +23,14 @@ namespace Majorsilence.Compositor
         /// <summary>Frames a second.</summary>
         public int Refresh => _refresh;
 
-        public double Scale => scale;
+        /// <summary>Told to those listening by the <see cref="Resize"/> that must follow a change of it.</summary>
+        public double Scale { get; set; } = scale;
 
         /// <summary>The size in pixels: the monitor's mode, which the logical size times the scale only rounds to.</summary>
         public SKSizeI Pixels => _pixels;
 
         /// <summary>For clients that only know whole scales: they draw larger, and are shrunk.</summary>
-        public int WholeScale => (int) Math.Ceiling (scale);
+        public int WholeScale => (int) Math.Ceiling (Scale);
 
         private string _name = "HEADLESS-1";
         private int _refresh = 60;
@@ -48,6 +49,7 @@ namespace Majorsilence.Compositor
                 SendLogicalSize (extended);
             foreach (var resource in _resources) {
                 SendMode (resource);
+                resource.Scale (WholeScale);
                 resource.Done ();
             }
         }

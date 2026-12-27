@@ -9,18 +9,24 @@ namespace Majorsilence.Shell
     /// </summary>
     internal sealed class SettingsWindow : Form
     {
-        private const int Width_ = 520, Row = 34, Pad = 20, Label_ = 190;
+        private const int Width_ = 520, Row = 34, Pad = 20, Label_ = 190, Second = 420;
+        private static readonly int[] Waits = [0, 1, 2, 5, 10, 15, 30, 60];
 
         private readonly Action<Settings> _changed;
         private readonly Action<Action<Chord?>?>? _capture;
         private int _top = Pad;
+        private readonly Preferences _machine;
+        private Action<Preferences> _showMachine = static _ => { };
         private Shortcut? _awaiting;
 
         /// <param name="capture">
         /// Asks for the next keys pressed, or with null stops asking. Without it shortcuts are only shown.
         /// </param>
-        public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture)
+        /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
+        public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
+            Preferences? machine = null)
         {
+            _machine = machine ?? new Preferences ();
             Current = settings;
             _changed = changed;
             _capture = capture;
@@ -73,12 +79,19 @@ namespace Majorsilence.Shell
             reset.Click += (_, _) => Change (Current with { Keys = Shortcuts.Defaults () });
             _top += Row;
 
-            Size = new Size (Width_, _top + Pad);
+            var height = _top + Pad;
+            var computer = _machine != new Preferences ();
+            if (computer)
+                height = Math.Max (height, Computer () + Pad);
+            Size = new Size (computer ? Width_ + Second : Width_, height);
             FormClosed += (_, _) => StopAwaiting ();
             Show (Current);
         }
 
         public Settings Current { get; private set; }
+
+        /// <summary>The controls for the screen, pointer and keyboard, by what they change.</summary>
+        public Dictionary<string, Control> Devices { get; } = new ();
 
         public Dictionary<PanelPosition, Button> Positions { get; } = new ();
 
@@ -99,6 +112,138 @@ namespace Majorsilence.Shell
         public Button Floating { get; }
 
         public TextBox Calendar { get; }
+
+        // The second column, for what this computer can change. Returns where it ends.
+        private int Computer ()
+        {
+            var top = Pad;
+            var shows = new List<Action<Preferences>> ();
+            void Title (string text)
+            {
+                var label = new Label { Text = text };
+                label.StyleClasses.Add ("heading");
+                label.SetBounds (Width_, top + 4, Second - Pad, 24);
+                Controls.Add (label);
+                top += Row;
+            }
+
+            void Named (string text)
+            {
+                var label = new Label { Text = text, TextAlign = ContentAlignment.MiddleLeft };
+                label.StyleClasses.Add ("muted");
+                label.SetBounds (Width_, top, 170, Row - 6);
+                Controls.Add (label);
+            }
+
+            Button Press (string key, string text, int left, int width)
+            {
+                var button = new GlyphButton (Glyph.None) { Text = text };
+                button.StyleClasses.Add ("chip");
+                button.SetBounds (Width_ + left, top, width, Row - 6);
+                Controls.Add (button);
+                Devices[key] = button;
+                return button;
+            }
+
+            void Change_ (Func<Preferences, Preferences> change)
+                => Change (Current with { Preferences = change (Current.Preferences) });
+
+            Preferences Now () => Current.Preferences.Over (_machine);
+
+            void Steps (string key, string name, Func<Preferences, string> say, Func<Preferences, int, Preferences> step)
+            {
+                Named (name);
+                Press (key + ".less", "−", 180, 36).Click += (_, _) => Change_ (p => step (p, -1));
+                var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
+                value.SetBounds (Width_ + 220, top, 96, Row - 6);
+                Controls.Add (value);
+                Devices[key] = value;
+                Press (key + ".more", "+", 320, 36).Click += (_, _) => Change_ (p => step (p, 1));
+                shows.Add (now => value.Text = say (now));
+                top += Row;
+            }
+
+            void OnOff (string key, string name, Func<Preferences, bool?> read, Func<Preferences, bool, Preferences> write)
+            {
+                Named (name);
+                var button = Press (key, string.Empty, 180, 72);
+                button.Click += (_, _) => Change_ (p => write (p, read (Now ()) != true));
+                shows.Add (now => {
+                    button.Text = read (now) == true ? "On" : "Off";
+                    Mark (button, read (now) == true);
+                });
+                top += Row;
+            }
+
+            static string Wait (int? minutes) => minutes is null or 0 ? "Never" : minutes == 1 ? "1 minute" : $"{minutes} minutes";
+
+            // The next of the usual waits in that direction, never being the longest of them.
+            static int Next (int minutes, int way)
+            {
+                var at = minutes == 0 ? int.MaxValue : minutes;
+                var usual = Waits.Select (w => w == 0 ? int.MaxValue : w).Order ().ToArray ();
+                var next = way > 0 ? usual.FirstOrDefault (w => w > at, int.MaxValue) : usual.LastOrDefault (w => w < at, usual[0]);
+                return next == int.MaxValue ? 0 : next;
+            }
+
+            if (_machine.Scale is not null) {
+                Title ("Screen");
+                Steps ("scale", "Size of everything", p => $"{p.Scale}%", (p, way) => p with {
+                    Scale = Math.Clamp ((p.Scale ?? _machine.Scale ?? 100) + way * Preferences.ScaleStep,
+                        Preferences.SmallestScale, Preferences.LargestScale)
+                });
+            }
+
+            if (_machine.BlankAfter is not null) {
+                Steps ("blank", "Screen off after", p => Wait (p.BlankAfter),
+                    (p, way) => p with { BlankAfter = Next (p.BlankAfter ?? _machine.BlankAfter ?? 0, way) });
+                Steps ("lock", "Lock after", p => Wait (p.LockAfter),
+                    (p, way) => p with { LockAfter = Next (p.LockAfter ?? _machine.LockAfter ?? 0, way) });
+            }
+
+            if (_machine.Speed is not null) {
+                Title ("Mouse and touchpad");
+                Steps ("speed", "Pointer speed", p => $"{p.Speed:+0;-0;0}", (p, way) => p with {
+                    Speed = Math.Clamp ((p.Speed ?? _machine.Speed ?? 0) + way * 2, -Preferences.FastestPointer, Preferences.FastestPointer)
+                });
+                OnOff ("tap", "Tap to click", p => p.Tap, (p, on) => p with { Tap = on });
+                OnOff ("natural", "Natural scrolling", p => p.NaturalScroll, (p, on) => p with { NaturalScroll = on });
+            }
+
+            if (_machine.Layout is not null) {
+                Title ("Keyboard");
+                Named ("Layouts");
+                var layout = new TextBox { Text = Now ().Layout ?? string.Empty };
+                layout.SetBounds (Width_ + 180, top, Second - 180 - Pad, Row - 6);
+                // Taken when finished with: half a name is no layout.
+                void Take ()
+                {
+                    var typed = layout.Text.Replace (" ", string.Empty, StringComparison.Ordinal);
+                    Change_ (p => p with { Layout = typed.Length > 0 ? typed : null });
+                }
+                layout.KeyDown += (_, e) => {
+                    if (e.KeyCode == Keys.Enter) {
+                        e.Handled = e.SuppressKeyPress = true;
+                        Take ();
+                    }
+                };
+                layout.LostFocus += (_, _) => Take ();
+                Controls.Add (layout);
+                Devices["layout"] = layout;
+                top += Row;
+                var hint = new Label { Text = "Such as us or us,de, then Enter" };
+                hint.StyleClasses.Add ("muted");
+                hint.SetBounds (Width_ + 180, top - 4, Second - 180, 20);
+                Controls.Add (hint);
+                top += 20;
+            }
+
+            _showMachine = chosen => {
+                foreach (var show in shows)
+                    show (chosen.Over (_machine));
+            };
+            return top;
+        }
 
         private void Heading (string text)
         {
@@ -185,6 +330,7 @@ namespace Majorsilence.Shell
 
         private void Show (Settings settings)
         {
+            _showMachine (settings.Preferences);
             foreach (var (position, button) in Positions)
                 Mark (button, position == settings.Position);
             SizeValue.Text = settings.Size.ToString (System.Globalization.CultureInfo.CurrentCulture);

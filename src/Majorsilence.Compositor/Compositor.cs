@@ -84,6 +84,30 @@ namespace Majorsilence.Compositor
         /// <summary>What screen readers have asked of the keyboard.</summary>
         public KeyMonitor KeyMonitor { get; } = new ();
 
+        /// <summary>What can be changed while running, as it was started; see <see cref="Configure"/>.</summary>
+        public Majorsilence.Shell.Preferences Machine { get; set; } = new ();
+
+        /// <summary>Puts preferences in force, where there is something that can.</summary>
+        public Action<Majorsilence.Shell.Preferences>? Configure { get; set; }
+
+        /// <summary>Draws everything larger or smaller on the same pixels.</summary>
+        public void SetScale (double scale)
+        {
+            if (scale == Output.Scale)
+                return;
+
+            var pixels = Output.Pixels;
+            Output.Scale = scale;
+            foreach (var surface in _surfaces) {
+                if (surface.IsOnOutput)
+                    surface.Resource.PreferredBufferScale (Output.WholeScale);
+                if (surface.FractionalScale is { IsDestroyed: false } fractional)
+                    fractional.PreferredScale ((uint) Math.Round (scale * 120));
+            }
+
+            Resize ((int) Math.Round (pixels.Width / scale), (int) Math.Round (pixels.Height / scale), pixels);
+        }
+
         /// <summary>A key has changed the volume or the brightness; see <see cref="Adjust"/>.</summary>
         public event Action<Majorsilence.Shell.LevelKind, int?>? Adjusted;
 

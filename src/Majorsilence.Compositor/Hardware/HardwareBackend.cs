@@ -18,6 +18,8 @@ namespace Majorsilence.Compositor.Hardware
         private readonly List<IDisposable> _owned = new ();
         private readonly Backlight _backlight = new ();
         private Action? _woken;
+        private Action<Preferences>? _apply;
+        private double _scale;
 
         public HardwareBackend (ISession session, double scale, bool useGpu = true, InputSettings? settings = null)
         {
@@ -35,7 +37,8 @@ namespace Majorsilence.Compositor.Hardware
                 var composes = gpu is { IsHardware: true } && _display.TryUse (gpu);
                 if (useGpu && gpu is null)
                     gpu = EglGpu.TryCreate ();
-                int Logical (int pixels) => (int) Math.Round (pixels / scale);
+                _scale = scale;
+                int Logical (int pixels) => (int) Math.Round (pixels / _scale);
                 Compositor = new Compositor (Logical (_display.Width), Logical (_display.Height), scale, gpu, composes,
                     new SKSizeI (_display.Width, _display.Height));
                 Console.WriteLine (composes ? "Drawing on the GPU" : "Drawing in memory");
@@ -62,6 +65,42 @@ namespace Majorsilence.Compositor.Hardware
 
                 // While another console is in front, this waits until it is our turn again.
                 var (active, changed) = (true, false);
+                var (applied, layout) = (settings, settings.Names (usual, Environment.GetEnvironmentVariable).Layout ?? "us");
+                Machine = new Preferences {
+                    Layout = layout, Tap = settings.Tap, NaturalScroll = settings.NaturalScroll,
+                    Speed = (int) Math.Round ((settings.Speed ?? 0) * Preferences.FastestPointer),
+                    Scale = (int) Math.Round (scale * 100)
+                };
+                var (asStarted, inForce) = (settings, Machine);
+                _apply = wanted => {
+                    if (wanted.Layout is { } named && named != inForce.Layout) {
+                        // The one it started with keeps its variant.
+                        var next = named == Machine.Layout ? asStarted : asStarted with { Layout = named };
+                        var map = DefaultKeymap.Load (next.Names (usual, Environment.GetEnvironmentVariable));
+                        keyboard.SetKeymap (map);
+                        seat.SetKeymap (map);
+                    }
+
+                    var behaves = applied with {
+                        Tap = wanted.Tap ?? applied.Tap, NaturalScroll = wanted.NaturalScroll ?? applied.NaturalScroll,
+                        // The speed it started with may be none at all, which leaves each device its own.
+                        Speed = wanted.Speed is { } speed && speed != Machine.Speed
+                            ? speed / (double) Preferences.FastestPointer : asStarted.Speed ?? (inForce.Speed != Machine.Speed ? 0 : null)
+                    };
+                    if (behaves != applied) {
+                        applied = behaves;
+                        input.Configure (behaves, active);
+                    }
+
+                    if (wanted.Scale is { } percent && percent != inForce.Scale) {
+                        // What it started with may be finer than hundredths.
+                        _scale = percent == Machine.Scale ? scale : percent / 100.0;
+                        Compositor.SetScale (_scale);
+                        input.Resize (Compositor.Output.Width, Compositor.Output.Height);
+                    }
+
+                    inForce = wanted;
+                };
                 void Rescan ()
                 {
                     changed = false;
@@ -123,6 +162,12 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         public Compositor Compositor { get; } = null!;
+
+        /// <summary>The keyboard, pointer and screen as they were started with.</summary>
+        public Preferences Machine { get; private set; } = new ();
+
+        /// <summary>Changes them; a null leaves that one be. On the compositor's thread.</summary>
+        public void Apply (Preferences wanted) => _apply?.Invoke (wanted);
 
         public string Description => $"{_display.Name} at {_display.Width}x{_display.Height}";
 

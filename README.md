@@ -144,6 +144,10 @@ notification says when the battery is down to 15% and again at 5%. Programs list
 and gets an icon on the panel, to open it or eject it. The volume and brightness keys show where the level now
 is.
 
+The settings window (`Super+,`) also sets how large everything is drawn, when the screen goes dark and locks,
+the pointer's speed, tapping and scrolling, and the keyboard's layouts. What you change there takes the place of
+the options the session was started with; what you leave alone keeps to them.
+
 ## Screen reader
 
 The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus

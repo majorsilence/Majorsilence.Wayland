@@ -48,6 +48,12 @@ namespace Majorsilence.Shell
         /// </summary>
         event Action<LevelKind, int?>? Adjusted;
 
+        /// <summary>What of the screen, pointer and keyboard can be changed, as the session was started.</summary>
+        Preferences Machine { get; }
+
+        /// <summary>Puts <paramref name="chosen"/> in force, and the rest back to how the session was started.</summary>
+        void Configure (Preferences chosen);
+
         /// <summary>Sets what keys do what.</summary>
         void Bind (IReadOnlyDictionary<Shortcut, Chord> keys);
 

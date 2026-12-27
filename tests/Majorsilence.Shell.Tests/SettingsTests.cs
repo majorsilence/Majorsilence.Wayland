@@ -9,6 +9,30 @@ namespace Majorsilence.Shell.Tests
         public void Dispose () => _directory.Delete (recursive: true);
 
         [Fact]
+        public void WhatIsChosenForTheComputerIsKeptAndTheRestLeftAlone ()
+        {
+            var directory = Directory.CreateTempSubdirectory ("wl-preferences");
+            try {
+                var path = Path.Combine (directory.FullName, "settings");
+                new Settings ().Save (path);
+                Assert.Equal (new Preferences (), Settings.Load (path).Preferences);
+                Assert.DoesNotContain ("screen.", File.ReadAllText (path));
+
+                var chosen = new Preferences { Layout = "us,de", Tap = false, Speed = -4, Scale = 125, LockAfter = 0 };
+                new Settings { Preferences = chosen }.Save (path);
+                Assert.Equal (chosen, Settings.Load (path).Preferences);
+
+                var machine = new Preferences { Layout = "gb", Tap = true, Speed = 0, Scale = 100, BlankAfter = 5, LockAfter = 10 };
+                Assert.Equal (chosen with { BlankAfter = 5 }, chosen.Over (machine) with { NaturalScroll = null });
+
+                File.WriteAllText (path, "screen.scale = 900\npointer.speed = -90\n");
+                Assert.Equal (new Preferences { Scale = 200, Speed = -10 }, Settings.Load (path).Preferences);
+            } finally {
+                directory.Delete (recursive: true);
+            }
+        }
+
+        [Fact]
         public void WhatIsChosenIsReadBack ()
         {
             var path = Path.Combine (_directory.FullName, "majorsilence", "settings");

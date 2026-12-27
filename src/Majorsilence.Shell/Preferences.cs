@@ -1,0 +1,42 @@
+namespace Majorsilence.Shell
+{
+    /// <summary>
+    /// How the screen, the pointer and the keyboard behave. As a choice, one left null stays as the session was
+    /// started; as what a machine has in force, one left null cannot be changed here.
+    /// </summary>
+    internal sealed record Preferences
+    {
+        public const int SmallestScale = 100, LargestScale = 200, ScaleStep = 25, FastestPointer = 10;
+
+        /// <summary>XKB layout names, several with commas between them.</summary>
+        public string? Layout { get; init; }
+
+        /// <summary>A tap on the touchpad clicks.</summary>
+        public bool? Tap { get; init; }
+
+        public bool? NaturalScroll { get; init; }
+
+        /// <summary>From -10, slowest, to 10.</summary>
+        public int? Speed { get; init; }
+
+        /// <summary>How large everything is drawn, in hundredths.</summary>
+        public int? Scale { get; init; }
+
+        /// <summary>Minutes left alone before the screen goes dark; 0 for never.</summary>
+        public int? BlankAfter { get; init; }
+
+        /// <summary>Minutes left alone before the screen locks; 0 for never.</summary>
+        public int? LockAfter { get; init; }
+
+        /// <summary>These, with <paramref name="otherwise"/> where nothing is chosen.</summary>
+        public Preferences Over (Preferences otherwise) => new () {
+            Layout = Layout ?? otherwise.Layout,
+            Tap = Tap ?? otherwise.Tap,
+            NaturalScroll = NaturalScroll ?? otherwise.NaturalScroll,
+            Speed = Speed ?? otherwise.Speed,
+            Scale = Scale ?? otherwise.Scale,
+            BlankAfter = BlankAfter ?? otherwise.BlankAfter,
+            LockAfter = LockAfter ?? otherwise.LockAfter
+        };
+    }
+}

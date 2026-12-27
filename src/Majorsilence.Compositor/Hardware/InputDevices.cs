@@ -8,7 +8,7 @@ namespace Majorsilence.Compositor.Hardware
     {
         private readonly Seat _seat;
         private readonly Keyboard _keyboard;
-        private readonly InputSettings _settings;
+        private InputSettings _settings;
         private int _width, _height;
         private GCHandle _session;
         private readonly LibInput.Interface* _callbacks;
@@ -57,6 +57,20 @@ namespace Majorsilence.Compositor.Hardware
                     LibInput.libinput_event_destroy (input);
                 }
             }
+        }
+
+        /// <summary>
+        /// Has the devices behave as <paramref name="settings"/> say. They are let go and taken up again, which
+        /// with <paramref name="active"/> false waits until they next are.
+        /// </summary>
+        public void Configure (InputSettings settings, bool active)
+        {
+            _settings = settings;
+            if (!active)
+                return;
+
+            Suspend ();
+            Resume ();
         }
 
         /// <summary>The output has another size: the pointer is kept within it.</summary>

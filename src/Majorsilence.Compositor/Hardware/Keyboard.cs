@@ -34,6 +34,27 @@ namespace Majorsilence.Compositor.Hardware
             }
         }
 
+        /// <summary>Another layout. Keys that are down are forgotten.</summary>
+        public void SetKeymap (byte[] keymap)
+        {
+            nint compiled;
+            fixed (byte* text = keymap)
+                compiled = xkb_keymap_new_from_string (_context, text, 1, 0);
+            var state = compiled == 0 ? 0 : xkb_state_new (compiled);
+            if (state == 0) {
+                Console.Error.WriteLine ("libxkbcommon could not read the keymap.");
+                if (compiled != 0)
+                    xkb_keymap_unref (compiled);
+                return;
+            }
+
+            xkb_state_unref (_state);
+            xkb_keymap_unref (_keymap);
+            (_keymap, _state) = (compiled, state);
+            _sent = default;
+            _seat.Modifiers (0, 0, 0, 0);
+        }
+
         /// <summary>Ctrl+Alt+Backspace: the way out when nothing on screen offers one.</summary>
         public event Action? QuitRequested;
 

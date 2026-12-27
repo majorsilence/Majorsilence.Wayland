@@ -43,6 +43,11 @@ namespace Majorsilence.Compositor
 
         private void Tell (LevelKind kind, int? percent) => Adjusted?.Invoke (kind, percent);
 
+        // Set before the desktop's thread is started, and not after.
+        public Preferences Machine => _compositor.Machine;
+
+        public void Configure (Preferences chosen) => Ask (() => _compositor.Configure?.Invoke (chosen.Over (_compositor.Machine)));
+
         public void Bind (IReadOnlyDictionary<Shortcut, Chord> keys)
         {
             var copy = keys.ToDictionary ();

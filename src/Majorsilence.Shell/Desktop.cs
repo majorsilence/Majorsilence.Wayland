@@ -411,7 +411,7 @@ namespace Majorsilence.Shell
                 return;
             }
 
-            var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut);
+            var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine);
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();
@@ -423,6 +423,8 @@ namespace Majorsilence.Shell
             Settings = settings;
             _save!.Invoke (settings);
             _windows?.Bind (settings.Keys);
+            if (settings.Preferences != before.Preferences)
+                _windows?.Configure (settings.Preferences);
             if ((before.Position, before.Size, before.Opacity, before.Floating)
                 == (settings.Position, settings.Size, settings.Opacity, settings.Floating))
                 return;
@@ -498,6 +500,7 @@ namespace Majorsilence.Shell
             }
 
             _windows?.Bind (Settings.Keys);
+            _windows?.Configure (Settings.Preferences);
             Fill (form);
             return form;
         }
