@@ -76,8 +76,14 @@ namespace Majorsilence.Shell.Tests
             var configuration = System.IO.Path.GetTempFileName ();
             File.WriteAllText (configuration, Configuration);
             using var bus = Process.Start (new ProcessStartInfo ("dbus-daemon", ["--config-file=" + configuration, "--nofork", "--print-address=1"]) {
-                RedirectStandardOutput = true
+                RedirectStandardOutput = true, RedirectStandardError = true
             })!;
+            var said = new ConcurrentQueue<string> ();
+            bus.ErrorDataReceived += (_, e) => {
+                if (e.Data is { } line)
+                    said.Enqueue (line);
+            };
+            bus.BeginErrorReadLine ();
             try {
                 var address = bus.StandardOutput.ReadLine ()!;
                 using var host = new CompositorHost (800, 600);
@@ -95,7 +101,13 @@ namespace Majorsilence.Shell.Tests
                         Thread.Sleep (5);
                     }
 
-                    return task.GetAwaiter ().GetResult ();
+                    try {
+                        return task.GetAwaiter ().GetResult ();
+                    } catch (DBusConnectionClosedException ex) {
+                        // Why the bus let go is known only to it.
+                        var gone = bus.WaitForExit (1000) ? $"exited {bus.ExitCode}" : "is still running";
+                        throw new InvalidOperationException ($"The bus {gone}, having said: {string.Join (" | ", said)}", ex);
+                    }
                 }
 
                 var reader = new DBusConnection (address);
