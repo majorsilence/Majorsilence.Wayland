@@ -29,5 +29,17 @@ namespace Majorsilence.Shell
 
         /// <summary>Ends the session, once the windows have closed.</summary>
         void LogOut ();
+
+        /// <summary>Raised, on the compositor's thread, for a shortcut that is the desktop's to act on.</summary>
+        event Action<Shortcut>? Asked;
+
+        /// <summary>Sets what keys do what.</summary>
+        void Bind (IReadOnlyDictionary<Shortcut, Chord> keys);
+
+        /// <summary>
+        /// Gives the next keys pressed that could be a shortcut to <paramref name="heard"/>, on the
+        /// compositor's thread, or null if Escape is. A null <paramref name="heard"/> stops asking.
+        /// </summary>
+        void CaptureShortcut (Action<Chord?>? heard);
     }
 }

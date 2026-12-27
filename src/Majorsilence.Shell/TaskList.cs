@@ -13,9 +13,12 @@ namespace Majorsilence.Shell
         private readonly IWindowList _windows;
         private WindowList? _shown;
         private volatile bool _detached;
+        private readonly bool _column;
 
-        public TaskList (IWindowList windows)
+        /// <param name="column">Down a panel at the side, where a window has room for its initial only.</param>
+        public TaskList (IWindowList windows, bool column = false)
         {
+            _column = column;
             _windows = windows;
             SizeChanged += (_, _) => Arrange ();
             windows.Changed += OnChanged;
@@ -72,7 +75,7 @@ namespace Majorsilence.Shell
             }
 
             foreach (var window in list.Windows) {
-                var button = Add (Verbatim (window.Title), "chip");
+                var button = Add (Verbatim (_column && window.Title.Length > 0 ? window.Title[..1] : window.Title), "chip");
                 if (window.Active)
                     button.StyleClasses.Add ("current");
                 if (window.Urgent)
@@ -100,6 +103,11 @@ namespace Majorsilence.Shell
 
         private void Arrange ()
         {
+            if (_column) {
+                ArrangeColumn ();
+                return;
+            }
+
             var x = 0;
             foreach (var (_, button) in Workspaces.OrderBy (w => w.Key)) {
                 button.SetBounds (x, (Height - 22) / 2, WorkspaceWidth, 22);
@@ -115,6 +123,25 @@ namespace Majorsilence.Shell
             foreach (var (_, button) in Windows.OrderBy (w => w.Key)) {
                 button.SetBounds (x, 0, width, Height);
                 x += width + Gap;
+            }
+        }
+
+        private void ArrangeColumn ()
+        {
+            var y = 0;
+            foreach (var (_, button) in Workspaces.OrderBy (w => w.Key)) {
+                button.SetBounds ((Width - WorkspaceWidth) / 2, y, WorkspaceWidth, 22);
+                y += 22 + Gap;
+            }
+
+            if (Windows.Count == 0)
+                return;
+
+            y += Space;
+            var height = Math.Clamp ((Height - y) / Windows.Count - Gap, 1, Width);
+            foreach (var (_, button) in Windows.OrderBy (w => w.Key)) {
+                button.SetBounds (0, y, Width, height);
+                y += height + Gap;
             }
         }
     }

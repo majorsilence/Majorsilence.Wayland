@@ -134,8 +134,10 @@ namespace Majorsilence.Compositor
                     return new SKPointI (area.Left, area.Top + BarHeight);
 
                 // Never with the title bar under a panel or off the top of the screen, out of reach.
+                var x = _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X;
                 return new SKPointI (
-                    _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
+                    // Likewise out from under a panel down the left side.
+                    area.Left > 0 ? Math.Max (area.Left, x) : x,
                     Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
             }
         }
@@ -185,6 +187,13 @@ namespace Majorsilence.Compositor
                 // A hairline, so that dark windows do not run into one another.
                 using var edge = new SKPaint { Color = new SKColor (0xff, 0xff, 0xff, 0x24), IsAntialias = true, IsStroke = true, StrokeWidth = 1 };
                 canvas.DrawRoundRect (bounds, Compositor.WindowRadius, Compositor.WindowRadius, edge);
+            }
+
+            // Which of the windows on screen has the keyboard. Alone, or filling the screen, there is no question.
+            if (active && _compositor.Effects && !_maximized && !_fullscreen && _compositor.Toplevels.Any (w => w != this && !w.Minimized)) {
+                using var mark = new SKPaint { Color = new SKColor (0x6f, 0xd3, 0xc1), IsAntialias = true, IsStroke = true, StrokeWidth = 2 };
+                var radius = IsTiled ? 0 : Compositor.WindowRadius;
+                canvas.DrawRoundRect (SKRect.Inflate (bounds, -1, -1), radius, radius, mark);
             }
 
             canvas.RestoreToCount (restore);

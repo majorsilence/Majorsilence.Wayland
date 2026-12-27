@@ -34,12 +34,16 @@ fi
 # Programs started over D-Bus, such as the file chooser's portal, must hear which display to use, and the
 # portals only start once there is a graphical session. This comes last, so it takes the place of any --run
 # among the options.
+#
+# A portal that failed in an earlier session, for want of a display, is forgiven first: left failed, it holds up
+# the one that asks for it until that fails too, and there are no screenshots.
 "$here/Majorsilence.Compositor" --hardware "$@" \
     --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE &&
-        systemctl --user start majorsilence-session.target"
+        { systemctl --user reset-failed 'xdg-desktop-portal*'; systemctl --user start majorsilence-session.target; }"
 status=$?
 
-systemctl --user stop majorsilence-session.target
+# The portal with it, or it asks for its helpers again while they are being stopped, and with no display to use.
+systemctl --user stop xdg-desktop-portal.service majorsilence-session.target
 # Or the next desktop you log in to would be told of a display that is gone.
 systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 exit $status

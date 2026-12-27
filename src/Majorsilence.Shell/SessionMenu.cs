@@ -5,9 +5,10 @@ namespace Majorsilence.Shell
 {
     /// <summary>What the desktop can do about the session; what is null is not offered.</summary>
     internal sealed record SessionActions (
-        Action? Lock = null, Action? Sleep = null, Action? LogOut = null, Action? Restart = null, Action? ShutDown = null)
+        Action? Lock = null, Action? Sleep = null, Action? LogOut = null, Action? Restart = null, Action? ShutDown = null,
+        Action? Settings = null)
     {
-        public bool Any => Lock is not null || Sleep is not null || LogOut is not null || Restart is not null || ShutDown is not null;
+        public bool Any => Settings is not null || Lock is not null || Sleep is not null || LogOut is not null || Restart is not null || ShutDown is not null;
     }
 
     /// <summary>
@@ -29,6 +30,7 @@ namespace Majorsilence.Shell
             var card = new Panel ();
             card.StyleClasses.Add ("card");
             var top = Pad;
+            Offer (card, "Settings", Glyph.Settings, actions.Settings, null, ref top);
             Offer (card, "Lock", Glyph.Lock, actions.Lock, null, ref top);
             Offer (card, "Sleep", Glyph.Sleep, actions.Sleep, null, ref top);
             Offer (card, "Log out", Glyph.LogOut, actions.LogOut, "Log out now?", ref top);

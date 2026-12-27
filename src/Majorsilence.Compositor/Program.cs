@@ -46,9 +46,11 @@ const string usage = """
     XKB's, such as ctrl:nocaps. A tap on the touchpad clicks unless --no-tap is given, --natural-scroll moves
     the page with the fingers, and --pointer-speed goes from -1 to 1. These are for --hardware and --direct.
 
-    Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself):
+    Shortcuts, with Super held (Alt when nested, as the surrounding desktop keeps Super to itself). The first
+    two lines and Tab can be changed in the desktop's settings:
       Enter  open a terminal          Q      close the window          F  maximize or restore
-      H      minimize
+      H      minimize                 A      the launcher              ,  settings
+      C      the calendar             L      lock the screen
       Tab    next window (Shift: the one before)
       1-9    show a workspace (Shift: send the window there)
       Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window

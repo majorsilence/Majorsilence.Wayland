@@ -332,6 +332,7 @@ namespace Majorsilence.Compositor
                 }
 
                 if (_compositor.Bindings.PressMedia (code)
+                    || !_compositor.IsLocked && _compositor.Bindings.Offer (code, held)
                     || !_compositor.IsLocked && !ShortcutsInhibited && _compositor.Bindings.Press (code, held)) {
                     _shortcutKeys.Add (code);
                     Done ();
@@ -374,8 +375,7 @@ namespace Majorsilence.Compositor
             _modifiers = (depressed, latched, locked, group);
             RestoreKeymap ();
             _compositor.InputMethod.Listener?.Modifiers (_compositor.Server.NextSerial (), depressed, latched, locked, group);
-            if (((depressed | latched) & _compositor.Bindings.Modifier) == 0)
-                _compositor.Bindings.Release ();
+            _compositor.Bindings.Held (depressed | latched);
             if (_keyboardFocus is { } focus)
                 foreach (var keyboard in KeyboardsOf (focus))
                     SendModifiers (keyboard);

@@ -157,14 +157,14 @@ namespace Majorsilence.Compositor
             var previous = Active;
             RaiseParents (window);
             Toplevels.Remove (window);
-            if (Effects)
-                window.Appeared = Stopwatch.GetTimestamp ();
             Toplevels.Add (window);
             if (window.Minimized) {
                 window.Minimized = false;
+                // Coming back into view it arrives again. Only being given the keyboard, it stays as it is.
+                if (Effects)
+                    window.Appeared = Stopwatch.GetTimestamp ();
                 window.Surface.EnterOutput ();
             }
-
 
             previous?.Configure ();
             window.Configure ();
@@ -245,6 +245,8 @@ namespace Majorsilence.Compositor
             CloseAssist ();
             var previous = Active;
             Toplevels.Add (window);
+            if (Effects)
+                window.Appeared = Stopwatch.GetTimestamp ();
             previous?.Configure ();
             window.Configure ();
             window.CentreOnParent ();
