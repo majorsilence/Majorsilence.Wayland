@@ -112,15 +112,23 @@ namespace Majorsilence.Shell.Tests
             try {
                 var address = (await bus.StandardOutput.ReadLineAsync (cancel))!;
                 using var udisks = new DBusConnection (address);
-                await udisks.ConnectAsync ();
                 var disks = new Disks ();
-                udisks.AddMethodHandler (disks);
-                await udisks.RequestNameAsync ("org.freedesktop.UDisks2");
+                // Set up off the test runner's thread, which it would otherwise be answered on.
+                await Task.Run (async () => {
+                    await udisks.ConnectAsync ();
+                    udisks.AddMethodHandler (disks);
+                    await udisks.RequestNameAsync ("org.freedesktop.UDisks2");
+                }, cancel);
 
                 var opened = new ConcurrentQueue<string> ();
                 var said = new ConcurrentQueue<string> ();
+                // It says on the error stream why it gave up, which a test run does not show.
+                using var complaints = new StringWriter ();
+                var errors = Console.Error;
+                Console.SetError (complaints);
                 using var drives = await Task.Run (() => DriveService.TryStart (address, opened.Enqueue, (summary, _) => said.Enqueue (summary)), cancel);
-                Assert.NotNull (drives);
+                Console.SetError (errors);
+                Assert.True (drives is not null, complaints.ToString ());
 
                 var item = Assert.Single (drives.Items);
                 Assert.Equal (("STICK", false), (item.Title, item.Quits));
