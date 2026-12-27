@@ -1,3 +1,4 @@
+using Majorsilence.Shell;
 using SkiaSharp;
 
 namespace Majorsilence.Compositor
@@ -145,9 +146,9 @@ namespace Majorsilence.Compositor
 
             var tile = SKRect.Create (TileOf (_preview).Left, TileOf (_preview).Top, TileOf (_preview).Width, TileOf (_preview).Height);
             tile.Inflate (-4, -4);
-            using var paint = new SKPaint { Color = new SKColor (0x6f, 0xd3, 0xc1, 0x38), IsAntialias = true };
+            using var paint = new SKPaint { Color = Palette.Current.Mark.ToSk ().WithAlpha (0x38), IsAntialias = true };
             canvas.DrawRoundRect (tile, 14, 14, paint);
-            (paint.Style, paint.Color, paint.StrokeWidth) = (SKPaintStyle.Stroke, new SKColor (0x6f, 0xd3, 0xc1, 0xd0), 2);
+            (paint.Style, paint.Color, paint.StrokeWidth) = (SKPaintStyle.Stroke, Palette.Current.Mark.ToSk ().WithAlpha (0xd0), 2);
             canvas.DrawRoundRect (tile, 14, 14, paint);
         }
     }
@@ -188,17 +189,17 @@ namespace Majorsilence.Compositor
         public void Draw (SKCanvas canvas)
         {
             var tile = compositor.TileOf (zone);
-            using var paint = new SKPaint { Color = new SKColor (0x0e, 0x12, 0x1a, 0xd0), IsAntialias = true };
+            using var paint = new SKPaint { Color = Palette.Current.Ink.ToSk ().WithAlpha (0xd0), IsAntialias = true };
             canvas.DrawRect (tile.Left, tile.Top, tile.Width, tile.Height, paint);
             for (var i = 0; i < windows.Count; i++) {
                 var card = Card (i);
                 var window = windows[i];
-                paint.Color = new SKColor (0x23, 0x2b, 0x3b);
+                paint.Color = Palette.Current.Bar.ToSk ();
                 canvas.DrawRoundRect (card.Left, card.Top, card.Width, card.Height, 10, 10, paint);
 
                 canvas.Save ();
                 canvas.ClipRect (SKRect.Create (card.Left, card.Top, card.Width, card.Height));
-                paint.Color = SKColors.White;
+                paint.Color = Palette.Current.Words.ToSk ();
                 FallbackText.Draw (canvas, window.Title.Length > 0 ? window.Title : window.AppId, card.Left + 8, card.Top + 16, typeface, 13, paint);
 
                 var geometry = window.Geometry;

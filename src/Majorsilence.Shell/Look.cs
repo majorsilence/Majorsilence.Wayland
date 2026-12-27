@@ -7,18 +7,19 @@ namespace Majorsilence.Shell
     /// <summary>The desktop's stylesheet, which is <c>Theme.css</c> and whatever the person adds to it.</summary>
     internal static partial class Look
     {
-        private static bool _applied;
+        private static Palette? _applied;
 
-        /// <summary>Applies it, once, to this program's forms.</summary>
-        public static void Apply ()
+        /// <summary>Applies it to this program's forms, in the colours of <paramref name="palette"/>.</summary>
+        public static void Apply (Palette? palette = null)
         {
-            if (_applied)
+            palette ??= Palette.Current;
+            if (_applied == palette)
                 return;
 
-            _applied = true;
+            _applied = Palette.Current = palette;
             using var built = typeof (Look).Assembly.GetManifestResourceStream ("Theme.css")!;
             using var reader = new StreamReader (built);
-            Load (reader.ReadToEnd ());
+            Load (palette.Css () + reader.ReadToEnd ());
 
             var home = Environment.GetEnvironmentVariable ("XDG_CONFIG_HOME") is { Length: > 0 } configured
                 ? configured : Path.Combine (Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), ".config");

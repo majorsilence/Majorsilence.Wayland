@@ -14,8 +14,6 @@ namespace Majorsilence.Shell
     {
         private const int Rings = 9;
 
-        private static readonly Color Zenith = Color.FromArgb (0x12, 0x17, 0x26), Horizon = Color.FromArgb (0x1f, 0x4a, 0x57);
-
         protected override void OnPaint (PaintEventArgs e)
         {
             base.OnPaint (e);
@@ -25,7 +23,7 @@ namespace Majorsilence.Shell
                 return;
 
             var graphics = e.Graphics;
-            using (var sky = new LinearGradientBrush (new Rectangle (0, 0, width, height), Zenith, Horizon, LinearGradientMode.Vertical))
+            using (var sky = new LinearGradientBrush (new Rectangle (0, 0, width, height), Palette.Current.Zenith, Palette.Current.Horizon, LinearGradientMode.Vertical))
                 graphics.FillRectangle (sky, 0, 0, width, height);
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -33,7 +31,7 @@ namespace Majorsilence.Shell
             var step = Math.Max (width, height) * 0.085f;
             for (var i = 1; i <= Rings; i++) {
                 // Fainter the further it has come.
-                using var pen = new Pen (Color.FromArgb (58 - i * 5, 0x6f, 0xd3, 0xc1), 1.5f * (float)Scaling);
+                using var pen = new Pen (Color.FromArgb (58 - i * 5, Palette.Current.Mark), 1.5f * (float)Scaling);
                 graphics.DrawEllipse (pen, x - i * step, y - i * step, 2 * i * step, 2 * i * step);
             }
         }

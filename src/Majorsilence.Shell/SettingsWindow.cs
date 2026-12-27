@@ -79,11 +79,8 @@ namespace Majorsilence.Shell
             reset.Click += (_, _) => Change (Current with { Keys = Shortcuts.Defaults () });
             _top += Row;
 
-            var height = _top + Pad;
-            var computer = _machine != new Preferences ();
-            if (computer)
-                height = Math.Max (height, Computer () + Pad);
-            ClientSize = new Size (computer ? Width_ + Second : Width_, height);
+            var height = Math.Max (_top, Computer ()) + Pad;
+            ClientSize = new Size (Width_ + Second, height);
             FormClosed += (_, _) => StopAwaiting ();
             Show (Current);
         }
@@ -96,6 +93,17 @@ namespace Majorsilence.Shell
         public Dictionary<PanelPosition, Button> Positions { get; } = new ();
 
         public Dictionary<Shortcut, Button> Bindings { get; } = new ();
+
+        public Dictionary<Appearance, Button> Modes { get; } = new ();
+
+        public Dictionary<string, Swatch> Accents { get; } = new ();
+
+        /// <summary>The colours have changed under it.</summary>
+        public void Recolour ()
+        {
+            Show (Current);
+            Invalidate (true);
+        }
 
         public Button Smaller { get; }
 
@@ -193,6 +201,30 @@ namespace Majorsilence.Shell
                 var next = way > 0 ? usual.FirstOrDefault (w => w > at, int.MaxValue) : usual.LastOrDefault (w => w < at, usual[0]);
                 return next == int.MaxValue ? 0 : next;
             }
+
+            Title ("Appearance");
+            Named ("Mode");
+            foreach (var mode in Enum.GetValues<Appearance> ()) {
+                var button = new GlyphButton (Glyph.None) { Text = mode.ToString () };
+                button.StyleClasses.Add ("chip");
+                button.SetBounds (Width_ + 180 + (int) mode * 76, top, 72, Row - 6);
+                button.Click += (_, _) => Change (Current with { Appearance = mode });
+                Controls.Add (button);
+                Modes[mode] = button;
+            }
+
+            top += Row;
+            Named ("Accent");
+            for (var i = 0; i < Accent.All.Count; i++) {
+                var accent = Accent.All[i];
+                var swatch = new Swatch (accent);
+                swatch.SetBounds (Width_ + 180 + i % 5 * 40, top + i / 5 * Row, 28, 28);
+                swatch.Click += (_, _) => Change (Current with { Accent = accent.Name });
+                Controls.Add (swatch);
+                Accents[accent.Name] = swatch;
+            }
+
+            top += 2 * Row;
 
             if (_machine.Scale is not null) {
                 Title ("Screen");
@@ -343,6 +375,18 @@ namespace Majorsilence.Shell
 
         private void Show (Settings settings)
         {
+            foreach (var (mode, button) in Modes) {
+                var chosen = mode == (settings.Appearance ?? Appearance.Dark);
+                button.AccessibleName = chosen ? $"Mode: {mode}, chosen" : $"Mode: {mode}";
+                Mark (button, chosen);
+            }
+
+            foreach (var (name, swatch) in Accents) {
+                swatch.Chosen = name == (settings.Accent ?? Accent.Own);
+                swatch.AccessibleName = $"Accent: {(name == Accent.Own ? "Tide" : char.ToUpperInvariant (name[0]) + name[1..])}{(swatch.Chosen ? ", chosen" : "")}";
+                swatch.Invalidate ();
+            }
+
             _showMachine (settings.Preferences);
             foreach (var (position, button) in Positions)
                 Mark (button, position == settings.Position);

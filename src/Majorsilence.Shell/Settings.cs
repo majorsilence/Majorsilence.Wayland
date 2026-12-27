@@ -23,6 +23,15 @@ namespace Majorsilence.Shell
         /// <summary>Held off the screen's edges, with its corners rounded.</summary>
         public bool Floating { get; init; }
 
+        /// <summary>Light, dark or as the system has it; null until chosen, which looks dark.</summary>
+        public Appearance? Appearance { get; init; }
+
+        /// <summary>The name of an <see cref="Shell.Accent"/>; null until one is chosen.</summary>
+        public string? Accent { get; init; }
+
+        /// <summary>What the system's colour scheme was before light or dark was chosen over it.</summary>
+        public string? SystemScheme { get; init; }
+
         /// <summary>The command the clock runs; empty for the system's calendar application.</summary>
         public string Calendar { get; init; } = string.Empty;
 
@@ -72,6 +81,12 @@ namespace Majorsilence.Shell
                         settings = settings with { Opacity = Math.Clamp (opacity, FaintestPanel, 100) };
                     else if (name == "panel.floating" && bool.TryParse (value, out var floating))
                         settings = settings with { Floating = floating };
+                    else if (name == "appearance" && Enum.TryParse<Appearance> (value, ignoreCase: true, out var look) && Enum.IsDefined (look))
+                        settings = settings with { Appearance = look };
+                    else if (name == "accent" && Shell.Accent.All.Any (a => a.Name == value))
+                        settings = settings with { Accent = value };
+                    else if (name == "appearance.system-was" && value is "default" or "prefer-light" or "prefer-dark")
+                        settings = settings with { SystemScheme = value };
                     else if (name == "keyboard.layout" && value.Length > 0)
                         settings = settings.With (p => p with { Layout = value });
                     else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
@@ -130,6 +145,12 @@ namespace Majorsilence.Shell
                     lines.Add ($"{name} = {(on ? "true" : "false")}");
             }
 
+            if (Appearance is { } appearance)
+                lines.Add ("appearance = " + appearance.ToString ().ToLowerInvariant ());
+            if (Accent is { } accent)
+                lines.Add ("accent = " + accent);
+            if (SystemScheme is { } scheme)
+                lines.Add ("appearance.system-was = " + scheme);
             if (Preferences.Layout is { } layout)
                 lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
             Switch ("touchpad.tap", Preferences.Tap);

@@ -54,6 +54,9 @@ namespace Majorsilence.Shell
         /// <summary>Puts <paramref name="chosen"/> in force, and the rest back to how the session was started.</summary>
         void Configure (Preferences chosen);
 
+        /// <summary>Draws again in the colours now in <see cref="Palette.Current"/>.</summary>
+        void Restyle ();
+
         /// <summary>Sets what keys do what.</summary>
         void Bind (IReadOnlyDictionary<Shortcut, Chord> keys);
 
