@@ -19,6 +19,7 @@ dotnet test -c Release                            # the dialog tests need dbus-d
 dotnet run --project samples/Gallery.Wayland      # the Majorsilence.Forms control gallery
 dotnet run --project samples/Demo                 # the windowing layer alone
 dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs clang and zlib1g-dev
+# The compositor links Skia and HarfBuzz into itself, and so needs libfontconfig-dev and libfreetype-dev too.
 build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
 dotnet run --project src/Majorsilence.Compositor -- --nested --socket inner    # our compositor, in a window
 WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        # an application inside it
@@ -182,7 +183,8 @@ The backend builds against a `Majorsilence.Forms` checkout beside this repositor
 `MajorsilenceFormsRoot` points), and falls back to the NuGet package. It uses internal members of the core,
 so `Majorsilence.Forms` must list `Majorsilence.Forms.Wayland` (and, for the tests,
 `Majorsilence.Forms.Wayland.Tests`) in `InternalsVisibleTo`, and `Majorsilence.Forms.Drawing.Common` must
-list `Majorsilence.Forms.Wayland`. No released package does yet.
+list `Majorsilence.Forms.Wayland`: the released packages do from 26.13.0. The sample gallery still needs the
+checkout.
 
 What behaves differently from a desktop with global window positions:
 

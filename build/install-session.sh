@@ -25,11 +25,21 @@ if [ "${1:-}" = "--uninstall" ]; then
     exit 0
 fi
 
+missing=""
+for package in libfontconfig-dev libfreetype-dev; do
+    dpkg -s "$package" >/dev/null 2>&1 || missing="$missing $package"
+done
+if command -v dpkg >/dev/null && [ -n "$missing" ]; then
+    echo "Building needs:$missing. Install with: sudo apt install$missing" >&2
+    exit 1
+fi
+
 dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
 
 root install -d "$program" "$(dirname "$entry")"
 root install -m 755 publish/compositor/Majorsilence.Compositor build/session/majorsilence-session "$program/"
-root install -m 644 publish/compositor/*.so "$program/"
+# Skia and HarfBuzz are inside the program now; earlier installs had them beside it.
+root rm -f "$program/libSkiaSharp.so" "$program/libHarfBuzzSharp.so"
 root install -m 644 build/session/majorsilence.desktop "$entry"
 root install -D -m 644 build/session/majorsilence-session.target "$target"
 root install -D -m 644 build/session/majorsilence-portals.conf "$portals"

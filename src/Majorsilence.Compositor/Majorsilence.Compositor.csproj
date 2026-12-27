@@ -22,6 +22,10 @@
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="Tmds.DBus.Protocol" />
+    <!-- A Native AOT publish has Skia and HarfBuzz inside the program; other builds load them as usual.
+         Linking needs libfontconfig-dev and libfreetype-dev. -->
+    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Linux" />
+    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Linux" />
   </ItemGroup>
 
   <ItemGroup>
