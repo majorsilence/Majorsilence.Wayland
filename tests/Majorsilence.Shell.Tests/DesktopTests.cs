@@ -55,7 +55,7 @@ namespace Majorsilence.Shell.Tests
             var wallpaper = new SKColor (0x22, 0x66, 0x44);
             var panel = new SKColor (0x14, 0x19, 0x22);
             Until (() => host.Pixel (400, 599) == wallpaper && host.Pixel (400, 4) == panel);
-            Assert.Equal (new System.Drawing.Size (800, 600), desktop.Wallpaper.Size);
+            Assert.Equal (new System.Drawing.Size (800, 600), desktop.Wallpaper!.Size);
             Assert.Equal (new System.Drawing.Size (800, Desktop.PanelHeight), desktop.Panel.Size);
             Assert.Equal (wallpaper, host.Pixel (400, Desktop.PanelHeight));
 

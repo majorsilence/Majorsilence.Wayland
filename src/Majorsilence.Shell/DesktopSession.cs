@@ -20,8 +20,9 @@ namespace Majorsilence.Shell
         /// <param name="windows">The compositor's windows, for a panel to list; none on another compositor.</param>
         /// <param name="logOut">Ends the session, where it is ours to end.</param>
         /// <param name="power">Offer to sleep, restart and shut the machine down.</param>
+        /// <param name="wallpaper">Show one; not where the compositor draws its own.</param>
         public static void Run (string display, Color? color, string? image, string terminal, string lockArgument,
-            IWindowList? windows = null, Action? logOut = null, bool power = false)
+            IWindowList? windows = null, Action? logOut = null, bool power = false, bool wallpaper = true)
         {
             HarfBuzz.BindToItself ();
             WaylandApplication.Use (display);
@@ -35,7 +36,7 @@ namespace Majorsilence.Shell
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
-                windows, () => Battery.Describe ());
+                windows, () => Battery.Describe (), wallpaper);
             // Where another desktop already takes the notifications, they stay with it.
             using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);
@@ -45,7 +46,7 @@ namespace Majorsilence.Shell
                 notifications.Withdrawn += id => Platform.Backend.Post (() => popups.Remove (id, NotificationClosed.Withdrawn));
             }
 
-            desktop.Wallpaper.Show ();
+            desktop.Wallpaper?.Show ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);
         }
