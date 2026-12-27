@@ -189,6 +189,13 @@ namespace Majorsilence.Compositor
                 canvas.DrawRoundRect (bounds, Compositor.WindowRadius, Compositor.WindowRadius, edge);
             }
 
+            // Which of the windows on screen has the keyboard. Alone, or filling the screen, there is no question.
+            if (active && _compositor.Effects && !_maximized && !_fullscreen && _compositor.Toplevels.Any (w => w != this && !w.Minimized)) {
+                using var mark = new SKPaint { Color = new SKColor (0x6f, 0xd3, 0xc1), IsAntialias = true, IsStroke = true, StrokeWidth = 2 };
+                var radius = IsTiled ? 0 : Compositor.WindowRadius;
+                canvas.DrawRoundRect (SKRect.Inflate (bounds, -1, -1), radius, radius, mark);
+            }
+
             canvas.RestoreToCount (restore);
             if (moving)
                 _compositor.ScheduleFrame ();
