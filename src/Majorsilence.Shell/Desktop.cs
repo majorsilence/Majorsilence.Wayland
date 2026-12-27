@@ -33,6 +33,8 @@ namespace Majorsilence.Shell
         private readonly Action<Settings>? _save;
         private readonly StatusMonitor? _status;
         private readonly Func<StatusKind, Action?> _more;
+        private readonly ISystemControls? _controls;
+        private Majorsilence.Forms.Timer? _levelShown;
         private Action _showStatus = () => { };
         private Action? _onTray;
         private Action _arrange = () => { };
@@ -57,6 +59,7 @@ namespace Majorsilence.Shell
         {
             Look.Apply ();
             _status = controls is null ? null : new StatusMonitor (controls);
+            _controls = controls;
             _more = more ?? (_ => null);
             _battery = battery;
             _windows = windows;
@@ -72,6 +75,51 @@ namespace Majorsilence.Shell
             _start = start;
             Wallpaper = wallpaper ? CreateWallpaper (color, image) : null;
             Panel = CreatePanel ();
+            if (windows is not null)
+                windows.Adjusted += OnAdjusted;
+        }
+
+        /// <summary>The word on a level a key has changed, while it is up.</summary>
+        public LevelPopup? Level { get; private set; }
+
+        private void OnAdjusted (LevelKind kind, int? percent)
+        {
+            var desktop = Majorsilence.Forms.Backends.Platform.Backend;
+            // Asking how loud it is takes a program's run, which is not for the compositor's thread to wait on.
+            _ = Task.Run (() => {
+                var found = percent is { } known ? new VolumeState (known, false)
+                    : kind == LevelKind.Microphone ? _controls?.Microphone () : _controls?.Volume ();
+                if (found is not null)
+                    desktop.Post (() => ShowLevel (kind, found.Percent, found.Muted));
+            });
+        }
+
+        private void ShowLevel (LevelKind kind, int percent, bool muted)
+        {
+            if (Panel.IsDisposed)
+                return;
+
+            if (Level is null) {
+                var popup = new LevelPopup ();
+                WaylandApplication.ShowAsLayer (popup, new LayerOptions {
+                    Name = "level", Layer = Layer.Overlay, Anchor = Edges.Bottom, Margin = new Margins (Left: 0, Top: 0, Right: 0, Bottom: 72)
+                });
+                Level = popup;
+                popup.Show ();
+            }
+
+            Level.Set (kind, percent, muted);
+            // Up for a moment after the last press.
+            _levelShown?.Dispose ();
+            _levelShown = new Majorsilence.Forms.Timer { Interval = 1500 };
+            _levelShown.Tick += (_, _) => {
+                _levelShown?.Dispose ();
+                _levelShown = null;
+                Level?.Close ();
+                Level?.Dispose ();
+                Level = null;
+            };
+            _levelShown.Start ();
         }
 
         public Form? Wallpaper { get; }
@@ -645,6 +693,10 @@ namespace Majorsilence.Shell
         {
             if (_tray is not null)
                 _tray.Changed -= _onTray;
+            if (_windows is not null)
+                _windows.Adjusted -= OnAdjusted;
+            _levelShown?.Dispose ();
+            Level?.Dispose ();
             Tip?.Dispose ();
             SettingsOpen?.Dispose ();
             TrayMenu?.Dispose ();

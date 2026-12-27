@@ -29,6 +29,7 @@ namespace Majorsilence.Compositor
             _source = compositor.Server.WatchDescriptor (_wake, WaylandDescriptorEvents.Readable, _ => Answer ());
             compositor.Presented += Look;
             compositor.Bindings.Desktop = does => Asked?.Invoke (does);
+            compositor.Adjusted += Tell;
             Look ();
         }
 
@@ -37,6 +38,10 @@ namespace Majorsilence.Compositor
         public event Action? Changed;
 
         public event Action<Shortcut>? Asked;
+
+        public event Action<LevelKind, int?>? Adjusted;
+
+        private void Tell (LevelKind kind, int? percent) => Adjusted?.Invoke (kind, percent);
 
         public void Bind (IReadOnlyDictionary<Shortcut, Chord> keys)
         {
@@ -100,6 +105,7 @@ namespace Majorsilence.Compositor
                 _closed = true;
                 _compositor.Presented -= Look;
                 _compositor.Bindings.Desktop = null;
+                _compositor.Adjusted -= Tell;
                 _source.Dispose ();
                 _ = Close (_wake);
             }

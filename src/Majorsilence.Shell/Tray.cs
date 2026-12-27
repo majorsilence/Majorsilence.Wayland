@@ -8,7 +8,8 @@ namespace Majorsilence.Shell
     /// <param name="Icon">Its picture, if one could be had.</param>
     /// <param name="MenuIsAll">A click opens its menu, there being nothing else for one to do.</param>
     /// <param name="Menu">Where its menu is on the bus, if it has one to be read.</param>
-    internal sealed record TrayItem (string Key, string Title, SKBitmap? Icon, bool MenuIsAll, string? Menu);
+    /// <param name="Quits">It is a program's, which its menu can offer to close.</param>
+    internal sealed record TrayItem (string Key, string Title, SKBitmap? Icon, bool MenuIsAll, string? Menu, bool Quits = true);
 
     /// <summary>A line of an icon's menu.</summary>
     internal sealed record TrayEntry (

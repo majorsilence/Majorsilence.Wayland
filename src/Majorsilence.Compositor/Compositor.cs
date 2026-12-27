@@ -84,6 +84,12 @@ namespace Majorsilence.Compositor
         /// <summary>What screen readers have asked of the keyboard.</summary>
         public KeyMonitor KeyMonitor { get; } = new ();
 
+        /// <summary>A key has changed the volume or the brightness; see <see cref="Adjust"/>.</summary>
+        public event Action<Majorsilence.Shell.LevelKind, int?>? Adjusted;
+
+        /// <summary>For whoever shows it. May be called from any thread.</summary>
+        public void Adjust (Majorsilence.Shell.LevelKind kind, int? percent = null) => Adjusted?.Invoke (kind, percent);
+
         public WaylandServer Server { get; }
 
         public Seat Seat { get; }

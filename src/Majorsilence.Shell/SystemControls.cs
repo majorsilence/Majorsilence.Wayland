@@ -27,6 +27,8 @@ namespace Majorsilence.Shell
     {
         VolumeState? Volume ();
 
+        VolumeState? Microphone () => null;
+
         WifiState? Wifi ();
 
         BluetoothState? Bluetooth ();
@@ -51,6 +53,8 @@ namespace Majorsilence.Shell
         private const string Sink = "@DEFAULT_AUDIO_SINK@";
 
         public VolumeState? Volume () => ParseVolume (Run ("wpctl", ["get-volume", Sink]));
+
+        public VolumeState? Microphone () => ParseVolume (Run ("wpctl", ["get-volume", "@DEFAULT_AUDIO_SOURCE@"]));
 
         public WifiState? Wifi ()
         {

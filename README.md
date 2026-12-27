@@ -140,7 +140,9 @@ does the same.
 
 Anything that needs an administrator, such as `pkexec`, asks for the password in a box over the desktop. A
 notification says when the battery is down to 15% and again at 5%. Programs listed in `/etc/xdg/autostart` and
-`~/.config/autostart` are started when you log in.
+`~/.config/autostart` are started when you log in. A USB stick or memory card is mounted when it is plugged in
+and gets an icon on the panel, to open it or eject it. The volume and brightness keys show where the level now
+is.
 
 ## Screen reader
 

@@ -42,6 +42,12 @@ namespace Majorsilence.Shell
         /// <summary>Raised, on the compositor's thread, for a shortcut that is the desktop's to act on.</summary>
         event Action<Shortcut>? Asked;
 
+        /// <summary>
+        /// Raised, on any thread, when a key has changed a level: with how full it now is, where the one who
+        /// changed it knows.
+        /// </summary>
+        event Action<LevelKind, int?>? Adjusted;
+
         /// <summary>Sets what keys do what.</summary>
         void Bind (IReadOnlyDictionary<Shortcut, Chord> keys);
 

@@ -165,6 +165,12 @@ namespace Majorsilence.Shell.Tests
             Click (tasks.Workspaces[0]);
             Until (() => tasks.Windows.Count == 2);
 
+            // A brightness key: a word on where it now is, which then goes by itself.
+            host.Do (compositor => compositor.Adjust (LevelKind.Brightness, 40));
+            Until (() => desktop.Level is not null);
+            Assert.Equal ("Brightness 40%", desktop.Level!.Message);
+            Until (() => desktop.Level is null);
+
             // The right button asks what to do with a window, and does not also switch to it.
             var active = link.Link.Current.Windows.Single (w => w.Active).Id;
             var id = link.Link.Current.Windows.Single (w => !w.Active).Id;
