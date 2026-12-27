@@ -19,6 +19,8 @@ namespace Majorsilence.Shell
         // Newest first, each with when it goes.
         private readonly List<(Notification Notification, DateTime? Until)> _all = new ();
         private readonly Majorsilence.Forms.Timer _timer = new () { Interval = 250 };
+        private readonly List<(Notification Notification, DateTime At)> _missed = new ();
+        private bool _quiet;
 
         /// <param name="closed">Hears of each that goes.</param>
         /// <param name="invoked">Hears of each action chosen.</param>
@@ -38,14 +40,83 @@ namespace Majorsilence.Shell
         /// <summary>The close buttons on them.</summary>
         public Dictionary<uint, Button> Dismissers { get; } = new ();
 
+        /// <summary>Those that went unanswered, newest first, each with when it went.</summary>
+        public IReadOnlyList<(Notification Notification, DateTime At)> History => _missed;
+
+        /// <summary>How many of those have not been looked at.</summary>
+        public int Unseen { get; private set; }
+
+        /// <summary>Raised when <see cref="History"/>, <see cref="Unseen"/> or <see cref="Quiet"/> changes.</summary>
+        public event Action? Changed;
+
+        /// <summary>Only what is urgent is shown; the rest goes straight to <see cref="History"/>.</summary>
+        public bool Quiet {
+            get => _quiet;
+            set {
+                if (_quiet == value)
+                    return;
+
+                _quiet = value;
+                if (value)
+                    foreach (var (notification, _) in _all.Where (n => !n.Notification.Critical).ToArray ())
+                        Remove (notification.Id, NotificationClosed.Expired);
+                Changed?.Invoke ();
+            }
+        }
+
+        /// <summary>The history has been looked at.</summary>
+        public void Seen ()
+        {
+            if (Unseen == 0)
+                return;
+
+            Unseen = 0;
+            Changed?.Invoke ();
+        }
+
+        public void Forget (uint id)
+        {
+            if (_missed.RemoveAll (n => n.Notification.Id == id) == 0)
+                return;
+
+            Unseen = Math.Min (Unseen, _missed.Count);
+            Changed?.Invoke ();
+        }
+
+        public void Clear ()
+        {
+            _missed.Clear ();
+            Unseen = 0;
+            Changed?.Invoke ();
+        }
+
+        private void Miss (Notification notification)
+        {
+            _missed.Insert (0, (notification, DateTime.Now));
+            if (_missed.Count > Kept)
+                _missed.RemoveAt (_missed.Count - 1);
+            Unseen = Math.Min (Unseen + 1, _missed.Count);
+            Changed?.Invoke ();
+        }
+
         public void Post (Notification notification)
         {
             _all.RemoveAll (n => n.Notification.Id == notification.Id);
+            // One sent again takes the place of the one missed.
+            Forget (notification.Id);
+            if (Quiet && !notification.Critical) {
+                Miss (notification);
+                _closed (notification.Id, NotificationClosed.Expired);
+                Show ();
+                return;
+            }
+
             _all.Insert (0, (notification, notification.Expires is { } after ? DateTime.UtcNow + after : null));
             while (_all.Count > Kept) {
-                var oldest = _all[^1].Notification.Id;
+                var oldest = _all[^1].Notification;
                 _all.RemoveAt (_all.Count - 1);
-                _closed (oldest, NotificationClosed.Expired);
+                Miss (oldest);
+                _closed (oldest.Id, NotificationClosed.Expired);
             }
 
             Show ();
@@ -53,9 +124,17 @@ namespace Majorsilence.Shell
 
         public void Remove (uint id, NotificationClosed reason)
         {
-            if (_all.RemoveAll (n => n.Notification.Id == id) == 0)
+            // What its sender takes back was not missed.
+            if (reason == NotificationClosed.Withdrawn)
+                Forget (id);
+            var found = _all.FindIndex (n => n.Notification.Id == id);
+            if (found < 0)
                 return;
 
+            var notification = _all[found].Notification;
+            _all.RemoveAt (found);
+            if (reason == NotificationClosed.Expired)
+                Miss (notification);
             _closed (id, reason);
             Show ();
         }
