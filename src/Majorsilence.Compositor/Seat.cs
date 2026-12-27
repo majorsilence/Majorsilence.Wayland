@@ -30,6 +30,9 @@ namespace Majorsilence.Compositor
 
         // Keys held that went to the input method: their release goes there too.
         private readonly HashSet<uint> _grabbedKeys = new ();
+        // Kept from everything by a screen reader.
+        private readonly HashSet<uint> _readerKeys = new ();
+        private KeySymbols? _symbols;
         private byte[] _keymap = DefaultKeymap.Load ();
         // Set while applications have the keymap of a virtual keyboard rather than the real one.
         private byte[]? _foreignKeymap;
@@ -287,12 +290,36 @@ namespace Majorsilence.Compositor
             Done ();
         }
 
-        public void Key (uint code, bool pressed)
+        /// <returns>True if a screen reader kept it: it is not then to change the modifiers either.</returns>
+        public bool Key (uint code, bool pressed)
         {
             var woke = _compositor.Activity ();
+            if (pressed && (_heldKeys.Contains (code) || _shortcutKeys.Contains (code) || _grabbedKeys.Contains (code)
+                || _readerKeys.Contains (code)))
+                return _readerKeys.Contains (code);
+
+            // A screen reader comes before everything that would otherwise act on a key.
+            if (_compositor.KeyMonitor.Listening) {
+                _symbols ??= new KeySymbols (_keymap);
+                var (keysym, unichar) = _symbols.Of (code, _modifiers);
+                var state = _modifiers.Depressed | _modifiers.Latched | _modifiers.Locked;
+                if (_compositor.KeyMonitor.Offer (code, pressed, keysym, unichar, state, _compositor.IsLocked)) {
+                    if (pressed)
+                        _readerKeys.Add (code);
+                    else
+                        _readerKeys.Remove (code);
+                    Done ();
+                    return true;
+                }
+            }
+
+            Deliver (code, pressed, woke);
+            return false;
+        }
+
+        private void Deliver (uint code, bool pressed, bool woke)
+        {
             if (pressed) {
-                if (_heldKeys.Contains (code) || _shortcutKeys.Contains (code) || _grabbedKeys.Contains (code))
-                    return;
 
                 // The key that lights a dark screen is not also typed, but the volume keys still work.
                 if (woke) {
@@ -385,7 +412,7 @@ namespace Majorsilence.Compositor
         /// <summary>Keys can no longer be followed, so none of them is held.</summary>
         public void KeyboardLost ()
         {
-            foreach (var code in _heldKeys.Concat (_shortcutKeys).Concat (_grabbedKeys).ToArray ())
+            foreach (var code in _heldKeys.Concat (_shortcutKeys).Concat (_grabbedKeys).Concat (_readerKeys).ToArray ())
                 Key (code, false);
         }
 
@@ -394,6 +421,8 @@ namespace Majorsilence.Compositor
         {
             _keymap = keymap.Length > 0 && keymap[^1] == 0 ? keymap.ToArray () : [.. keymap, 0];
             _foreignKeymap = null;
+            _symbols?.Dispose ();
+            _symbols = null;
             foreach (var keyboard in _keyboards)
                 SendKeymap (keyboard);
             if (_compositor.InputMethod.Listener is { } grab)

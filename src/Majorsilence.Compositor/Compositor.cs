@@ -81,6 +81,9 @@ namespace Majorsilence.Compositor
         /// <summary>Raised when <see cref="Picture"/> has been drawn again.</summary>
         public event Action? Presented;
 
+        /// <summary>What screen readers have asked of the keyboard.</summary>
+        public KeyMonitor KeyMonitor { get; } = new ();
+
         public WaylandServer Server { get; }
 
         public Seat Seat { get; }

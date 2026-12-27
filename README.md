@@ -133,6 +133,12 @@ the top to maximize it. The other open windows are then shown in the room that i
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
 does the same.
 
+## Screen reader
+
+The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus
+(`org.freedesktop.a11y.KeyboardMonitor`, as GNOME does). Start it with `orca`. It hears nothing while the screen
+is locked. The panel and its menus do not yet describe themselves to it.
+
 ## Starting it from the login screen
 
 ```sh

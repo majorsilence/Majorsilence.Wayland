@@ -54,11 +54,14 @@ namespace Majorsilence.Compositor.Hardware
                 }
             }
 
-            _ = xkb_state_update_key (_state, code + Offset, pressed ? 1 : 0);
+            // A screen reader's key is as if never pressed: Caps Lock does not then lock.
+            var kept = false;
             if (!_swallowed.Contains (code))
-                _seat.Key (code, pressed);
+                kept = _seat.Key (code, pressed);
             else if (!pressed)
                 _swallowed.Remove (code);
+            if (!kept)
+                _ = xkb_state_update_key (_state, code + Offset, pressed ? 1 : 0);
 
             // A client hears of the key first, and then of what it did to the modifiers.
             var now = (xkb_state_serialize_mods (_state, Depressed), xkb_state_serialize_mods (_state, Latched),
