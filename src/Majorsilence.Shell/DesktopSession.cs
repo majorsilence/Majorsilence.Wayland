@@ -64,10 +64,36 @@ namespace Majorsilence.Shell
                 }
             }
 
+            // The full settings, from whichever desktop's programs are here for it.
+            Action? More (StatusKind kind)
+            {
+                string[][] choices = kind switch {
+                    StatusKind.Sound => [["pavucontrol"], ["gnome-control-center", "sound"]],
+                    StatusKind.Wifi => [["nm-connection-editor"], ["gnome-control-center", "wifi"]],
+                    _ => [["blueman-manager"], ["gnome-control-center", "bluetooth"]]
+                };
+                var folders = (Environment.GetEnvironmentVariable ("PATH") ?? string.Empty).Split (':', StringSplitOptions.RemoveEmptyEntries);
+                var chosen = choices.FirstOrDefault (c => folders.Any (f => File.Exists (Path.Combine (f, c[0]))));
+                return chosen is null ? null : () => {
+                    var start = new ProcessStartInfo (chosen[0]);
+                    foreach (var argument in chosen.Skip (1))
+                        start.ArgumentList.Add (argument);
+                    // GNOME's settings will not open for a desktop it does not know.
+                    if (chosen[0] == "gnome-control-center")
+                        start.Environment["XDG_CURRENT_DESKTOP"] = "GNOME";
+                    try {
+                        Start (start, display, xDisplay);
+                    } catch (Exception ex) when (ex is Win32Exception or IOException) {
+                        Console.Error.WriteLine ($"Could not start {chosen[0]}: {ex.Message}");
+                    }
+                };
+            }
+
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display, xDisplay),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
-                windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save);
+                windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
+                controls: new SystemControls (), more: More);
             shown = desktop;
             if (windows is not null) {
                 // Heard on the compositor's thread.

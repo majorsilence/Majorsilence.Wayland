@@ -31,6 +31,9 @@ namespace Majorsilence.Shell
         private readonly AppIcons _icons;
         private readonly Action? _calendar;
         private readonly Action<Settings>? _save;
+        private readonly StatusMonitor? _status;
+        private readonly Func<StatusKind, Action?> _more;
+        private Action _showStatus = () => { };
         private Action? _onTray;
         private Action _arrange = () => { };
         private Action _tick = () => { };
@@ -45,11 +48,16 @@ namespace Majorsilence.Shell
         /// <param name="calendar">What a click on the clock does; without it, the clock is only a clock.</param>
         /// <param name="settings">How the person has set it up.</param>
         /// <param name="save">Keeps what is changed in the settings; without it they are not offered.</param>
+        /// <param name="controls">The sound and radios to show on the panel; without them there are no buttons for them.</param>
+        /// <param name="more">What opens the full settings for one of those, if anything does.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
-            ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null)
+            ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
+            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null)
         {
             Look.Apply ();
+            _status = controls is null ? null : new StatusMonitor (controls);
+            _more = more ?? (_ => null);
             _battery = battery;
             _windows = windows;
             _tray = tray;
@@ -89,6 +97,12 @@ namespace Majorsilence.Shell
         /// <summary>The panel's word on the battery, on a machine that has one.</summary>
         public Label? BatteryLabel { get; private set; }
 
+        /// <summary>The panel's buttons for sound and radios; one is hidden on a machine without the thing.</summary>
+        public Dictionary<StatusKind, StatusButton> Status { get; } = new ();
+
+        /// <summary>The menu of one of those, while it is open.</summary>
+        public StatusMenu? StatusOpen { get; private set; }
+
         /// <summary>The button that opens the session menu.</summary>
         public Button? PowerButton { get; private set; }
 
@@ -123,6 +137,7 @@ namespace Majorsilence.Shell
 
             Menu?.Close ();
             TrayMenu?.Close ();
+            StatusOpen?.Close ();
             var launcher = new Launcher (_applications (), Start);
             WaylandApplication.ShowAsLayer (launcher, new LayerOptions {
                 Name = "launcher",
@@ -150,6 +165,7 @@ namespace Majorsilence.Shell
 
             Launcher?.Close ();
             TrayMenu?.Close ();
+            StatusOpen?.Close ();
             var menu = new SessionMenu (_session);
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",
@@ -196,9 +212,10 @@ namespace Majorsilence.Shell
 
             Launcher?.Close ();
             Menu?.Close ();
+            StatusOpen?.Close ();
             var menu = new TrayMenu (_tray, item, entries);
             // Level with the icon: how far it is from the far end of the panel.
-            var (anchor, margin) = TrayPlace (button, menu);
+            var (anchor, margin) = Beside (Tray!.Left + button.Right, Tray.Top + button.Bottom, Majorsilence.Shell.TrayMenu.Width_, menu.Height);
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",
                 Layer = Layer.Overlay,
@@ -211,19 +228,50 @@ namespace Majorsilence.Shell
             menu.Show ();
         }
 
-        private (Edges, Margins) TrayPlace (TrayButton button, TrayMenu menu)
+        public void ToggleStatus (StatusKind kind)
+        {
+            Tip?.Close ();
+            if (StatusOpen is { } open) {
+                open.Close ();
+                if (open.Kind == kind)
+                    return;
+            }
+
+            Launcher?.Close ();
+            Menu?.Close ();
+            TrayMenu?.Close ();
+            var button = Status[kind];
+            var menu = new StatusMenu (kind, _status!, _more (kind));
+            var (anchor, margin) = Beside (button.Right, button.Bottom, StatusMenu.Width_, menu.Height);
+            WaylandApplication.ShowAsLayer (menu, new LayerOptions {
+                Name = "session",
+                Layer = Layer.Overlay,
+                Anchor = anchor,
+                Margin = margin,
+                Keyboard = KeyboardInteractivity.Exclusive
+            });
+            menu.FormClosed += (_, _) => {
+                if (StatusOpen == menu)
+                    StatusOpen = null;
+            };
+            StatusOpen = menu;
+            menu.Show ();
+        }
+
+        // Where a menu goes that belongs to something ending at this point of the panel.
+        private (Edges, Margins) Beside (int right, int bottom, int width, int height)
         {
             var size = Panel.ClientSize;
             if (Sideways) {
-                var below = size.Height - (Tray!.Top + button.Bottom) + Margin_;
-                below = Math.Clamp (below, Edge, Math.Max (Edge, size.Height - menu.Height - Edge));
+                var below = size.Height - bottom + Margin_;
+                below = Math.Clamp (below, Edge, Math.Max (Edge, size.Height - height - Edge));
                 return Settings.Position == PanelPosition.Left
                     ? (Edges.Bottom | Edges.Left, new Margins (Left: Edge, Top: 0, Right: 0, Bottom: below))
                     : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: Edge, Bottom: below));
             }
 
-            var beside = size.Width - (Tray!.Left + button.Right) + Margin_;
-            beside = Math.Clamp (beside, Edge, Math.Max (Edge, size.Width - TrayMenu.Width_ - Edge));
+            var beside = size.Width - right + Margin_;
+            beside = Math.Clamp (beside, Edge, Math.Max (Edge, size.Width - width - Edge));
             return Settings.Position == PanelPosition.Top
                 ? (Edges.Top | Edges.Right, new Margins (Left: 0, Top: Edge, Right: beside, Bottom: 0))
                 : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: beside, Bottom: Edge));
@@ -269,6 +317,7 @@ namespace Majorsilence.Shell
             Launcher?.Close ();
             Menu?.Close ();
             TrayMenu?.Close ();
+            StatusOpen?.Close ();
             if (SettingsOpen is { } open) {
                 open.Activate ();
                 return;
@@ -291,6 +340,7 @@ namespace Majorsilence.Shell
                 return;
 
             TrayMenu?.Close ();
+            StatusOpen?.Close ();
             // Taken down and put up again: a surface cannot turn from a row into a column where it stands.
             Panel.Hide ();
             Fill (Panel);
@@ -340,6 +390,8 @@ namespace Majorsilence.Shell
             form.FormClosed += (_, _) => {
                 timer.Dispose ();
                 Tasks?.Detach ();
+                if (_status is not null)
+                    _status.Changed -= _showStatus;
             };
             form.SizeChanged += (_, _) => _arrange ();
             if (_tray is { } held) {
@@ -387,9 +439,30 @@ namespace Majorsilence.Shell
                 ? BatteryLabel = new Label { Text = Brief (first), TextAlign = sideways ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleRight }
                 : null;
             charge?.StyleClasses.Add ("muted");
+            if (_status is not null)
+                _status.Changed -= _showStatus;
+            Status.Clear ();
+            if (_status is { } status) {
+                foreach (var (kind, glyph) in new[] { (StatusKind.Wifi, Glyph.Wifi), (StatusKind.Bluetooth, Glyph.Bluetooth), (StatusKind.Sound, Glyph.Speaker) }) {
+                    var button = new StatusButton (glyph) { Visible = false };
+                    button.Click += (_, _) => ToggleStatus (kind);
+                    if (kind == StatusKind.Sound)
+                        button.Turned += by => {
+                            if (status.Volume is { } volume)
+                                status.SetVolume (volume.Percent + 5 * by);
+                        };
+                    Status[kind] = button;
+                }
+
+                _showStatus = () => ShowStatus (status);
+                status.Changed += _showStatus;
+                ShowStatus (status);
+            }
+
             var ticks = 0;
             void Tick ()
             {
+                _status?.Tick ();
                 clock.Text = DateTime.Now.ToString (sideways ? "HH\nmm" : "ddd d MMM   HH:mm", CultureInfo.CurrentCulture);
                 // Often enough to notice the charger, not so often as to matter.
                 if (charge is not null && ++ticks % 5 == 0)
@@ -416,6 +489,8 @@ namespace Majorsilence.Shell
                 icons.Rebuild ();
             }
 
+            foreach (var button in Status.Values)
+                surface.Controls.Add (button);
             if (charge is not null)
                 surface.Controls.Add (charge);
             PowerButton = null;
@@ -459,6 +534,12 @@ namespace Majorsilence.Shell
                     end -= extent + Edge;
                 }
 
+                foreach (var button in Status.Values.Reverse ().Where (b => b.Visible)) {
+                    var extent = sideways ? item : 30;
+                    Place (button, end - extent, extent, item);
+                    end -= extent + 2;
+                }
+
                 if (Tray is { } icons) {
                     Place (icons, end - icons.Wanted, icons.Wanted, TrayArea.Item);
                     end -= icons.Wanted + Edge;
@@ -485,6 +566,29 @@ namespace Majorsilence.Shell
             });
         }
 
+        private void ShowStatus (StatusMonitor status)
+        {
+            var moved = false;
+            void Set (StatusKind kind, bool there, int level, bool struck)
+            {
+                if (!Status.TryGetValue (kind, out var button))
+                    return;
+
+                moved |= button.Visible != there;
+                button.Visible = there;
+                (button.Level, button.Struck) = (level, struck);
+                button.Invalidate ();
+            }
+
+            var volume = status.Volume;
+            Set (StatusKind.Sound, volume is not null, volume?.Percent switch { null or 0 => 0, < 34 => 1, < 67 => 2, _ => 3 }, volume?.Muted == true);
+            var network = status.Wifi?.Current;
+            Set (StatusKind.Wifi, status.Wifi is not null, network?.Signal switch { null => 0, < 40 => 1, < 70 => 2, _ => 3 }, status.Wifi?.Enabled == false);
+            Set (StatusKind.Bluetooth, status.Bluetooth is not null, 3, status.Bluetooth?.Powered == false);
+            if (moved)
+                _arrange ();
+        }
+
         // A column has room for the figure and a mark of where the power comes from.
         private string Brief (string battery)
         {
@@ -502,6 +606,7 @@ namespace Majorsilence.Shell
             Tip?.Dispose ();
             SettingsOpen?.Dispose ();
             TrayMenu?.Dispose ();
+            StatusOpen?.Dispose ();
             Menu?.Dispose ();
             Launcher?.Dispose ();
             Panel.Dispose ();
