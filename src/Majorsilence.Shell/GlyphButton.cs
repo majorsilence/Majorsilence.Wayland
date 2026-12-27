@@ -12,7 +12,7 @@ namespace Majorsilence.Shell
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
     /// or the mark of the window in front.
     /// </summary>
-    internal sealed class GlyphButton : Button
+    internal class GlyphButton : Button
     {
         private const float Picture = 16;
 

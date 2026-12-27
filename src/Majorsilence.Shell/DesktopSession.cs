@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using Majorsilence.Forms;
@@ -33,10 +34,26 @@ namespace Majorsilence.Shell
                 : null;
             // Left to systemd, which asks for a password if others are logged in.
             Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display) : null;
+            // Where another desktop already has the tray, it stays with it.
+            using var tray = TrayService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+            void OpenCalendar ()
+            {
+                if (Calendar.Default (Calendar.Lists (), DesktopEntry.Folders ().ToArray (), language) is { } chosen)
+                    Start (chosen.StartInfo (terminal), display);
+                else
+                    Console.Error.WriteLine ("No calendar application is set as the default for text/calendar.");
+            }
+
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
-                windows, () => Battery.Describe (), wallpaper);
+                windows, () => Battery.Describe (), wallpaper, tray, () => {
+                    try {
+                        OpenCalendar ();
+                    } catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException) {
+                        Console.Error.WriteLine ($"Could not open the calendar: {ex.Message}");
+                    }
+                });
             // Where another desktop already takes the notifications, they stay with it.
             using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);

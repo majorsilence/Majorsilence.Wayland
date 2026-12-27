@@ -100,6 +100,10 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   `--lock-after` take other numbers of minutes, 0 for never. A video player that asks (`idle-inhibit`) holds
   both off.
 - **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
+- **Tray icons** of programs such as Flameshot are shown on the panel. A click does what the program makes it
+  do, and a right click opens its menu. Icons that exist only as SVG files are shown as their initial.
+- **The clock** opens your calendar application: the one set for `text/calendar`
+  (`xdg-mime default org.gnome.Calendar.desktop text/calendar`).
 - **Screen sharing** in browsers and video calls goes through `xdg-desktop-portal-wlr`
   (`sudo apt install xdg-desktop-portal-wlr pipewire`); the installed session is set up for it.
 - **Games, virtual machines and remote desktops** can capture the mouse and be given the Super shortcuts;

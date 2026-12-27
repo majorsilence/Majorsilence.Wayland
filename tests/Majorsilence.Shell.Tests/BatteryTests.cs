@@ -25,7 +25,12 @@ namespace Majorsilence.Shell.Tests
             Assert.Null (Describe ());
 
             Supply ("BAT0", ("type", "Battery"), ("capacity", "80"), ("status", "Discharging"));
-            Assert.Equal ("Battery 80%", Describe ());
+            Assert.Equal ("On battery 80%", Describe ());
+
+            // Held short of full, as some laptops are to spare the battery, with the charger in.
+            Supply ("BAT0", ("type", "Battery"), ("capacity", "96"), ("status", "Not charging"));
+            Assert.Equal ("Plugged in 96%", Describe ());
+            Supply ("BAT0", ("type", "Battery"), ("capacity", "80"), ("status", "Discharging"));
 
             Supply ("BAT1", ("type", "Battery"), ("capacity", "40"), ("status", "Charging"));
             Assert.Equal ("Charging 60%", Describe ());

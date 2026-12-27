@@ -41,6 +41,26 @@ namespace Majorsilence.Shell
             return entries;
         }
 
+        /// <summary>
+        /// The one known by <paramref name="id"/>, such as <c>org.gnome.Calendar.desktop</c>, whether or not it
+        /// is offered in menus. Null if it is not installed.
+        /// </summary>
+        public static DesktopEntry? Find (IEnumerable<string> folders, string id, string language)
+        {
+            if (id.Contains ('/', StringComparison.Ordinal))
+                return null;
+
+            foreach (var folder in folders) {
+                var path = Path.Combine (folder, id);
+                if (File.Exists (path))
+                    // Named as the one to use, it is used, listed or not.
+                    return Parse (File.ReadLines (path).Where (l => !l.StartsWith ("NoDisplay", StringComparison.Ordinal)
+                        && !l.StartsWith ("OnlyShowIn", StringComparison.Ordinal)), language);
+            }
+
+            return null;
+        }
+
         /// <summary>Where the system keeps them, the user's own first.</summary>
         public static IEnumerable<string> Folders ()
         {
