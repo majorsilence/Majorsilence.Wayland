@@ -54,11 +54,6 @@ for tool in sh mount insmod setsid sleep cat poweroff mkdir; do ln -s busybox "$
 mkdir -p "$root/opt"
 cp "$compositor" "$root/opt/"
 add "$compositor"
-# The panel's text is shaped by the second.
-for name in libSkiaSharp.so libHarfBuzzSharp.so; do
-    cp "$(dirname "$compositor")/$name" "$root/opt/"
-    add "$(dirname "$compositor")/$name"
-done
 rm -rf "${root:?}$(dirname "$compositor")"
 lib=/usr/lib/x86_64-linux-gnu
 # Loaded by name while running, so ldd does not show them.
