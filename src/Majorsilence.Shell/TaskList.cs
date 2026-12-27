@@ -81,6 +81,7 @@ namespace Majorsilence.Shell
                 else if ((list.Urgent & 1 << i) != 0)
                     button.StyleClasses.Add ("calling");
                 button.Click += (_, _) => _windows.SwitchWorkspace (number);
+                button.AccessibleName = $"Workspace {i + 1}";
                 Workspaces[i] = button;
             }
 

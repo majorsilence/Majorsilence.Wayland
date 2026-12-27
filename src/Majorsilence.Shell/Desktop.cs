@@ -521,7 +521,7 @@ namespace Majorsilence.Shell
             var surface = new PanelSurface (System.Drawing.Color.FromArgb (Settings.Opacity * 255 / 100, _ink), Settings.Floating ? 12 : 0) { Dock = DockStyle.Fill };
             form.Controls.Add (surface);
 
-            var applications = new GlyphButton (Glyph.Applications);
+            var applications = new GlyphButton (Glyph.Applications) { AccessibleName = "Applications" };
             applications.Click += (_, _) => ToggleLauncher ();
             var clock = new GlyphButton (Glyph.None) { TextAlign = ContentAlignment.MiddleCenter };
             clock.StyleClasses.Add ("clock");
@@ -588,7 +588,7 @@ namespace Majorsilence.Shell
                 surface.Controls.Add (charge);
             PowerButton = null;
             if (_session.Any) {
-                var power = new GlyphButton (Glyph.Power);
+                var power = new GlyphButton (Glyph.Power) { AccessibleName = "Power" };
                 power.Click += (_, _) => ToggleMenu ();
                 surface.Controls.Add (power);
                 PowerButton = power;
@@ -673,7 +673,18 @@ namespace Majorsilence.Shell
                 button.Invalidate ();
             }
 
+            // What the picture says, for a screen reader.
+            void Say (StatusKind kind, string text)
+            {
+                if (Status.TryGetValue (kind, out var button))
+                    button.AccessibleName = text;
+            }
+
             var volume = status.Volume;
+            Say (StatusKind.Sound, volume is null ? "Sound" : volume.Muted ? "Sound, muted" : $"Sound, {volume.Percent}%");
+            Say (StatusKind.Wifi, status.Wifi is not { Enabled: true } ? "Wi-Fi, off"
+                : status.Wifi.Current is { } joined ? $"Wi-Fi, {joined.Name}" : "Wi-Fi, not connected");
+            Say (StatusKind.Bluetooth, status.Bluetooth?.Powered == true ? "Bluetooth, on" : "Bluetooth, off");
             Set (StatusKind.Sound, volume is not null, volume?.Percent switch { null or 0 => 0, < 34 => 1, < 67 => 2, _ => 3 }, volume?.Muted == true);
             var network = status.Wifi?.Current;
             Set (StatusKind.Wifi, status.Wifi is not null, network?.Signal switch { null => 0, < 40 => 1, < 70 => 2, _ => 3 }, status.Wifi?.Enabled == false);

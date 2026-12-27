@@ -135,7 +135,7 @@ namespace Majorsilence.Shell
 
             var title = Text (notification.Summary.Length > 0 ? notification.Summary : notification.App, 16, 12, Width - 58, 20, "heading");
             var body = Text (notification.Body, 16, 34, Width - 32, CardHeight - 40, "muted");
-            var dismiss = new GlyphButton (Glyph.Close);
+            var dismiss = new GlyphButton (Glyph.Close) { AccessibleName = "Dismiss" };
             dismiss.SetBounds (Width - 38, 8, 28, 26);
             dismiss.Click += (_, _) => Remove (notification.Id, NotificationClosed.Dismissed);
             card.Controls.Add (dismiss);

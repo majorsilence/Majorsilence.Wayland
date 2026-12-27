@@ -53,6 +53,7 @@ namespace Majorsilence.Shell
         public TrayButton (TrayItem item) : base (Glyph.None)
         {
             Tray = item;
+            AccessibleName = item.Title;
             StyleClasses.Add ("tray");
             if (item.Icon is { } icon) {
                 using var png = icon.Encode (SKEncodedImageFormat.Png, 100);

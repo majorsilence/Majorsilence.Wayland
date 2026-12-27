@@ -153,13 +153,20 @@ namespace Majorsilence.Shell
             void Steps (string key, string name, Func<Preferences, string> say, Func<Preferences, int, Preferences> step)
             {
                 Named (name);
-                Press (key + ".less", "−", 180, 36).Click += (_, _) => Change_ (p => step (p, -1));
+                var less = Press (key + ".less", "−", 180, 36);
+                less.Click += (_, _) => Change_ (p => step (p, -1));
                 var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
                 value.SetBounds (Width_ + 220, top, 96, Row - 6);
                 Controls.Add (value);
                 Devices[key] = value;
-                Press (key + ".more", "+", 320, 36).Click += (_, _) => Change_ (p => step (p, 1));
-                shows.Add (now => value.Text = say (now));
+                var more = Press (key + ".more", "+", 320, 36);
+                more.Click += (_, _) => Change_ (p => step (p, 1));
+                shows.Add (now => {
+                    value.Text = say (now);
+                    // The one pressed says what it has come to.
+                    less.AccessibleName = $"{name}, less, now {value.Text}";
+                    more.AccessibleName = $"{name}, more, now {value.Text}";
+                });
                 top += Row;
             }
 
@@ -170,6 +177,7 @@ namespace Majorsilence.Shell
                 button.Click += (_, _) => Change_ (p => write (p, read (Now ()) != true));
                 shows.Add (now => {
                     button.Text = read (now) == true ? "On" : "Off";
+                    button.AccessibleName = $"{name}: {button.Text}";
                     Mark (button, read (now) == true);
                 });
                 top += Row;
@@ -277,11 +285,13 @@ namespace Majorsilence.Shell
         private (Button, Label, Button) Stepper (string name, Action less, Action more)
         {
             var down = Choice ("−", Label_, 36);
+            down.AccessibleName = $"{name}, less";
             down.Click += (_, _) => less ();
             var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
             value.SetBounds (Label_ + 40, _top, 72, Row - 6);
             Controls.Add (value);
             var up = Choice ("+", Label_ + 116, 36);
+            up.AccessibleName = $"{name}, more";
             up.Click += (_, _) => more ();
             Caption (name);
             _top += Row;
@@ -339,9 +349,11 @@ namespace Majorsilence.Shell
             SizeValue.Text = settings.Size.ToString (System.Globalization.CultureInfo.CurrentCulture);
             OpacityValue.Text = $"{settings.Opacity}%";
             Floating.Text = settings.Floating ? "On" : "Off";
+            Floating.AccessibleName = $"Floating panel: {Floating.Text}";
             Mark (Floating, settings.Floating);
             foreach (var (does, button) in Bindings) {
                 button.Text = _awaiting == does ? "Press the keys…" : settings.Keys.TryGetValue (does, out var keys) ? keys.ToString () : "None";
+                button.AccessibleName = $"{Shortcuts.Name (does)}: {button.Text}";
                 Mark (button, _awaiting == does);
             }
         }
