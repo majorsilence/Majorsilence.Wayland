@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 namespace Majorsilence.Shell
 {
     /// <summary>The pictures on the desktop's buttons, drawn rather than loaded.</summary>
-    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close }
+    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings }
 
     /// <summary>
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
@@ -79,6 +79,14 @@ namespace Majorsilence.Shell
                     graphics.DrawArc (pen, x + 2, y + 2, 12, 12, 0, 290);
                     graphics.DrawLine (pen, x + 14, y + 2, x + 14, y + 6.5f);
                     graphics.DrawLine (pen, x + 9.5f, y + 6.5f, x + 14, y + 6.5f);
+                    break;
+                case Glyph.Settings:
+                    graphics.DrawEllipse (pen, x + 4.5f, y + 4.5f, 7, 7);
+                    for (var i = 0; i < 8; i++) {
+                        var (sin, cos) = MathF.SinCos (i * MathF.PI / 4);
+                        graphics.DrawLine (pen, x + 8 + 4.5f * cos, y + 8 + 4.5f * sin, x + 8 + 7 * cos, y + 8 + 7 * sin);
+                    }
+
                     break;
                 case Glyph.Close:
                     graphics.DrawLine (pen, x + 4, y + 4, x + 12, y + 12);

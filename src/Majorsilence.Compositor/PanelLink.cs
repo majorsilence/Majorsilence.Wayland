@@ -28,12 +28,23 @@ namespace Majorsilence.Compositor
                 throw new IOException ($"eventfd failed: error {Marshal.GetLastPInvokeError ()}");
             _source = compositor.Server.WatchDescriptor (_wake, WaylandDescriptorEvents.Readable, _ => Answer ());
             compositor.Presented += Look;
+            compositor.Bindings.Desktop = does => Asked?.Invoke (does);
             Look ();
         }
 
         public WindowList Current => _current;
 
         public event Action? Changed;
+
+        public event Action<Shortcut>? Asked;
+
+        public void Bind (IReadOnlyDictionary<Shortcut, Chord> keys)
+        {
+            var copy = keys.ToDictionary ();
+            Ask (() => _compositor.Bindings.Keys = copy);
+        }
+
+        public void CaptureShortcut (Action<Chord?>? heard) => Ask (() => _compositor.Bindings.Capture = heard);
 
         public void Activate (int id) => Ask (() => {
             if (_compositor.IsLocked || _compositor.Toplevels.Find (w => w.Id == id) is not { } window)
@@ -63,6 +74,7 @@ namespace Majorsilence.Compositor
 
                 _closed = true;
                 _compositor.Presented -= Look;
+                _compositor.Bindings.Desktop = null;
                 _source.Dispose ();
                 _ = Close (_wake);
             }

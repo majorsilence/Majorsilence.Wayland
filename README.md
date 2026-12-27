@@ -102,8 +102,13 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
 - **Tray icons** of programs such as Flameshot are shown on the panel. A click does what the program makes it
   do, and a right click opens its menu. Icons that exist only as SVG files are shown as their initial.
+- **Settings**, from the power button's menu or Super+comma: put the panel on any edge of the screen, change
+  its size and opacity, let it float clear of the edges, and choose the shortcut keys. They are kept in
+  `~/.config/majorsilence/settings`.
+- **Shortcuts** include Super+A for the launcher, Super+L to lock and Super+C for the calendar.
 - **The clock** opens your calendar application: the one set for `text/calendar`
-  (`xdg-mime default org.gnome.Calendar.desktop text/calendar`).
+  (`xdg-mime default org.gnome.Calendar.desktop text/calendar`), or the command you give in Settings. With
+  neither, the click opens Settings.
 - **Screen sharing** in browsers and video calls goes through `xdg-desktop-portal-wlr`
   (`sudo apt install xdg-desktop-portal-wlr pipewire`); the installed session is set up for it.
 - **Games, virtual machines and remote desktops** can capture the mouse and be given the Super shortcuts;

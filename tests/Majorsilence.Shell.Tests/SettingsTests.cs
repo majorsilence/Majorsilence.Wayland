@@ -1,0 +1,53 @@
+using Xunit;
+
+namespace Majorsilence.Shell.Tests
+{
+    public sealed class SettingsTests : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory ("wl-settings");
+
+        public void Dispose () => _directory.Delete (recursive: true);
+
+        [Fact]
+        public void WhatIsChosenIsReadBack ()
+        {
+            var path = Path.Combine (_directory.FullName, "majorsilence", "settings");
+            Assert.Equal (new Chord (Chord.Super, 30), Settings.Load (path).Keys[Shortcut.Launcher]);
+
+            var chosen = new Settings { Position = PanelPosition.Left, Size = 48, Opacity = 70, Floating = true, Calendar = "xdg-open https://a.example/?a=b" }
+                .Bind (Shortcut.Lock, Chord.Parse ("Ctrl+Alt+L"))
+                .Bind (Shortcut.Minimize, null);
+            chosen.Save (path);
+            var read = Settings.Load (path);
+
+            Assert.Equal (chosen with { Keys = read.Keys }, read);
+            Assert.Equal ("Ctrl+Alt+L", read.Keys[Shortcut.Lock].ToString ());
+            Assert.False (read.Keys.ContainsKey (Shortcut.Minimize));
+        }
+
+        [Fact]
+        public void KeysGivenToOneShortcutAreTakenFromAnother ()
+        {
+            var settings = new Settings ().Bind (Shortcut.Lock, Chord.Parse ("super+a"));
+
+            Assert.False (settings.Keys.ContainsKey (Shortcut.Launcher));
+            Assert.Equal ("Super+A", settings.Keys[Shortcut.Lock].ToString ());
+        }
+
+        [Fact]
+        public void WhatMakesNoSenseIsPassedOver ()
+        {
+            var path = Path.Combine (_directory.FullName, "settings");
+            File.WriteAllLines (path, ["panel.position = 9", "panel.size = 4000", "panel.opacity = none", "shortcut.lock = L", "shortcut.close = Hyper+Q", "junk"]);
+
+            var read = Settings.Load (path);
+
+            Assert.Equal (PanelPosition.Top, read.Position);
+            Assert.Equal (Settings.LargestPanel, read.Size);
+            Assert.Equal (100, read.Opacity);
+            // A plain letter is for typing, not a shortcut.
+            Assert.Equal ("Super+L", read.Keys[Shortcut.Lock].ToString ());
+            Assert.Equal ("Super+Q", read.Keys[Shortcut.Close].ToString ());
+        }
+    }
+}

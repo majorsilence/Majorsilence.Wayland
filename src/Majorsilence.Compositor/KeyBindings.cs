@@ -1,3 +1,4 @@
+using Majorsilence.Shell;
 using Majorsilence.Wayland.Server.Protocols;
 
 namespace Majorsilence.Compositor
@@ -14,7 +15,7 @@ namespace Majorsilence.Compositor
         // As XKB numbers them in the usual keymaps.
         public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
 
-        private const uint Key1 = 2, Key9 = 10, Tab = 15, Q = 16, Enter = 28, F = 33, H = 35, Print = 99;
+        private const uint Escape = 1, Key1 = 2, Key9 = 10, Print = 99;
         private const uint Up = 103, Left = 105, Right = 106, Down = 108;
 
         // The windows as they lay when cycling began, top first, and how far down it has got.
@@ -25,6 +26,18 @@ namespace Majorsilence.Compositor
 
         /// <summary>The modifier the shortcuts are made with.</summary>
         public uint Modifier { get; set; } = Super;
+
+        // What was held when the cycle began, for knowing when it has been let go.
+        private uint _cycleHeld;
+
+        /// <summary>The keys that can be chosen. "Super" in them stands for <see cref="Modifier"/>.</summary>
+        public IReadOnlyDictionary<Shortcut, Chord> Keys { get; set; } = Shortcuts.Defaults ();
+
+        /// <summary>Acts on the shortcuts that are the desktop's, such as opening the launcher.</summary>
+        public Action<Shortcut>? Desktop { get; set; }
+
+        /// <summary>Takes the next keys that could be a shortcut, or null for Escape, instead of acting on them.</summary>
+        public Action<Chord?>? Capture { get; set; }
 
         /// <summary>Asked for with the modifier and Enter.</summary>
         public Action? OpenTerminal { get; set; }
@@ -67,6 +80,14 @@ namespace Majorsilence.Compositor
                 return true;
             }
 
+            foreach (var (does, chord) in Keys) {
+                var wanted = (chord.Modifiers & Super) != 0 ? chord.Modifiers & ~Super | Modifier : chord.Modifiers;
+                // Shift goes round the windows the other way.
+                var back = does == Shortcut.NextWindow && held == (wanted | Shift) && held != wanted;
+                if (key == chord.Key && (held == wanted || back))
+                    return Do (does, wanted, back);
+            }
+
             if (held != Modifier && held != (Modifier | Shift))
                 return false;
 
@@ -79,22 +100,6 @@ namespace Majorsilence.Compositor
                     else
                         compositor.SwitchWorkspace ((int) (key - Key1));
                     return true;
-                case Tab:
-                    Cycle (shift ? -1 : 1);
-                    return true;
-                case Enter when !shift:
-                    OpenTerminal?.Invoke ();
-                    return true;
-                case Q when !shift:
-                    window?.Close ();
-                    return true;
-                case H when !shift:
-                    if (window is not null)
-                        compositor.Minimize (window);
-                    return true;
-                case F when !shift:
-                    window?.ToggleMaximized ();
-                    return true;
                 case Left or Right or Up or Down when !shift:
                     if (window is { IsFullscreen: false })
                         Arrow (window, key);
@@ -104,7 +109,62 @@ namespace Majorsilence.Compositor
             }
         }
 
-        /// <summary>The modifier was let go: the window arrived at is the one wanted.</summary>
+        /// <summary>Gives a key being waited for to whoever is waiting. False if it is not such a key.</summary>
+        public bool Offer (uint key, uint modifiers)
+        {
+            var held = modifiers & (Shift | Control | Alt | Super);
+            if (Capture is not { } capture)
+                return false;
+
+            Chord? chord = null;
+            if (key != Escape || held != 0) {
+                // Kept as "Super", whichever key that is here.
+                if (Modifier != Super && (held & Modifier) != 0)
+                    held = held & ~Modifier | Super;
+                chord = new Chord (held, key);
+                if (!chord.Value.Usable)
+                    return false;
+            }
+
+            Capture = null;
+            capture (chord);
+            return true;
+        }
+
+        private bool Do (Shortcut does, uint held, bool back)
+        {
+            var window = compositor.Active;
+            switch (does) {
+                case Shortcut.NextWindow:
+                    _cycleHeld = held & ~Shift;
+                    Cycle (back ? -1 : 1);
+                    return true;
+                case Shortcut.Terminal:
+                    OpenTerminal?.Invoke ();
+                    return true;
+                case Shortcut.Close:
+                    window?.Close ();
+                    return true;
+                case Shortcut.Minimize:
+                    if (window is not null)
+                        compositor.Minimize (window);
+                    return true;
+                case Shortcut.Maximize:
+                    window?.ToggleMaximized ();
+                    return true;
+                default:
+                    Desktop?.Invoke (does);
+                    return Desktop is not null;
+            }
+        }
+
+        /// <summary>The modifiers now held; once the cycle's are let go, the window arrived at is the one wanted.</summary>
+        public void Held (uint modifiers)
+        {
+            if ((modifiers & _cycleHeld) == 0)
+                Release ();
+        }
+
         public void Release () => _cycle = null;
 
         /// <summary>The same modifier with a mouse button: the left one moves a window, the right one resizes it.</summary>

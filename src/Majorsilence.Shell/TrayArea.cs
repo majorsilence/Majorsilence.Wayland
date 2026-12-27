@@ -12,7 +12,9 @@ namespace Majorsilence.Shell
 
         private readonly ITray _tray;
 
-        public TrayArea (ITray tray) => _tray = tray;
+        private readonly bool _column;
+
+        public TrayArea (ITray tray, bool column = false) => (_tray, _column) = (tray, column);
 
         /// <summary>The buttons, left to right.</summary>
         public List<TrayButton> Buttons { get; } = new ();
@@ -35,7 +37,8 @@ namespace Majorsilence.Shell
             foreach (var item in _tray.Items) {
                 var button = new TrayButton (item);
                 button.Press += with => Pressed?.Invoke (button, with);
-                button.SetBounds (Buttons.Count * (Item + Gap), 0, Item, Item);
+                var at = Buttons.Count * (Item + Gap);
+                button.SetBounds (_column ? 0 : at, _column ? at : 0, Item, Item);
                 Controls.Add (button);
                 Buttons.Add (button);
             }

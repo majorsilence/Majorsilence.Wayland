@@ -134,8 +134,10 @@ namespace Majorsilence.Compositor
                     return new SKPointI (area.Left, area.Top + BarHeight);
 
                 // Never with the title bar under a panel or off the top of the screen, out of reach.
+                var x = _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X;
                 return new SKPointI (
-                    _anchorRight is { } right ? right - ShellSurface.Geometry.Width : _position.X,
+                    // Likewise out from under a panel down the left side.
+                    area.Left > 0 ? Math.Max (area.Left, x) : x,
                     Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - ShellSurface.Geometry.Height : _position.Y));
             }
         }

@@ -36,24 +36,57 @@ namespace Majorsilence.Shell
             Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display) : null;
             // Where another desktop already has the tray, it stays with it.
             using var tray = TrayService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+            var path = Settings.DefaultPath ();
+            Desktop? shown = null;
             void OpenCalendar ()
             {
-                if (Calendar.Default (Calendar.Lists (), DesktopEntry.Folders ().ToArray (), language) is { } chosen)
-                    Start (chosen.StartInfo (terminal), display);
-                else
-                    Console.Error.WriteLine ("No calendar application is set as the default for text/calendar.");
+                try {
+                    if (shown!.Settings.Calendar is { Length: > 0 } command)
+                        Start (new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } }, display);
+                    else if (Calendar.Default (Calendar.Lists (), DesktopEntry.Folders ().ToArray (), language) is { } chosen)
+                        Start (chosen.StartInfo (terminal), display);
+                    else
+                        // Nothing to open: where to say what should be.
+                        shown.OpenSettings ();
+                } catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException) {
+                    Console.Error.WriteLine ($"Could not open the calendar: {ex.Message}");
+                }
+            }
+
+            void Save (Settings settings)
+            {
+                try {
+                    settings.Save (path);
+                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                    Console.Error.WriteLine ($"The settings could not be saved: {ex.Message}");
+                }
             }
 
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
-                windows, () => Battery.Describe (), wallpaper, tray, () => {
-                    try {
-                        OpenCalendar ();
-                    } catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException) {
-                        Console.Error.WriteLine ($"Could not open the calendar: {ex.Message}");
+                windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save);
+            shown = desktop;
+            if (windows is not null) {
+                // Heard on the compositor's thread.
+                var backend = Platform.Backend;
+                windows.Asked += does => backend.Post (() => {
+                    switch (does) {
+                        case Shortcut.Launcher:
+                            desktop.ToggleLauncher ();
+                            break;
+                        case Shortcut.Settings:
+                            desktop.OpenSettings ();
+                            break;
+                        case Shortcut.Calendar:
+                            OpenCalendar ();
+                            break;
+                        case Shortcut.Lock:
+                            lockScreen?.Invoke ();
+                            break;
                     }
                 });
+            }
             // Where another desktop already takes the notifications, they stay with it.
             using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);

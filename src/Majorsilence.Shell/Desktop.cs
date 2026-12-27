@@ -14,9 +14,12 @@ namespace Majorsilence.Shell
     /// <summary>The wallpaper and panel, and the launcher and session menu the panel opens.</summary>
     internal sealed class Desktop : IDisposable
     {
+        /// <summary>The panel's thickness as it comes.</summary>
         public const int PanelHeight = 36;
 
-        private const int Edge = 6, Item = 28, ClockWidth = 190, BatteryWidth = 112;
+        private const int Edge = 6, ClockWidth = 190, BatteryWidth = 112;
+        // What a panel down the side needs for the battery's figure, and what a floating one stands off by.
+        private const int NarrowestSide = 44, Float = 8;
 
         private readonly Func<IReadOnlyList<DesktopEntry>> _applications;
         private readonly Action<DesktopEntry> _start;
@@ -26,7 +29,11 @@ namespace Majorsilence.Shell
         private readonly Func<string?>? _battery;
         private readonly ITray? _tray;
         private readonly Action? _calendar;
+        private readonly Action<Settings>? _save;
         private Action? _onTray;
+        private Action _arrange = () => { };
+        private Action _tick = () => { };
+        private System.Drawing.Color _ink;
 
         /// <param name="color">The wallpaper's colour; null for the desktop's own picture.</param>
         /// <param name="session">What the power button offers; without anything there is no button.</param>
@@ -35,16 +42,22 @@ namespace Majorsilence.Shell
         /// <param name="wallpaper">Make one; not where the compositor draws its own.</param>
         /// <param name="tray">The icons programs put on the panel, if it shows them.</param>
         /// <param name="calendar">What a click on the clock does; without it, the clock is only a clock.</param>
+        /// <param name="settings">How the person has set it up.</param>
+        /// <param name="save">Keeps what is changed in the settings; without it they are not offered.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
-            ITray? tray = null, Action? calendar = null)
+            ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null)
         {
             Look.Apply ();
             _battery = battery;
             _windows = windows;
             _tray = tray;
             _calendar = calendar;
+            Settings = settings ?? new Settings ();
+            _save = save;
             _session = session ?? new SessionActions ();
+            if (save is not null)
+                _session = _session with { Settings = OpenSettings };
             _applications = applications;
             _start = start;
             Wallpaper = wallpaper ? CreateWallpaper (color, image) : null;
@@ -54,6 +67,19 @@ namespace Majorsilence.Shell
         public Form? Wallpaper { get; }
 
         public Form Panel { get; }
+
+        /// <summary>How the person has set it up.</summary>
+        public Settings Settings { get; private set; }
+
+        /// <summary>The settings window, while it is open.</summary>
+        public SettingsWindow? SettingsOpen { get; private set; }
+
+        private bool Sideways => Settings.Position is PanelPosition.Left or PanelPosition.Right;
+
+        /// <summary>The panel's thickness.</summary>
+        private int Thickness => Sideways ? Math.Max (NarrowestSide, Settings.Size) : Settings.Size;
+
+        private int Margin_ => Settings.Floating ? Float : 0;
 
         /// <summary>The workspaces and open windows on the panel, if it has them.</summary>
         public TaskList? Tasks { get; private set; }
@@ -98,8 +124,12 @@ namespace Majorsilence.Shell
             WaylandApplication.ShowAsLayer (launcher, new LayerOptions {
                 Name = "launcher",
                 Layer = Layer.Overlay,
-                Anchor = Edges.Top | Edges.Left,
-                Margin = new Margins (Edge, Edge, 0, 0),
+                Anchor = Settings.Position switch {
+                    PanelPosition.Bottom => Edges.Bottom | Edges.Left,
+                    PanelPosition.Right => Edges.Top | Edges.Right,
+                    _ => Edges.Top | Edges.Left
+                },
+                Margin = new Margins (Edge, Edge, Edge, Edge),
                 Keyboard = KeyboardInteractivity.Exclusive
             });
             launcher.FormClosed += (_, _) => Launcher = null;
@@ -120,8 +150,13 @@ namespace Majorsilence.Shell
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",
                 Layer = Layer.Overlay,
-                Anchor = Edges.Top | Edges.Right,
-                Margin = new Margins (0, Edge, Edge, 0),
+                // By the power button.
+                Anchor = Settings.Position switch {
+                    PanelPosition.Top => Edges.Top | Edges.Right,
+                    PanelPosition.Left => Edges.Bottom | Edges.Left,
+                    _ => Edges.Bottom | Edges.Right
+                },
+                Margin = new Margins (Edge, Edge, Edge, Edge),
                 Keyboard = KeyboardInteractivity.Exclusive
             });
             menu.FormClosed += (_, _) => Menu = null;
@@ -158,17 +193,73 @@ namespace Majorsilence.Shell
             Launcher?.Close ();
             Menu?.Close ();
             var menu = new TrayMenu (_tray, item, entries);
-            var right = Panel.ClientSize.Width - (Tray!.Left + button.Right);
+            // Level with the icon: how far it is from the far end of the panel.
+            var (anchor, margin) = TrayPlace (button, menu);
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",
                 Layer = Layer.Overlay,
-                Anchor = Edges.Top | Edges.Right,
-                Margin = new Margins (0, Math.Clamp (right, Edge, Math.Max (Edge, Panel.ClientSize.Width - TrayMenu.Width_ - Edge)), Edge, 0),
+                Anchor = anchor,
+                Margin = margin,
                 Keyboard = KeyboardInteractivity.Exclusive
             });
             menu.FormClosed += (_, _) => TrayMenu = null;
             TrayMenu = menu;
             menu.Show ();
+        }
+
+        private (Edges, Margins) TrayPlace (TrayButton button, TrayMenu menu)
+        {
+            var size = Panel.ClientSize;
+            if (Sideways) {
+                var below = size.Height - (Tray!.Top + button.Bottom) + Margin_;
+                below = Math.Clamp (below, Edge, Math.Max (Edge, size.Height - menu.Height - Edge));
+                return Settings.Position == PanelPosition.Left
+                    ? (Edges.Bottom | Edges.Left, new Margins (0, 0, below, Edge))
+                    : (Edges.Bottom | Edges.Right, new Margins (0, Edge, below, 0));
+            }
+
+            var beside = size.Width - (Tray!.Left + button.Right) + Margin_;
+            beside = Math.Clamp (beside, Edge, Math.Max (Edge, size.Width - TrayMenu.Width_ - Edge));
+            return Settings.Position == PanelPosition.Top
+                ? (Edges.Top | Edges.Right, new Margins (Edge, beside, 0, 0))
+                : (Edges.Bottom | Edges.Right, new Margins (0, beside, Edge, 0));
+        }
+
+        /// <summary>Opens the settings window, or brings it forward.</summary>
+        public void OpenSettings ()
+        {
+            if (_save is null)
+                return;
+
+            Launcher?.Close ();
+            Menu?.Close ();
+            TrayMenu?.Close ();
+            if (SettingsOpen is { } open) {
+                open.Activate ();
+                return;
+            }
+
+            var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut);
+            window.FormClosed += (_, _) => SettingsOpen = null;
+            SettingsOpen = window;
+            window.Show ();
+        }
+
+        private void Change (Settings settings)
+        {
+            var before = Settings;
+            Settings = settings;
+            _save!.Invoke (settings);
+            _windows?.Bind (settings.Keys);
+            if ((before.Position, before.Size, before.Opacity, before.Floating)
+                == (settings.Position, settings.Size, settings.Opacity, settings.Floating))
+                return;
+
+            TrayMenu?.Close ();
+            // Taken down and put up again: a surface cannot turn from a row into a column where it stands.
+            Panel.Hide ();
+            Fill (Panel);
+            Panel.Show ();
         }
 
         private void Start (DesktopEntry entry)
@@ -204,77 +295,18 @@ namespace Majorsilence.Shell
 
         private Form CreatePanel ()
         {
-            var form = new Form { Text = "Panel", Size = new Size (640, PanelHeight) };
-            var applications = new GlyphButton (Glyph.Applications);
-            applications.Click += (_, _) => ToggleLauncher ();
-            applications.SetBounds (Edge, (PanelHeight - Item) / 2, 40, Item);
-            var clock = new GlyphButton (Glyph.None) { TextAlign = ContentAlignment.MiddleCenter };
-            clock.StyleClasses.Add ("clock");
-            clock.Click += (_, _) => _calendar?.Invoke ();
-            Clock = clock;
-            var charge = _battery?.Invoke () is { } first
-                ? BatteryLabel = new Label { Text = first, TextAlign = ContentAlignment.MiddleRight }
-                : null;
-            charge?.StyleClasses.Add ("muted");
-            var ticks = 0;
-            void Tick ()
-            {
-                clock.Text = DateTime.Now.ToString ("ddd d MMM   HH:mm", CultureInfo.CurrentCulture);
-                // Often enough to notice the charger, not so often as to matter.
-                if (charge is not null && ++ticks % 5 == 0)
-                    charge.Text = _battery!.Invoke () ?? string.Empty;
-            }
-
-            Tick ();
+            var form = new Form { Text = "Panel" };
+            // The stylesheet's colour, which the surface paints with as much solidity as was chosen.
+            _ink = form.BackColor;
+            form.BackColor = System.Drawing.Color.Transparent;
             var timer = new Majorsilence.Forms.Timer { Interval = 1000 };
-            timer.Tick += (_, _) => Tick ();
+            timer.Tick += (_, _) => _tick ();
             timer.Start ();
-            form.FormClosed += (_, _) => timer.Dispose ();
-
-            form.Controls.Add (applications);
-            if (_windows is { } windows) {
-                Tasks = new TaskList (windows);
-                var tasks = Tasks;
-                form.Controls.Add (tasks);
-                form.FormClosed += (_, _) => tasks.Detach ();
-            }
-
-            form.Controls.Add (clock);
-            if (_tray is { } tray) {
-                var icons = Tray = new TrayArea (tray);
-                icons.Pressed += PressTray;
-                form.Controls.Add (icons);
-            }
-
-            if (charge is not null)
-                form.Controls.Add (charge);
-            if (_session.Any) {
-                var power = new GlyphButton (Glyph.Power);
-                power.Click += (_, _) => ToggleMenu ();
-                form.Controls.Add (power);
-                PowerButton = power;
-            }
-
-            // The clock keeps the middle, and the others share what is left of it on either side.
-            void Arrange ()
-            {
-                var width = form.ClientSize.Width;
-                var y = (PanelHeight - Item) / 2;
-                clock.SetBounds ((width - ClockWidth) / 2, y, ClockWidth, Item);
-                var right = width - Edge;
-                if (PowerButton is { } power) {
-                    power.SetBounds (right - 36, y, 36, Item);
-                    right -= 36 + Edge;
-                }
-
-                charge?.SetBounds (right - BatteryWidth, y, BatteryWidth, Item);
-                if (charge is not null)
-                    right -= BatteryWidth + Edge;
-                Tray?.SetBounds (right - Tray.Wanted, (PanelHeight - TrayArea.Item) / 2, Tray.Wanted, TrayArea.Item);
-                Tasks?.SetBounds (Edge + 46, y, Math.Max (0, clock.Left - Edge - 52), Item);
-            }
-
-            form.SizeChanged += (_, _) => Arrange ();
+            form.FormClosed += (_, _) => {
+                timer.Dispose ();
+                Tasks?.Detach ();
+            };
+            form.SizeChanged += (_, _) => _arrange ();
             if (_tray is { } held) {
                 // Heard on the bus's threads; the buttons belong to ours.
                 _onTray = () => Platform.Backend.Post (() => {
@@ -284,26 +316,154 @@ namespace Majorsilence.Shell
                     // A menu goes with the icon it belongs to.
                     if (TrayMenu is { } menu && !held.Items.Any (i => i.Key == menu.Tray.Key))
                         menu.Close ();
-                    Arrange ();
+                    _arrange ();
                 });
                 held.Changed += _onTray;
-                Tray!.Rebuild ();
             }
 
-            Arrange ();
+            _windows?.Bind (Settings.Keys);
+            Fill (form);
+            return form;
+        }
 
+        // Puts the panel's things on it, as the settings have them, and says where it goes.
+        private void Fill (Form form)
+        {
+            Tasks?.Detach ();
+            foreach (var old in form.Controls.ToArray ()) {
+                form.Controls.Remove (old);
+                old.Dispose ();
+            }
+
+            var (sideways, thickness) = (Sideways, Thickness);
+            var item = Math.Clamp (thickness - 8, 20, 40);
+            var across = (thickness - item) / 2;
+            form.Size = sideways ? new Size (thickness, 480) : new Size (640, thickness);
+            var surface = new PanelSurface (System.Drawing.Color.FromArgb (Settings.Opacity * 255 / 100, _ink), Settings.Floating ? 12 : 0) { Dock = DockStyle.Fill };
+            form.Controls.Add (surface);
+
+            var applications = new GlyphButton (Glyph.Applications);
+            applications.Click += (_, _) => ToggleLauncher ();
+            var clock = new GlyphButton (Glyph.None) { TextAlign = ContentAlignment.MiddleCenter };
+            clock.StyleClasses.Add ("clock");
+            clock.Click += (_, _) => _calendar?.Invoke ();
+            Clock = clock;
+            var charge = _battery?.Invoke () is { } first
+                ? BatteryLabel = new Label { Text = Brief (first), TextAlign = sideways ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleRight }
+                : null;
+            charge?.StyleClasses.Add ("muted");
+            var ticks = 0;
+            void Tick ()
+            {
+                clock.Text = DateTime.Now.ToString (sideways ? "HH\nmm" : "ddd d MMM   HH:mm", CultureInfo.CurrentCulture);
+                // Often enough to notice the charger, not so often as to matter.
+                if (charge is not null && ++ticks % 5 == 0)
+                    charge.Text = Brief (_battery!.Invoke () ?? string.Empty);
+            }
+
+            Tick ();
+            _tick = Tick;
+
+            surface.Controls.Add (applications);
+            Tasks = null;
+            if (_windows is { } windows) {
+                Tasks = new TaskList (windows, sideways);
+                surface.Controls.Add (Tasks);
+            }
+
+            surface.Controls.Add (clock);
+            Tray = null;
+            if (_tray is { } tray) {
+                var icons = Tray = new TrayArea (tray, sideways);
+                icons.Pressed += PressTray;
+                surface.Controls.Add (icons);
+                icons.Rebuild ();
+            }
+
+            if (charge is not null)
+                surface.Controls.Add (charge);
+            PowerButton = null;
+            if (_session.Any) {
+                var power = new GlyphButton (Glyph.Power);
+                power.Click += (_, _) => ToggleMenu ();
+                surface.Controls.Add (power);
+                PowerButton = power;
+            }
+
+            // The clock keeps the middle across the screen, or the foot of a column; the others share the rest.
+            _arrange = () => {
+                var length = sideways ? form.ClientSize.Height : form.ClientSize.Width;
+                void Place (Control? control, int at, int extent, int width)
+                {
+                    if (control is null)
+                        return;
+                    if (sideways)
+                        control.SetBounds ((thickness - width) / 2, at, width, extent);
+                    else
+                        control.SetBounds (at, (thickness - width) / 2, extent, width);
+                }
+
+                var start = Edge + (sideways ? item : 40) + Edge;
+                Place (applications, Edge, sideways ? item : 40, item);
+                var end = length - Edge;
+                if (PowerButton is { } power) {
+                    var extent = sideways ? item : 36;
+                    Place (power, end - extent, extent, item);
+                    end -= extent + Edge;
+                }
+
+                if (sideways) {
+                    Place (clock, end - 44, 44, thickness - 4);
+                    end -= 44 + Edge;
+                }
+
+                if (charge is not null) {
+                    var extent = sideways ? 36 : BatteryWidth;
+                    Place (charge, end - extent, extent, sideways ? thickness - 2 : item);
+                    end -= extent + Edge;
+                }
+
+                if (Tray is { } icons) {
+                    Place (icons, end - icons.Wanted, icons.Wanted, TrayArea.Item);
+                    end -= icons.Wanted + Edge;
+                }
+
+                if (!sideways)
+                    Place (clock, (length - ClockWidth) / 2, ClockWidth, item);
+                var limit = sideways ? end : clock.Left - Edge;
+                Place (Tasks, start, Math.Max (0, limit - start), item);
+            };
+            _arrange ();
+
+            var margin = Margin_;
             WaylandApplication.ShowAsLayer (form, new LayerOptions {
                 Name = "panel",
-                Anchor = Edges.Top | Edges.Left | Edges.Right,
-                ExclusiveZone = PanelHeight
+                Anchor = Settings.Position switch {
+                    PanelPosition.Bottom => Edges.Bottom | Edges.Left | Edges.Right,
+                    PanelPosition.Left => Edges.Left | Edges.Top | Edges.Bottom,
+                    PanelPosition.Right => Edges.Right | Edges.Top | Edges.Bottom,
+                    _ => Edges.Top | Edges.Left | Edges.Right
+                },
+                Margin = new Margins (margin, margin, margin, margin),
+                ExclusiveZone = thickness
             });
-            return form;
+        }
+
+        // A column has room for the figure and a mark of where the power comes from.
+        private string Brief (string battery)
+        {
+            if (!Sideways || battery.LastIndexOf (' ') is not (> 0 and var space))
+                return battery;
+
+            var mark = battery.StartsWith ("Charging", StringComparison.Ordinal) ? "+" : battery.StartsWith ("Plugged", StringComparison.Ordinal) ? "AC" : "";
+            return mark.Length == 0 ? battery[(space + 1)..] : mark + "\n" + battery[(space + 1)..];
         }
 
         public void Dispose ()
         {
             if (_tray is not null)
                 _tray.Changed -= _onTray;
+            SettingsOpen?.Dispose ();
             TrayMenu?.Dispose ();
             Menu?.Dispose ();
             Launcher?.Dispose ();

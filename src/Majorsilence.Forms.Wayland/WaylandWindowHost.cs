@@ -164,16 +164,18 @@ namespace Majorsilence.Forms.Wayland
         {
             if (_window is not LayerSurface surface) {
                 surface = _backend.System.CreateLayerSurface (options.Layer, options.Name);
-                surface.Anchor = options.Anchor;
-                surface.Margin = options.Margin;
-                surface.ExclusiveZone = options.ExclusiveZone;
-                surface.Keyboard = options.Keyboard;
                 _window = surface;
                 surface.Closed += Close;
                 Wire (surface);
                 Apply (surface);
             }
 
+            // Every time, as one that was hidden may be shown somewhere else.
+            surface.Layer = options.Layer;
+            surface.Anchor = options.Anchor;
+            surface.Margin = options.Margin;
+            surface.ExclusiveZone = options.ExclusiveZone;
+            surface.Keyboard = options.Keyboard;
             surface.Show ();
         }
 

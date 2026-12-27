@@ -88,11 +88,13 @@ namespace Majorsilence.Shell.Tests
             Until (() => item.Text == "Log out now?");
             Assert.Equal (0, loggedOut);
             Click (680, 61);
-            Until (() => desktop.Menu is null);
+            // Gone from the screen too, or the next one would seem to be there before it is.
+            Until (() => desktop.Menu is null && host.Pixel (600, 61) == wallpaper);
             Assert.Equal (1, loggedOut);
 
             Click (776, 18);
-            Until (() => desktop.Menu?.Items[0].Focused == true && host.Pixel (680, 61) != wallpaper);
+            // The menu's own colour: an old frame can still have something of the last one where its words were.
+            Until (() => desktop.Menu?.Items[0].Focused == true && host.Pixel (600, 61) == new SKColor (0x1c, 0x23, 0x30));
             Type (Escape);
             Until (() => desktop.Menu is null);
             Assert.Empty (host.Failures);
