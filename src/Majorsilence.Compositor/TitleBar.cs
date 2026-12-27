@@ -65,7 +65,6 @@ namespace Majorsilence.Compositor
             var ink = urgent ? new SKColor (0x2a, 0x1a, 0x05) : active ? new SKColor (0xee, 0xf2, 0xf8) : new SKColor (0x8a, 0x95, 0xa8);
             paint.Color = ink;
             paint.IsAntialias = true;
-            using var font = new SKFont (typeface, 13);
             canvas.Save ();
             canvas.ClipRect (new SKRect (bar.Left, bar.Top, bar.Right - 3 * Height, bar.Bottom));
             var left = bar.Left + 12;
@@ -75,7 +74,7 @@ namespace Majorsilence.Compositor
                 left += 22;
             }
 
-            canvas.DrawText (title, left, bar.Top + 19, SKTextAlign.Left, font, paint);
+            FallbackText.Draw (canvas, title, left, bar.Top + 19, typeface, 13, paint);
             canvas.Restore ();
 
             var (cx, cy) = (bar.Right - Height / 2f, bar.MidY);
