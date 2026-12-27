@@ -43,7 +43,9 @@ namespace Majorsilence.Shell.Tests
 
             var tray = new FakeTray ();
             var calendars = 0;
-            using var desktop = new Desktop (Color.Black, null, () => [], _ => { }, tray: tray, calendar: () => calendars++);
+            using var desktop = new Desktop (Color.Black, null, () => [], _ => { }, tray: tray, calendar: () => calendars++,
+                // The icon is well in from the corner, as it is with these beside it.
+                battery: () => "Battery 80%", session: new SessionActions (LogOut: () => { }));
             desktop.Show ();
 
             void Until (Func<bool> condition)
@@ -75,7 +77,8 @@ namespace Majorsilence.Shell.Tests
             Assert.Equal ("activate a", tray.Heard[0]);
 
             Click (x, y, Right);
-            Until (() => desktop.TrayMenu is not null && host.Pixel (700, 60) != SkiaSharp.SKColors.Black);
+            Until (() => desktop.TrayMenu is not null
+                && host.Invoke (() => host.Compositor.Layers.Last () is { IsMapped: true } top && top.Box.Height == desktop.TrayMenu.Height));
             Assert.Equal (["Take Screenshot", "Quit"], desktop.TrayMenu!.Items.Select (b => b.Text));
             if (Environment.GetEnvironmentVariable ("TRAY_PICTURE") is { } path) {
                 for (var i = 0; i < 60; i++) {
@@ -89,12 +92,15 @@ namespace Majorsilence.Shell.Tests
                 });
             }
 
+            // Just under the panel, its right edge level with the icon's.
+            var box = host.Invoke (() => host.Compositor.Layers.Last ().Box);
+            Assert.Equal ((desktop.Tray.Left + icon.Width, Desktop.PanelHeight + 6), (box.Right, box.Top));
+
             var line = desktop.TrayMenu.Items[0];
             var at = line.PointToScreen (new System.Drawing.Point (line.Width / 2, line.Height / 2));
             var from = desktop.TrayMenu.PointToScreen (System.Drawing.Point.Empty);
             // The menu hangs from the panel, its right edge under the icon's.
-            var left = 800 - (800 - (desktop.Tray.Left + icon.Width)) - TrayMenu.Width_;
-            Click (left + at.X - from.X, Desktop.PanelHeight + at.Y - from.Y);
+            Click (box.Left + at.X - from.X, box.Top + at.Y - from.Y);
             Until (() => desktop.TrayMenu is null);
             Assert.Equal ("choose 7", tray.Heard[^1]);
 
