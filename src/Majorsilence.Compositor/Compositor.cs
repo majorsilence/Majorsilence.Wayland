@@ -84,6 +84,30 @@ namespace Majorsilence.Compositor
         /// <summary>What screen readers have asked of the keyboard.</summary>
         public KeyMonitor KeyMonitor { get; } = new ();
 
+        /// <summary>What can be changed while running, as it was started; see <see cref="Configure"/>.</summary>
+        public Majorsilence.Shell.Preferences Machine { get; set; } = new ();
+
+        /// <summary>Puts preferences in force, where there is something that can.</summary>
+        public Action<Majorsilence.Shell.Preferences>? Configure { get; set; }
+
+        /// <summary>Draws everything larger or smaller on the same pixels.</summary>
+        public void SetScale (double scale)
+        {
+            if (scale == Output.Scale)
+                return;
+
+            var pixels = Output.Pixels;
+            Output.Scale = scale;
+            foreach (var surface in _surfaces) {
+                if (surface.IsOnOutput)
+                    surface.Resource.PreferredBufferScale (Output.WholeScale);
+                if (surface.FractionalScale is { IsDestroyed: false } fractional)
+                    fractional.PreferredScale ((uint) Math.Round (scale * 120));
+            }
+
+            Resize ((int) Math.Round (pixels.Width / scale), (int) Math.Round (pixels.Height / scale), pixels);
+        }
+
         /// <summary>A key has changed the volume or the brightness; see <see cref="Adjust"/>.</summary>
         public event Action<Majorsilence.Shell.LevelKind, int?>? Adjusted;
 
@@ -411,6 +435,22 @@ namespace Majorsilence.Compositor
                 Console.Error.WriteLine ("The picture could not be read from the GPU.");
         }
 
+        private static readonly double[] Zooms = [1, 1.5, 2, 3, 4, 6];
+
+        /// <summary>How much the screen is magnified about the pointer: 1 for not at all.</summary>
+        public double Zoom { get; private set; } = 1;
+
+        /// <summary>A step more magnified (1) or less (-1).</summary>
+        public void Magnify (int way)
+        {
+            var next = Zooms[Math.Clamp (Array.IndexOf (Zooms, Zoom) + way, 0, Zooms.Length - 1)];
+            if (next == Zoom)
+                return;
+
+            Zoom = next;
+            ScheduleFrame ();
+        }
+
         /// <summary>Draws the output, at its scale.</summary>
         public void Paint (SKCanvas canvas, bool cursor)
         {
@@ -420,6 +460,14 @@ namespace Majorsilence.Compositor
                 canvas.Clear (SKColors.Black);
                 canvas.Restore ();
                 return;
+            }
+
+            // The point under the pointer stays where it is, so what is pointed at is what is clicked.
+            if (Zoom > 1 && Seat is not null) {
+                var (x, y) = Seat.Position;
+                var about = (float) ((Zoom - 1) * Output.Scale);
+                canvas.Translate (-(float) x * about, -(float) y * about);
+                canvas.Scale ((float) Zoom);
             }
 
             if (!IsLocked)

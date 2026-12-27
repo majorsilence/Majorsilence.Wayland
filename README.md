@@ -144,7 +144,15 @@ notification says when the battery is down to 15% and again at 5%. Programs list
 and gets an icon on the panel, to open it or eject it. The volume and brightness keys show where the level now
 is.
 
-## Screen reader
+The settings window (`Super+,`) also sets how large everything is drawn, when the screen goes dark and locks,
+the pointer's speed, tapping and scrolling, and the keyboard's layouts. What you change there takes the place of
+the options the session was started with; what you leave alone keeps to them.
+
+## Accessibility
+
+`Super+=` and `Super+-` magnify the screen about the pointer. Sticky keys, and a larger size for everything, are
+in the settings. `Super+Alt+S` turns the screen reader on and off.
+
 
 The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus
 (`org.freedesktop.a11y.KeyboardMonitor`, as GNOME does). Start it with `orca`. It hears nothing while the screen

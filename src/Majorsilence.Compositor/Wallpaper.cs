@@ -18,6 +18,7 @@ namespace Majorsilence.Compositor
         private readonly string? _path;
         // What was last made, and for what size of screen: the file scaled to fit, or the whole of a drawing.
         private SKBitmap? _made;
+        private double _scale;
         private SKSizeI _size;
 
         /// <param name="color">A plain colour, or what surrounds the picture; null for the desktop's own.</param>
@@ -32,7 +33,8 @@ namespace Majorsilence.Compositor
         // worth its memory where the processor would otherwise redo it every frame.
         public void Draw (SKCanvas canvas, SKSizeI pixels, double scale, bool keep)
         {
-            if (pixels != _size) {
+            if (pixels != _size || scale != _scale) {
+                _scale = scale;
                 _made?.Dispose ();
                 _size = pixels;
                 _made = _path is not null ? Load (_path, pixels) : null;

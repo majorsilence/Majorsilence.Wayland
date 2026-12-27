@@ -316,7 +316,21 @@ try {
 
     // On another desktop, being left alone is that desktop's business, unless asked for.
     var alone = hardware is not null;
-    compositor.SetIdle (TimeSpan.FromMinutes (blankAfter ?? (alone ? 5 : 0)), TimeSpan.FromMinutes (lockAfter ?? (alone ? 10 : 0)));
+    var (blankAt, lockAt) = (blankAfter ?? (alone ? 5 : 0), lockAfter ?? (alone ? 10 : 0));
+    compositor.SetIdle (TimeSpan.FromMinutes (blankAt), TimeSpan.FromMinutes (lockAt));
+    // What the desktop's settings can change: only of a machine that is ours.
+    if (hardware is not null) {
+        compositor.Machine = hardware.Machine with { BlankAfter = blankAt, LockAfter = lockAt };
+        var (blank, locking) = (blankAt, lockAt);
+        compositor.Configure = wanted => {
+            hardware.Apply (wanted);
+            // Only when changed, as setting it counts as somebody being there.
+            if ((wanted.BlankAfter, wanted.LockAfter) != (blank, locking)) {
+                (blank, locking) = (wanted.BlankAfter ?? blank, wanted.LockAfter ?? locking);
+                compositor.SetIdle (TimeSpan.FromMinutes (blank), TimeSpan.FromMinutes (locking));
+            }
+        };
+    }
 
     var withDesktop = desktopWanted ?? (nested || direct || logind);
     using var panel = withDesktop ? new PanelLink (compositor) : null;

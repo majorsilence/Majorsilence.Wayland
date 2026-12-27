@@ -29,6 +29,9 @@ namespace Majorsilence.Shell
         /// <summary>What each shortcut's keys are. One that is not here has none.</summary>
         public IReadOnlyDictionary<Shortcut, Chord> Keys { get; init; } = Shortcuts.Defaults ();
 
+        /// <summary>What has been chosen for the screen, pointer and keyboard.</summary>
+        public Preferences Preferences { get; init; } = new ();
+
         /// <summary>These, with <paramref name="keys"/> doing <paramref name="does"/> and nothing else.</summary>
         public Settings Bind (Shortcut does, Chord? keys)
         {
@@ -69,6 +72,22 @@ namespace Majorsilence.Shell
                         settings = settings with { Opacity = Math.Clamp (opacity, FaintestPanel, 100) };
                     else if (name == "panel.floating" && bool.TryParse (value, out var floating))
                         settings = settings with { Floating = floating };
+                    else if (name == "keyboard.layout" && value.Length > 0)
+                        settings = settings.With (p => p with { Layout = value });
+                    else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
+                        settings = settings.With (p => p with { Tap = tap });
+                    else if (name == "touchpad.natural-scroll" && bool.TryParse (value, out var natural))
+                        settings = settings.With (p => p with { NaturalScroll = natural });
+                    else if (name == "pointer.speed" && int.TryParse (value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var speed))
+                        settings = settings.With (p => p with { Speed = Math.Clamp (speed, -Preferences.FastestPointer, Preferences.FastestPointer) });
+                    else if (name == "screen.scale" && Number (out var scale))
+                        settings = settings.With (p => p with { Scale = Math.Clamp (scale, Preferences.SmallestScale, Preferences.LargestScale) });
+                    else if (name == "screen.blank-after" && Number (out var blank))
+                        settings = settings.With (p => p with { BlankAfter = Math.Min (blank, 1440) });
+                    else if (name == "screen.lock-after" && Number (out var locking))
+                        settings = settings.With (p => p with { LockAfter = Math.Min (locking, 1440) });
+                    else if (name == "keyboard.sticky-keys" && bool.TryParse (value, out var sticky))
+                        settings = settings.With (p => p with { StickyKeys = sticky });
                     else if (name == "calendar")
                         settings = settings with { Calendar = value };
                     else if (name.StartsWith ("shortcut.", StringComparison.Ordinal)
@@ -87,6 +106,8 @@ namespace Majorsilence.Shell
             }
         }
 
+        private Settings With (Func<Preferences, Preferences> change) => this with { Preferences = change (Preferences) };
+
         public void Save (string path)
         {
             var lines = new List<string> {
@@ -96,6 +117,28 @@ namespace Majorsilence.Shell
                 "panel.floating = " + (Floating ? "true" : "false"),
                 "calendar = " + Calendar.ReplaceLineEndings (" ")
             };
+            // Only what has been chosen: the rest is left to how the session is started.
+            void Chosen (string name, IFormattable? value)
+            {
+                if (value is not null)
+                    lines.Add ($"{name} = {value.ToString (null, CultureInfo.InvariantCulture)}");
+            }
+
+            void Switch (string name, bool? value)
+            {
+                if (value is { } on)
+                    lines.Add ($"{name} = {(on ? "true" : "false")}");
+            }
+
+            if (Preferences.Layout is { } layout)
+                lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
+            Switch ("touchpad.tap", Preferences.Tap);
+            Switch ("touchpad.natural-scroll", Preferences.NaturalScroll);
+            Chosen ("pointer.speed", Preferences.Speed);
+            Chosen ("screen.scale", Preferences.Scale);
+            Chosen ("screen.blank-after", Preferences.BlankAfter);
+            Chosen ("screen.lock-after", Preferences.LockAfter);
+            Switch ("keyboard.sticky-keys", Preferences.StickyKeys);
             // Every one, so that one taken away stays away.
             lines.AddRange (Shortcuts.Listed.Select (s => $"shortcut.{s.ToString ().ToLowerInvariant ()} = {(Keys.TryGetValue (s, out var c) ? c : string.Empty)}"));
             Directory.CreateDirectory (System.IO.Path.GetDirectoryName (path)!);

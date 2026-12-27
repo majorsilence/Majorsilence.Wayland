@@ -11,6 +11,7 @@ namespace Majorsilence.Compositor
     {
         public const string BusName = "org.freedesktop.a11y.Manager";
         public const string Interface = "org.freedesktop.a11y.KeyboardMonitor";
+        public const string PointerInterface = "org.freedesktop.a11y.PointerLocator";
         public const string Reader = "org.gnome.Orca.KeyboardMonitor";
 
         private readonly DBusConnection _connection;
@@ -40,6 +41,7 @@ namespace Majorsilence.Compositor
                 }).WaitAsync (TimeSpan.FromSeconds (5)).GetAwaiter ().GetResult ();
                 if (ours) {
                     keys.Reported += service.Send;
+                    keys.PointerMoved += service.SendMoved;
                     return service;
                 }
             } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
@@ -54,6 +56,11 @@ namespace Majorsilence.Compositor
         {
             var request = context.Request;
             var (member, signature) = (request.MemberAsString, request.SignatureAsString ?? string.Empty);
+            if (request.InterfaceAsString == PointerInterface && member == "QueryPointer" && signature.Length == 0) {
+                Locate (context);
+                return default;
+            }
+
             if (request.InterfaceAsString != Interface || (member == "SetKeyGrabs" ? signature != "aua(uu)" : signature.Length > 0)
                 || member is not ("WatchKeyboard" or "UnwatchKeyboard" or "GrabKeyboard" or "UngrabKeyboard" or "SetKeyGrabs"))
                 return default;
@@ -94,7 +101,41 @@ namespace Majorsilence.Compositor
         public void Dispose ()
         {
             _keys.Reported -= Send;
+            _keys.PointerMoved -= SendMoved;
             _connection.Dispose ();
+        }
+
+        // The window under the pointer, by its process, and where in it the pointer is.
+        private void Locate (MethodContext context)
+        {
+            if (context.Request.SenderAsString != _reader) {
+                context.ReplyError ("org.freedesktop.DBus.Error.AccessDenied", "Only the screen reader may follow the pointer.");
+                return;
+            }
+
+            var (process, x, y) = _keys.Locate ();
+            using var writer = context.CreateReplyWriter ("a{sv}dd");
+            var about = writer.WriteDictionaryStart ();
+            if (process > 0) {
+                writer.WriteDictionaryEntryStart ();
+                writer.WriteString ("pid");
+                writer.WriteVariantInt32 (process);
+            }
+
+            writer.WriteDictionaryEnd (about);
+            writer.WriteDouble (x);
+            writer.WriteDouble (y);
+            context.Reply (writer.CreateMessage ());
+        }
+
+        private void SendMoved ()
+        {
+            if (_reader is not { } reader)
+                return;
+
+            using var writer = _connection.GetMessageWriter ();
+            writer.WriteSignalHeader (reader, Path, PointerInterface, "PointerPositionChanged");
+            _connection.TrySendMessage (writer.CreateMessage ());
         }
 
         // Who holds the reader's name, and who has left the bus.

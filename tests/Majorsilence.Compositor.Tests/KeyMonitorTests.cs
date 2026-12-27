@@ -106,6 +106,23 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheNextMoveOfThePointerIsToldOfOnceAfterItIsAskedAfter ()
+        {
+            var monitor = new KeyMonitor ();
+            var moves = 0;
+            monitor.PointerMoved += () => moves++;
+
+            monitor.Point (12, 1, 2);
+            Assert.Equal ((12, 1d, 2d), monitor.Locate ());
+            monitor.Point (12, 1, 2);
+            Assert.Equal (0, moves);
+            monitor.Point (12, 3, 4);
+            monitor.Point (0, 5, 6);
+            Assert.Equal (1, moves);
+            Assert.Equal ((0, 5d, 6d), monitor.Locate ());
+        }
+
+        [Fact]
         public async Task OnlyTheScreenReaderIsAnsweredOnTheBus ()
         {
             var folder = Directory.CreateTempSubdirectory ();
