@@ -11,7 +11,7 @@ namespace Majorsilence.Compositor.Hardware
         /// The device to set, and what to set it to, for a step brighter (1) or dimmer (-1); null if there is no
         /// light to set. Never all the way off, which would leave a screen nobody can read their way back from.
         /// </summary>
-        public (string Device, uint Value)? Step (int direction)
+        public (string Device, uint Value, int Percent)? Step (int direction)
         {
             try {
                 if (!Directory.Exists (folder))
@@ -26,7 +26,8 @@ namespace Majorsilence.Compositor.Hardware
                     return null;
 
                 var step = Math.Max (1, most / Steps);
-                return (Path.GetFileName (device), (uint) Math.Clamp (now + direction * step, 1, most));
+                var next = Math.Clamp (now + direction * step, 1, most);
+                return (Path.GetFileName (device), (uint) next, (int) Math.Round (next * 100.0 / most));
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 return null;
             }

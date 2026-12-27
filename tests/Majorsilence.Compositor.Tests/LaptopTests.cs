@@ -94,12 +94,12 @@ namespace Majorsilence.Compositor.Tests
 
             Write ("max_brightness", "1000");
             Write ("brightness", "500");
-            Assert.Equal (("panel", 550u), backlight.Step (1));
-            Assert.Equal (("panel", 450u), backlight.Step (-1));
+            Assert.Equal (("panel", 550u, 55), backlight.Step (1));
+            Assert.Equal (("panel", 450u, 45), backlight.Step (-1));
             Write ("brightness", "20");
-            Assert.Equal (("panel", 1u), backlight.Step (-1));
+            Assert.Equal (("panel", 1u, 0), backlight.Step (-1));
             Write ("brightness", "990");
-            Assert.Equal (("panel", 1000u), backlight.Step (1));
+            Assert.Equal (("panel", 1000u, 100), backlight.Step (1));
             Assert.Null (new Backlight (Path.Combine (_directory.FullName, "none")).Step (1));
         }
 

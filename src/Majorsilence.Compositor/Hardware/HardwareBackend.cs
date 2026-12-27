@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Majorsilence.Shell;
 using Majorsilence.Wayland.Server;
 using Majorsilence.Wayland.Server.Protocols;
 using SkiaSharp;
@@ -153,30 +154,38 @@ namespace Majorsilence.Compositor.Hardware
             const string speakers = "@DEFAULT_AUDIO_SINK@", microphone = "@DEFAULT_AUDIO_SOURCE@";
             switch (key) {
                 case MediaKey.Mute:
-                    Sound ("set-mute", speakers, "toggle");
+                    Sound (LevelKind.Volume, "set-mute", speakers, "toggle");
                     break;
                 case MediaKey.VolumeDown:
-                    Sound ("set-volume", speakers, "5%-");
+                    Sound (LevelKind.Volume, "set-volume", speakers, "5%-");
                     break;
                 case MediaKey.VolumeUp:
                     // Not beyond full, where it only distorts.
-                    Sound ("set-volume", "-l", "1.0", speakers, "5%+");
+                    Sound (LevelKind.Volume, "set-volume", "-l", "1.0", speakers, "5%+");
                     break;
                 case MediaKey.MicrophoneMute:
-                    Sound ("set-mute", microphone, "toggle");
+                    Sound (LevelKind.Microphone, "set-mute", microphone, "toggle");
                     break;
                 default:
-                    if (_backlight.Step (key == MediaKey.BrightnessUp ? 1 : -1) is var (device, value))
+                    if (_backlight.Step (key == MediaKey.BrightnessUp ? 1 : -1) is var (device, value, percent)) {
                         _session.SetBrightness (device, value);
+                        Compositor.Adjust (LevelKind.Brightness, percent);
+                    }
+
                     break;
             }
         }
 
-        // PipeWire's own tool; left to run.
-        private static void Sound (params string[] arguments)
+        // PipeWire's own tool; left to run, and what it has changed told of once it has.
+        private void Sound (LevelKind kind, params string[] arguments)
         {
             try {
-                Process.Start (new ProcessStartInfo ("wpctl", arguments))?.Dispose ();
+                var run = new Process { StartInfo = new ProcessStartInfo ("wpctl", arguments), EnableRaisingEvents = true };
+                run.Exited += (_, _) => {
+                    Compositor.Adjust (kind);
+                    run.Dispose ();
+                };
+                run.Start ();
             } catch (Win32Exception ex) {
                 Console.Error.WriteLine ($"Could not change the volume: {ex.Message}");
             }

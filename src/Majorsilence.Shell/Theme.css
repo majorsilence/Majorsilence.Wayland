@@ -67,6 +67,7 @@ Panel.urgent { border-color: var(--rose); }
 Button.row { border-radius: 9px; }
 Button.tray { border-radius: 8px; }
 Panel.rule { background-color: #323d53; }
+Panel.level { background-color: var(--tide); }
 Button.danger { background-color: rgb(238 111 118 / 18%); color: #ffb4b8; }
 Button.danger:hover { background-color: var(--rose); color: #2b0608; }
 Button.action { background-color: var(--raised); }
