@@ -32,6 +32,9 @@ namespace Majorsilence.Shell
         /// <summary>What the system's colour scheme was before light or dark was chosen over it.</summary>
         public string? SystemScheme { get; init; }
 
+        /// <summary>Only urgent notifications are shown.</summary>
+        public bool DoNotDisturb { get; init; }
+
         /// <summary>The command the clock runs; empty for the system's calendar application.</summary>
         public string Calendar { get; init; } = string.Empty;
 
@@ -87,6 +90,8 @@ namespace Majorsilence.Shell
                         settings = settings with { Accent = value };
                     else if (name == "appearance.system-was" && value is "default" or "prefer-light" or "prefer-dark")
                         settings = settings with { SystemScheme = value };
+                    else if (name == "notifications.do-not-disturb" && bool.TryParse (value, out var quiet))
+                        settings = settings with { DoNotDisturb = quiet };
                     else if (name == "keyboard.layout" && value.Length > 0)
                         settings = settings.With (p => p with { Layout = value });
                     else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
@@ -151,6 +156,8 @@ namespace Majorsilence.Shell
                 lines.Add ("accent = " + accent);
             if (SystemScheme is { } scheme)
                 lines.Add ("appearance.system-was = " + scheme);
+            if (DoNotDisturb)
+                lines.Add ("notifications.do-not-disturb = true");
             if (Preferences.Layout is { } layout)
                 lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
             Switch ("touchpad.tap", Preferences.Tap);

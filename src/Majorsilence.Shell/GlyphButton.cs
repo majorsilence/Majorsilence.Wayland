@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 namespace Majorsilence.Shell
 {
     /// <summary>The pictures on the desktop's buttons, drawn rather than loaded.</summary>
-    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth }
+    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth, Bell }
 
     /// <summary>
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
@@ -108,6 +108,23 @@ namespace Majorsilence.Shell
                         graphics.DrawArc (i <= level && !struck ? pen : faint, x + 8 - i * 3.5f, y + 13 - i * 3.5f, i * 7, i * 7, 225, 90);
                     break;
                 }
+                case Glyph.Bell:
+                    graphics.DrawArc (pen, x + 3.5f, y + 2, 9, 9, 180, 180);
+                    graphics.DrawLine (pen, x + 3.5f, y + 6.5f, x + 3.5f, y + 10);
+                    graphics.DrawLine (pen, x + 12.5f, y + 6.5f, x + 12.5f, y + 10);
+                    graphics.DrawLine (pen, x + 3.5f, y + 10, x + 2, y + 12);
+                    graphics.DrawLine (pen, x + 12.5f, y + 10, x + 14, y + 12);
+                    graphics.DrawLine (pen, x + 2, y + 12, x + 14, y + 12);
+                    graphics.DrawArc (pen, x + 6, y + 11.5f, 4, 4, 20, 140);
+                    // Silenced, or with something missed.
+                    if (struck)
+                        graphics.DrawLine (pen, x + 2, y + 2, x + 14, y + 14);
+                    if (level > 0) {
+                        using var dot = new SolidBrush (Palette.Current.Mark);
+                        graphics.FillEllipse (dot, x + 10, y, 6, 6);
+                    }
+
+                    break;
                 case Glyph.Bluetooth:
                     graphics.DrawLine (pen, x + 8, y + 1, x + 8, y + 15);
                     graphics.DrawLine (pen, x + 8, y + 1, x + 12, y + 4.5f);

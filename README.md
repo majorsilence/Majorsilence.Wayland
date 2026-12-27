@@ -107,7 +107,9 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Left alone**, on hardware, the screen goes dark after 5 minutes and locks after 10. `--blank-after` and
   `--lock-after` take other numbers of minutes, 0 for never. A video player that asks (`idle-inhibit`) holds
   both off.
-- **Notifications** appear in the top right corner, unless another desktop on the same session bus has them.
+- **Notifications** appear in the top right corner, unless another desktop on the same session bus has them. Those
+  left unanswered are kept behind the panel's bell until you log out. **Do not disturb**, there too, sends all but
+  urgent ones straight to that list.
 - **Tray icons** of programs such as Flameshot are shown on the panel. A click does what the program makes it
   do, and a right click opens its menu. Icons that exist only as SVG files are shown as their initial.
 - **Settings**, from the power button's menu or Super+comma: put the panel on any edge of the screen, change

@@ -143,6 +143,7 @@ namespace Majorsilence.Shell
             using var notifications = NotificationService.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
             using var popups = notifications is null ? null : new NotificationPopups (notifications.Closed, notifications.Invoked);
             if (notifications is not null && popups is not null) {
+                desktop.Watch (popups);
                 // Heard on the bus's thread; the windows belong to this one.
                 notifications.Posted += n => Platform.Backend.Post (() => popups.Post (n));
                 notifications.Withdrawn += id => Platform.Backend.Post (() => popups.Remove (id, NotificationClosed.Withdrawn));

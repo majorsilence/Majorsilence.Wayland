@@ -41,6 +41,7 @@ namespace Majorsilence.Shell
         private Action _tick = () => { };
         private System.Drawing.Color _ink;
         private readonly ISystemAppearance? _appearance;
+        private NotificationPopups? _notices;
         private Action? _onAppearance;
 
         /// <param name="color">The wallpaper's colour; null for the desktop's own picture.</param>
@@ -167,6 +168,70 @@ namespace Majorsilence.Shell
         /// <summary>The menu of one of those, while it is open.</summary>
         public StatusMenu? StatusOpen { get; private set; }
 
+        /// <summary>The panel's bell, where notifications are ours to show.</summary>
+        public StatusButton? Bell { get; private set; }
+
+        public NotificationMenu? NoticesOpen { get; private set; }
+
+        /// <summary>Puts a bell on the panel for what <paramref name="notices"/> shows.</summary>
+        public void Watch (NotificationPopups notices)
+        {
+            _notices = notices;
+            notices.Quiet = Settings.DoNotDisturb;
+            notices.Changed += ShowBell;
+            Rebuild ();
+        }
+
+        public void ToggleNotices ()
+        {
+            Tip?.Close ();
+            if (NoticesOpen is { } open) {
+                open.Close ();
+                return;
+            }
+
+            Launcher?.Close ();
+            Menu?.Close ();
+            WindowMenu?.Close ();
+            TrayMenu?.Close ();
+            StatusOpen?.Close ();
+            var menu = new NotificationMenu (_notices!, SetQuiet);
+            var (anchor, margin) = Beside (Bell!.Right, Bell.Bottom, NotificationMenu.Width_, menu.Height);
+            WaylandApplication.ShowAsLayer (menu, new LayerOptions {
+                Name = "session",
+                Layer = Layer.Overlay,
+                Anchor = anchor,
+                Margin = margin,
+                Keyboard = KeyboardInteractivity.Exclusive
+            });
+            menu.FormClosed += (_, _) => {
+                if (NoticesOpen == menu)
+                    NoticesOpen = null;
+            };
+            NoticesOpen = menu;
+            menu.Show ();
+            _notices!.Seen ();
+        }
+
+        private void SetQuiet (bool quiet)
+        {
+            Settings = Settings with { DoNotDisturb = quiet };
+            _save?.Invoke (Settings);
+            _notices!.Quiet = quiet;
+        }
+
+        private void ShowBell ()
+        {
+            if (Bell is not { IsDisposed: false } bell || _notices is not { } notices)
+                return;
+
+            // While the list is open, what arrives in it is seen.
+            (bell.Level, bell.Struck) = (notices.Unseen > 0 && NoticesOpen is null ? 1 : 0, notices.Quiet);
+            bell.AccessibleName = (notices.Unseen > 0 ? $"Notifications, {notices.Unseen} missed" : "Notifications")
+                + (notices.Quiet ? ", do not disturb" : "");
+            bell.Invalidate ();
+        }
+
         /// <summary>The button that opens the session menu.</summary>
         public Button? PowerButton { get; private set; }
 
@@ -203,6 +268,7 @@ namespace Majorsilence.Shell
             WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             var launcher = new Launcher (_applications (), Start);
             WaylandApplication.ShowAsLayer (launcher, new LayerOptions {
                 Name = "launcher",
@@ -232,6 +298,7 @@ namespace Majorsilence.Shell
             WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             var menu = new SessionMenu (_session);
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",
@@ -281,6 +348,7 @@ namespace Majorsilence.Shell
             Launcher?.Close ();
             Menu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             var menu = new TrayMenu (_tray, item, entries);
             // Level with the icon: how far it is from the far end of the panel.
             var (anchor, margin) = Beside (Tray!.Left + button.Right, Tray.Top + button.Bottom, Majorsilence.Shell.TrayMenu.Width_, menu.Height);
@@ -309,6 +377,7 @@ namespace Majorsilence.Shell
             Menu?.Close ();
             WindowMenu?.Close ();
             TrayMenu?.Close ();
+            NoticesOpen?.Close ();
             var button = Status[kind];
             var menu = new StatusMenu (kind, _status!, _more (kind));
             var (anchor, margin) = Beside (button.Right, button.Bottom, StatusMenu.Width_, menu.Height);
@@ -356,6 +425,7 @@ namespace Majorsilence.Shell
             Menu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             WindowMenu?.Close ();
             var window = button.Window;
             var windows = _windows!;
@@ -422,6 +492,7 @@ namespace Majorsilence.Shell
             WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             if (SettingsOpen is { } open) {
                 open.Activate ();
                 return;
@@ -436,7 +507,8 @@ namespace Majorsilence.Shell
         private void Change (Settings settings)
         {
             var before = Settings;
-            settings = Publish (before, settings with { SystemScheme = before.SystemScheme });
+            // What the settings window does not offer stays as it is here.
+            settings = Publish (before, settings with { SystemScheme = before.SystemScheme, DoNotDisturb = before.DoNotDisturb });
             Settings = settings;
             _save!.Invoke (settings);
             _windows?.Bind (settings.Keys);
@@ -455,6 +527,7 @@ namespace Majorsilence.Shell
             WindowMenu?.Close ();
             TrayMenu?.Close ();
             StatusOpen?.Close ();
+            NoticesOpen?.Close ();
             // Taken down and put up again: a surface cannot turn from a row into a column where it stands.
             Panel.Hide ();
             Fill (Panel);
@@ -648,6 +721,13 @@ namespace Majorsilence.Shell
 
             foreach (var button in Status.Values)
                 surface.Controls.Add (button);
+            Bell = null;
+            if (_notices is not null) {
+                Bell = new StatusButton (Glyph.Bell);
+                Bell.Click += (_, _) => ToggleNotices ();
+                surface.Controls.Add (Bell);
+                ShowBell ();
+            }
             if (charge is not null)
                 surface.Controls.Add (charge);
             PowerButton = null;
@@ -694,6 +774,12 @@ namespace Majorsilence.Shell
                 foreach (var button in Status.Values.Reverse ().Where (b => b.Visible)) {
                     var extent = sideways ? item : 30;
                     Place (button, end - extent, extent, item);
+                    end -= extent + 2;
+                }
+
+                if (Bell is not null) {
+                    var extent = sideways ? item : 30;
+                    Place (Bell, end - extent, extent, item);
                     end -= extent + 2;
                 }
 
@@ -780,6 +866,9 @@ namespace Majorsilence.Shell
             TrayMenu?.Dispose ();
             WindowMenu?.Dispose ();
             StatusOpen?.Dispose ();
+            NoticesOpen?.Dispose ();
+            if (_notices is not null)
+                _notices.Changed -= ShowBell;
             Menu?.Dispose ();
             Launcher?.Dispose ();
             Panel.Dispose ();
