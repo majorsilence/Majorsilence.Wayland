@@ -215,7 +215,7 @@ namespace Majorsilence.Compositor
                 if (_compositor.Grab is null && _pointerFocus?.Root.Role is not InputPopup)
                     _compositor.FocusLayer (_pointerFocus?.Root.Role as LayerSurface);
 
-                if (_compositor.Grab is null && _pointerFocus?.Root.Role is ShellSurface { Window: Toplevel window }) {
+                if (_compositor.Grab is null && _pointerFocus?.Root.Role is IWindowRole { Window: Toplevel window }) {
                     _compositor.Activate (window);
                     if (!ShortcutsInhibited && _compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y)) {
                         Done ();
@@ -579,7 +579,7 @@ namespace Majorsilence.Compositor
         public void StartDrag (Toplevel window, XdgToplevelResizeEdge edges)
         {
             var position = window.Position;
-            var geometry = window.ShellSurface.Geometry;
+            var geometry = window.Geometry;
             // From where the button went down: a client may ask only once the pointer has moved some way.
             _drag = (window, edges, _pressX, _pressY, SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height));
             // The pointer is the compositor's for the length of the drag.

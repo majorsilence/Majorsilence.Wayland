@@ -61,7 +61,7 @@ namespace Majorsilence.Compositor.Tests
                     new Span<uint> ((void*) (frame.Pixels + y * frame.Stride), frame.Width).Fill ((uint) SKColors.Red);
             };
             window.Show ();
-            Until (() => _host.Invoke (() => _host.Compositor.Toplevels.Any (t => t.ShellSurface.Geometry.Width == width)));
+            Until (() => _host.Invoke (() => _host.Compositor.Toplevels.Any (t => t.Geometry.Width == width)));
             Settle ();
             return window;
         }
@@ -288,7 +288,7 @@ namespace Majorsilence.Compositor.Tests
             var dialog = Window (120, 80, parent, modal: true);
 
             _host.Do (compositor => {
-                var (under, over) = (compositor.Toplevels.Single (t => t.ShellSurface.Geometry.Width == 300), compositor.Toplevels.Single (t => t.ShellSurface.Geometry.Width == 120));
+                var (under, over) = (compositor.Toplevels.Single (t => t.Geometry.Width == 300), compositor.Toplevels.Single (t => t.Geometry.Width == 120));
                 Assert.Same (under, over.Parent);
                 Assert.Equal (under.Bounds.MidX, over.Bounds.MidX);
                 compositor.Activate (under);

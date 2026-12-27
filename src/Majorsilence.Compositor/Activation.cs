@@ -37,7 +37,7 @@ namespace Majorsilence.Compositor
                 var earned = at >= 0 && _tokens[at].Earned;
                 if (at >= 0)
                     _tokens.RemoveAt (at);
-                if (Find (surface)?.Root.Role is ShellSurface { Window: Toplevel window } && AllToplevels.Contains (window))
+                if (Find (surface)?.Root.Role is IWindowRole { Window: Toplevel window } && AllToplevels.Contains (window))
                     Request (window, earned);
             };
         }

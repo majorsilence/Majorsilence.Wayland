@@ -71,18 +71,28 @@ namespace Majorsilence.Compositor
         void Draw (SKCanvas canvas);
     }
 
-    /// <summary>A window or a popup.</summary>
-    internal abstract class ShellWindow (ShellSurface shellSurface) : IShown
+    /// <summary>A surface role that is a window, or a popup of one.</summary>
+    internal interface IWindowRole : ISurfaceRole
     {
-        public ShellSurface ShellSurface { get; } = shellSurface;
+        ShellWindow? Window { get; }
+    }
 
-        public Surface Surface => ShellSurface.Surface;
+    /// <summary>A window or a popup.</summary>
+    internal abstract class ShellWindow : IShown
+    {
+        public abstract Surface Surface { get; }
+
+        /// <summary>The part of the surface that is the window, without shadows and the like.</summary>
+        public abstract SKRectI Geometry { get; }
+
+        /// <summary>True once the client can be told how to be.</summary>
+        public abstract bool IsConfigured { get; }
 
         /// <summary>Where the top left of its window geometry is on the output.</summary>
         public abstract SKPointI Position { get; }
 
         /// <summary>Where the top left of its surface is on the output.</summary>
-        public SKPointI Origin => new (Position.X - ShellSurface.Geometry.Left, Position.Y - ShellSurface.Geometry.Top);
+        public SKPointI Origin => new (Position.X - Geometry.Left, Position.Y - Geometry.Top);
 
         /// <summary>Its popups that are on screen.</summary>
         public List<Popup> Children { get; } = new ();
@@ -92,12 +102,8 @@ namespace Majorsilence.Compositor
             Surface.Draw (canvas, Origin.X, Origin.Y);
         }
 
-        /// <summary>Sends the role's configure events, then <c>xdg_surface.configure</c>.</summary>
-        public void Configure ()
-        {
-            ConfigureRole ();
-            ShellSurface.SendConfigure ();
-        }
+        /// <summary>Tells the client the size and state it is to be in.</summary>
+        public virtual void Configure () => ConfigureRole ();
 
         /// <summary>Takes it off screen, with everything that hangs from it.</summary>
         public void Unmap ()
@@ -116,7 +122,7 @@ namespace Majorsilence.Compositor
     }
 
     /// <summary>An <c>xdg_surface</c>: the configure handshake, shared by both roles.</summary>
-    internal sealed class ShellSurface : ISurfaceRole
+    internal sealed class ShellSurface : IWindowRole
     {
         private readonly Compositor _compositor;
         private readonly XdgSurface _resource;
@@ -138,7 +144,7 @@ namespace Majorsilence.Compositor
             resource.GetToplevel += created => {
                 if (Claim (created.Destroy))
                     {
-                        var window = new Toplevel (_compositor, this, created);
+                        var window = new XdgWindow (_compositor, this, created);
                         Attach (window, created);
                         _compositor.Register (created, window);
                     }

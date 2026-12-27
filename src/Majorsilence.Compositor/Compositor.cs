@@ -353,7 +353,7 @@ namespace Majorsilence.Compositor
         }
 
         private void BindDecorations (ZxdgDecorationManagerV1 manager)
-            => manager.GetToplevelDecoration += (decoration, toplevel) => _windows.GetValueOrDefault (toplevel)?.Decorate (decoration);
+            => manager.GetToplevelDecoration += (decoration, toplevel) => (_windows.GetValueOrDefault (toplevel) as XdgWindow)?.Decorate (decoration);
 
         private void BindSubcompositor (WlSubcompositor subcompositor)
         {

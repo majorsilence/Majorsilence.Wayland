@@ -177,7 +177,7 @@ namespace Majorsilence.Compositor
             var edges = XdgToplevelResizeEdge.None;
             if (button == right) {
                 // By the corner nearest the pointer.
-                var geometry = window.ShellSurface.Geometry;
+                var geometry = window.Geometry;
                 var horizontal = x < window.Position.X + geometry.Width / 2 ? XdgToplevelResizeEdge.Left : XdgToplevelResizeEdge.Right;
                 var vertical = y < window.Position.Y + geometry.Height / 2 ? XdgToplevelResizeEdge.Top : XdgToplevelResizeEdge.Bottom;
                 edges = (XdgToplevelResizeEdge) ((uint) horizontal | (uint) vertical);
