@@ -94,6 +94,9 @@ namespace Majorsilence.Compositor
             (x, y) = Constrain (x, y);
             var held = _constraint?.Locked is not null;
             (_x, _y) = (x, y);
+            // The magnified part follows.
+            if (_compositor.Zoom > 1)
+                _compositor.ScheduleFrame ();
             if (_compositor.Clipboard.Dragging) {
                 Refresh ();
                 _compositor.Clipboard.DragMoved (Time);

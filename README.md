@@ -148,7 +148,11 @@ The settings window (`Super+,`) also sets how large everything is drawn, when th
 the pointer's speed, tapping and scrolling, and the keyboard's layouts. What you change there takes the place of
 the options the session was started with; what you leave alone keeps to them.
 
-## Screen reader
+## Accessibility
+
+`Super+=` and `Super+-` magnify the screen about the pointer. Sticky keys, and a larger size for everything, are
+in the settings. `Super+Alt+S` turns the screen reader on and off.
+
 
 The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus
 (`org.freedesktop.a11y.KeyboardMonitor`, as GNOME does). Start it with `orca`. It hears nothing while the screen

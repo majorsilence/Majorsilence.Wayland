@@ -86,6 +86,8 @@ namespace Majorsilence.Shell
                         settings = settings.With (p => p with { BlankAfter = Math.Min (blank, 1440) });
                     else if (name == "screen.lock-after" && Number (out var locking))
                         settings = settings.With (p => p with { LockAfter = Math.Min (locking, 1440) });
+                    else if (name == "keyboard.sticky-keys" && bool.TryParse (value, out var sticky))
+                        settings = settings.With (p => p with { StickyKeys = sticky });
                     else if (name == "calendar")
                         settings = settings with { Calendar = value };
                     else if (name.StartsWith ("shortcut.", StringComparison.Ordinal)
@@ -136,6 +138,7 @@ namespace Majorsilence.Shell
             Chosen ("screen.scale", Preferences.Scale);
             Chosen ("screen.blank-after", Preferences.BlankAfter);
             Chosen ("screen.lock-after", Preferences.LockAfter);
+            Switch ("keyboard.sticky-keys", Preferences.StickyKeys);
             // Every one, so that one taken away stays away.
             lines.AddRange (Shortcuts.Listed.Select (s => $"shortcut.{s.ToString ().ToLowerInvariant ()} = {(Keys.TryGetValue (s, out var c) ? c : string.Empty)}"));
             Directory.CreateDirectory (System.IO.Path.GetDirectoryName (path)!);

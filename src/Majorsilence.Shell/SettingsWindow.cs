@@ -238,6 +238,9 @@ namespace Majorsilence.Shell
                 top += 20;
             }
 
+            if (_machine.StickyKeys is not null)
+                OnOff ("sticky", "Sticky keys", p => p.StickyKeys, (p, on) => p with { StickyKeys = on });
+
             _showMachine = chosen => {
                 foreach (var show in shows)
                     show (chosen.Over (_machine));

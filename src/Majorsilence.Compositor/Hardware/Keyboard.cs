@@ -18,6 +18,7 @@ namespace Majorsilence.Compositor.Hardware
 
         private readonly Seat _seat;
         private readonly HashSet<uint> _swallowed = new ();
+        private readonly StickyKeys _sticky = new ();
         private nint _context, _keymap, _state;
         private (uint, uint, uint, uint) _sent;
 
@@ -61,8 +62,17 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>Ctrl+Alt+F1 and its neighbours, with the number of the console asked for.</summary>
         public event Action<uint>? SwitchRequested;
 
+        /// <summary>Modifiers tapped by themselves stay down for the next key.</summary>
+        public bool Sticky { set => _sticky.Enabled = value; }
+
         /// <summary>A key, by its Linux input event code.</summary>
         public void Key (uint code, bool pressed)
+        {
+            foreach (var (heard, down) in _sticky.Take (code, pressed))
+                Deliver (heard, down);
+        }
+
+        private void Deliver (uint code, bool pressed)
         {
             if (pressed) {
                 var symbol = xkb_state_key_get_one_sym (_state, code + Offset);

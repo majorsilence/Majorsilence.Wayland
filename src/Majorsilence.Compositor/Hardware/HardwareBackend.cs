@@ -69,7 +69,7 @@ namespace Majorsilence.Compositor.Hardware
                 Machine = new Preferences {
                     Layout = layout, Tap = settings.Tap, NaturalScroll = settings.NaturalScroll,
                     Speed = (int) Math.Round ((settings.Speed ?? 0) * Preferences.FastestPointer),
-                    Scale = (int) Math.Round (scale * 100)
+                    Scale = (int) Math.Round (scale * 100), StickyKeys = false
                 };
                 var (asStarted, inForce) = (settings, Machine);
                 _apply = wanted => {
@@ -99,6 +99,7 @@ namespace Majorsilence.Compositor.Hardware
                         input.Resize (Compositor.Output.Width, Compositor.Output.Height);
                     }
 
+                    keyboard.Sticky = wanted.StickyKeys == true;
                     inForce = wanted;
                 };
                 void Rescan ()

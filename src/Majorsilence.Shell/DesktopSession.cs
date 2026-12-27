@@ -110,6 +110,10 @@ namespace Majorsilence.Shell
             if (windows is not null) {
                 // Heard on the compositor's thread.
                 var backend = Platform.Backend;
+                var reader = new ScreenReader (start => {
+                    start.Environment["WAYLAND_DISPLAY"] = display;
+                    return Process.Start (start);
+                });
                 windows.Asked += does => backend.Post (() => {
                     switch (does) {
                         case Shortcut.Launcher:
@@ -120,6 +124,9 @@ namespace Majorsilence.Shell
                             break;
                         case Shortcut.Calendar:
                             OpenCalendar ();
+                            break;
+                        case Shortcut.ScreenReader:
+                            reader.Toggle ();
                             break;
                         case Shortcut.Lock:
                             lockScreen?.Invoke ();

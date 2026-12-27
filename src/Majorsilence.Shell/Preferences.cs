@@ -28,6 +28,9 @@ namespace Majorsilence.Shell
         /// <summary>Minutes left alone before the screen locks; 0 for never.</summary>
         public int? LockAfter { get; init; }
 
+        /// <summary>Modifier keys may be pressed one after another.</summary>
+        public bool? StickyKeys { get; init; }
+
         /// <summary>These, with <paramref name="otherwise"/> where nothing is chosen.</summary>
         public Preferences Over (Preferences otherwise) => new () {
             Layout = Layout ?? otherwise.Layout,
@@ -36,7 +39,8 @@ namespace Majorsilence.Shell
             Speed = Speed ?? otherwise.Speed,
             Scale = Scale ?? otherwise.Scale,
             BlankAfter = BlankAfter ?? otherwise.BlankAfter,
-            LockAfter = LockAfter ?? otherwise.LockAfter
+            LockAfter = LockAfter ?? otherwise.LockAfter,
+            StickyKeys = StickyKeys ?? otherwise.StickyKeys
         };
     }
 }

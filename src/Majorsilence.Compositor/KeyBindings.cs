@@ -149,6 +149,12 @@ namespace Majorsilence.Compositor
                     if (window is not null)
                         compositor.Minimize (window);
                     return true;
+                case Shortcut.ZoomIn:
+                    compositor.Magnify (1);
+                    return true;
+                case Shortcut.ZoomOut:
+                    compositor.Magnify (-1);
+                    return true;
                 case Shortcut.Maximize:
                     window?.ToggleMaximized ();
                     return true;
