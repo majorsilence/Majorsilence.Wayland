@@ -32,7 +32,7 @@ namespace Majorsilence.Shell
             // The window in front is marked under its name.
             if (CssClass.Contains ("chip", StringComparison.Ordinal) && CssClass.Contains ("current", StringComparison.Ordinal)) {
                 using var mark = new SolidBrush (Color.FromArgb (0x6f, 0xd3, 0xc1));
-                Shapes.FillRounded (graphics, mark, (Width - 18) / 2f, Height - 4, 18, 3, 1.5f);
+                Shapes.FillRounded (graphics, mark, (Width - 12) / 2f, Height - 3, 12, 3, 1.5f);
             }
 
             if (Glyph != Glyph.None) {

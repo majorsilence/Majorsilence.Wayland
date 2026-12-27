@@ -3,22 +3,24 @@ using Majorsilence.Forms.Backends;
 
 namespace Majorsilence.Shell
 {
-    /// <summary>The panel's middle: a button for each workspace, then one for each window.</summary>
+    /// <summary>The panel's middle: a button for each workspace, then a dock of the open windows.</summary>
     internal sealed class TaskList : Panel
     {
-        private const int WorkspaceWidth = 24, WindowWidth = 200, Gap = 4, Space = 10;
+        private const int WorkspaceWidth = 24, Gap = 4, Space = 10;
         // These are always offered; a higher one only while it is in use.
         private const int Offered = 4;
 
         private readonly IWindowList _windows;
+        private readonly AppIcons _icons;
         private WindowList? _shown;
         private volatile bool _detached;
         private readonly bool _column;
 
-        /// <param name="column">Down a panel at the side, where a window has room for its initial only.</param>
-        public TaskList (IWindowList windows, bool column = false)
+        /// <param name="column">Down a panel at the side.</param>
+        public TaskList (IWindowList windows, AppIcons icons, bool column = false)
         {
             _column = column;
+            _icons = icons;
             _windows = windows;
             SizeChanged += (_, _) => Arrange ();
             windows.Changed += OnChanged;
@@ -30,6 +32,9 @@ namespace Majorsilence.Shell
 
         /// <summary>The buttons of the open windows, by <see cref="OpenWindow.Id"/>.</summary>
         public Dictionary<int, Button> Windows { get; } = new ();
+
+        /// <summary>The pointer came over a window's icon, or with null left the one it was on.</summary>
+        public event Action<DockButton?>? Hovered;
 
         /// <summary>Stops listening to the compositor.</summary>
         public void Detach ()
@@ -51,6 +56,8 @@ namespace Majorsilence.Shell
                 return;
 
             _shown = list;
+            // What was under the pointer is about to go.
+            Hovered?.Invoke (null);
             foreach (var button in Workspaces.Values.Concat (Windows.Values).ToArray ()) {
                 Controls.Remove (button);
                 button.Dispose ();
@@ -75,14 +82,16 @@ namespace Majorsilence.Shell
             }
 
             foreach (var window in list.Windows) {
-                var button = Add (Verbatim (_column && window.Title.Length > 0 ? window.Title[..1] : window.Title), "chip");
+                var app = _icons.Find (window.AppId);
+                // Our own settings window has no application's icon: it has the gear.
+                var ours = window.Title == "Settings" && app.Icon is null;
+                var button = new DockButton (window, ours ? new AppIcons.App ("Settings", null) : app, ours ? Glyph.Settings : Glyph.None);
+                button.Hover += over => Hovered?.Invoke (over ? button : null);
+                Controls.Add (button);
                 if (window.Active)
                     button.StyleClasses.Add ("current");
                 if (window.Urgent)
                     button.StyleClasses.Add ("calling");
-                // Dimmed: it is open, but nowhere to be seen.
-                if (window.Minimized)
-                    button.StyleClasses.Add ("away");
                 button.Click += (_, _) => _windows.Activate (window.Id);
                 Windows[window.Id] = button;
             }
@@ -118,11 +127,11 @@ namespace Majorsilence.Shell
                 return;
 
             x += Space;
-            // Sharing what is left, so that none goes off the end.
-            var width = Math.Clamp ((Width - x) / Windows.Count - Gap, 1, WindowWidth);
+            // Square, and smaller if that is what it takes for none to go off the end.
+            var side = Math.Clamp ((Width - x) / Windows.Count - Gap, 1, Height);
             foreach (var (_, button) in Windows.OrderBy (w => w.Key)) {
-                button.SetBounds (x, 0, width, Height);
-                x += width + Gap;
+                button.SetBounds (x, (Height - side) / 2, side, side);
+                x += side + Gap;
             }
         }
 
@@ -140,7 +149,7 @@ namespace Majorsilence.Shell
             y += Space;
             var height = Math.Clamp ((Height - y) / Windows.Count - Gap, 1, Width);
             foreach (var (_, button) in Windows.OrderBy (w => w.Key)) {
-                button.SetBounds (0, y, Width, height);
+                button.SetBounds ((Width - height) / 2, y, height, height);
                 y += height + Gap;
             }
         }

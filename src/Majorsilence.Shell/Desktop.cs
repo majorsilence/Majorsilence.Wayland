@@ -28,6 +28,7 @@ namespace Majorsilence.Shell
         private readonly IWindowList? _windows;
         private readonly Func<string?>? _battery;
         private readonly ITray? _tray;
+        private readonly AppIcons _icons;
         private readonly Action? _calendar;
         private readonly Action<Settings>? _save;
         private Action? _onTray;
@@ -46,7 +47,7 @@ namespace Majorsilence.Shell
         /// <param name="save">Keeps what is changed in the settings; without it they are not offered.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
-            ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null)
+            ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null)
         {
             Look.Apply ();
             _battery = battery;
@@ -54,6 +55,7 @@ namespace Majorsilence.Shell
             _tray = tray;
             _calendar = calendar;
             Settings = settings ?? new Settings ();
+            _icons = icons ?? new AppIcons (DesktopEntry.Folders ().ToArray ());
             _save = save;
             _session = session ?? new SessionActions ();
             if (save is not null)
@@ -113,6 +115,7 @@ namespace Majorsilence.Shell
 
         public void ToggleLauncher ()
         {
+            Tip?.Close ();
             if (Launcher is { } open) {
                 open.Close ();
                 return;
@@ -139,6 +142,7 @@ namespace Majorsilence.Shell
 
         public void ToggleMenu ()
         {
+            Tip?.Close ();
             if (Menu is { } open) {
                 open.Close ();
                 return;
@@ -223,6 +227,37 @@ namespace Majorsilence.Shell
             return Settings.Position == PanelPosition.Top
                 ? (Edges.Top | Edges.Right, new Margins (Left: 0, Top: Edge, Right: beside, Bottom: 0))
                 : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: beside, Bottom: Edge));
+        }
+
+        /// <summary>The bubble over the dock, while there is one.</summary>
+        public DockTip? Tip { get; private set; }
+
+        // Says what is under the pointer, beside the panel and level with it.
+        private void Explain (DockButton? button)
+        {
+            Tip?.Close ();
+            if (button is null || Launcher is not null || Menu is not null || TrayMenu is not null)
+                return;
+
+            var tip = new DockTip (button.Application, button.Window.Title);
+            var panel = Panel.ClientSize;
+            var (x, y) = (Tasks!.Left + button.Left + button.Width / 2, Tasks.Top + button.Top + button.Height / 2);
+            var along = Sideways
+                ? Math.Clamp (y - tip.Height / 2 + Margin_, Edge, Math.Max (Edge, panel.Height - tip.Height - Edge))
+                : Math.Clamp (x - tip.Width / 2 + Margin_, Edge, Math.Max (Edge, panel.Width - tip.Width - Edge));
+            var (anchor, margin) = Settings.Position switch {
+                PanelPosition.Bottom => (Edges.Bottom | Edges.Left, new Margins (Left: along, Top: 0, Right: 0, Bottom: Edge)),
+                PanelPosition.Left => (Edges.Top | Edges.Left, new Margins (Left: Edge, Top: along, Right: 0, Bottom: 0)),
+                PanelPosition.Right => (Edges.Top | Edges.Right, new Margins (Left: 0, Top: along, Right: Edge, Bottom: 0)),
+                _ => (Edges.Top | Edges.Left, new Margins (Left: along, Top: Edge, Right: 0, Bottom: 0))
+            };
+            WaylandApplication.ShowAsLayer (tip, new LayerOptions { Name = "tip", Layer = Layer.Overlay, Anchor = anchor, Margin = margin });
+            tip.FormClosed += (_, _) => {
+                if (Tip == tip)
+                    Tip = null;
+            };
+            Tip = tip;
+            tip.Show ();
         }
 
         /// <summary>Opens the settings window, or brings it forward.</summary>
@@ -367,7 +402,8 @@ namespace Majorsilence.Shell
             surface.Controls.Add (applications);
             Tasks = null;
             if (_windows is { } windows) {
-                Tasks = new TaskList (windows, sideways);
+                Tasks = new TaskList (windows, _icons, sideways);
+                Tasks.Hovered += Explain;
                 surface.Controls.Add (Tasks);
             }
 
@@ -463,6 +499,7 @@ namespace Majorsilence.Shell
         {
             if (_tray is not null)
                 _tray.Changed -= _onTray;
+            Tip?.Dispose ();
             SettingsOpen?.Dispose ();
             TrayMenu?.Dispose ();
             Menu?.Dispose ();

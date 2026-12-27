@@ -251,7 +251,7 @@ namespace Majorsilence.Shell
         // By name where the themes have it, else the pixels sent: the size nearest above what is wanted.
         private static SKBitmap? Picture (Dictionary<string, VariantValue> values, string name, string pixmaps, string folder)
         {
-            if (name.Length > 0 && IconTheme.Find (name, folder) is { } path && SKBitmap.Decode (path) is { } loaded)
+            if (name.Length > 0 && IconTheme.Find (name, folder) is { } path && IconPictures.Load (path) is { } loaded)
                 return loaded;
 
             if (!values.TryGetValue (pixmaps, out var all) || all.Type != VariantValueType.Array)
