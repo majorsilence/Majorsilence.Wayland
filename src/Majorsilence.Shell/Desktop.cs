@@ -214,15 +214,15 @@ namespace Majorsilence.Shell
                 var below = size.Height - (Tray!.Top + button.Bottom) + Margin_;
                 below = Math.Clamp (below, Edge, Math.Max (Edge, size.Height - menu.Height - Edge));
                 return Settings.Position == PanelPosition.Left
-                    ? (Edges.Bottom | Edges.Left, new Margins (0, 0, below, Edge))
-                    : (Edges.Bottom | Edges.Right, new Margins (0, Edge, below, 0));
+                    ? (Edges.Bottom | Edges.Left, new Margins (Left: Edge, Top: 0, Right: 0, Bottom: below))
+                    : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: Edge, Bottom: below));
             }
 
             var beside = size.Width - (Tray!.Left + button.Right) + Margin_;
             beside = Math.Clamp (beside, Edge, Math.Max (Edge, size.Width - TrayMenu.Width_ - Edge));
             return Settings.Position == PanelPosition.Top
-                ? (Edges.Top | Edges.Right, new Margins (Edge, beside, 0, 0))
-                : (Edges.Bottom | Edges.Right, new Margins (0, beside, Edge, 0));
+                ? (Edges.Top | Edges.Right, new Margins (Left: 0, Top: Edge, Right: beside, Bottom: 0))
+                : (Edges.Bottom | Edges.Right, new Margins (Left: 0, Top: 0, Right: beside, Bottom: Edge));
         }
 
         /// <summary>Opens the settings window, or brings it forward.</summary>

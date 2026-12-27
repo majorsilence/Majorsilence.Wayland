@@ -9,6 +9,9 @@ namespace Majorsilence.Compositor
         private readonly List<LayerSurface> _layers = new ();
         private LayerSurface? _focusedLayer;
 
+        /// <summary>The panels, menus and the like, oldest first.</summary>
+        public IReadOnlyList<LayerSurface> Layers => _layers;
+
         /// <summary>The part of the output that panels have not reserved: where windows go.</summary>
         public SKRectI WorkArea { get; private set; }
 
