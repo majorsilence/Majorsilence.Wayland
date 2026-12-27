@@ -7,10 +7,16 @@ namespace Majorsilence.Compositor.XWayland
     {
         private readonly XSurface _x;
         private SKRectI _sent;
+        // Fills the screen because it took the screen's size for itself, not because it asked to.
+        private bool _filled;
 
-        public X11Window (Compositor compositor, XSurface x) : base (compositor)
+        public X11Window (Compositor compositor, XSurface x, bool fullscreen, bool maximized) : base (compositor)
         {
             _x = x;
+            // What the program set before the window was shown.
+            _filled = !fullscreen && Covers (x.Box);
+            _fullscreen = fullscreen || _filled;
+            _maximized = maximized;
             // Where it asked to be, if it asked for anywhere in particular.
             if (x.Box.Left > 0 || x.Box.Top > 0)
                 MoveTo (x.Box.Location);
@@ -41,6 +47,7 @@ namespace Majorsilence.Compositor.XWayland
         /// <summary>The program asks to fill the screen, or to stop.</summary>
         public void SetFullscreen (bool value)
         {
+            _filled = false;
             if (value != _fullscreen)
                 Change (ref _fullscreen, value);
         }
@@ -56,6 +63,18 @@ namespace Majorsilence.Compositor.XWayland
         /// <summary>The program asks for a size, or a place, of its own.</summary>
         public void Requested (SKRectI box, bool moves)
         {
+            if (Covers (box) && !IsFullscreen) {
+                _filled = true;
+                Change (ref _fullscreen, true);
+                return;
+            }
+
+            // Back to a window of its own size.
+            if (_filled && !Covers (box)) {
+                _filled = false;
+                _fullscreen = false;
+            }
+
             if (!IsTiled && !IsFullscreen) {
                 if (moves)
                     MoveTo (box.Location);
@@ -67,6 +86,10 @@ namespace Majorsilence.Compositor.XWayland
                 Send (_sent, always: true);
             }
         }
+
+        // How games, under Wine above all, go full screen without a word: no frame, and the screen's size.
+        private bool Covers (SKRectI box)
+            => !_x.WantsFrame && box.Width >= _compositor.Output.Width && box.Height >= _compositor.Output.Height;
 
         protected override void ConfigureRole ()
         {
