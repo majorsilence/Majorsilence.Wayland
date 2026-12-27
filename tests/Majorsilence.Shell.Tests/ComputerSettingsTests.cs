@@ -51,6 +51,8 @@ namespace Majorsilence.Shell.Tests
 
                 desktop.OpenSettings ();
                 var window = desktop.SettingsOpen!;
+                // Nothing is cut off at the foot, though the title bar takes some of the window's height.
+                Assert.All (window.Controls.Cast<Control> (), c => Assert.True (c.Bottom <= window.ClientSize.Height, $"{c.Text} ends at {c.Bottom}"));
                 void Press (string key) => ((Button) window.Devices[key]).PerformClick ();
 
                 Press ("scale.more");

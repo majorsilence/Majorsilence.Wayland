@@ -31,9 +31,11 @@ namespace Majorsilence.Shell
             var card = new Panel ();
             card.StyleClasses.Add ("card");
             card.SetBounds (0, 0, 360, 440);
-            Search = new TextBox { Placeholder = "Search applications", Padding = new Padding (12, 0, 12, 0) };
+            Search = new TextBox {
+                Placeholder = "Search applications", AccessibleName = "Search applications", Padding = new Padding (12, 0, 12, 0)
+            };
             Search.SetBounds (12, 12, 336, 34);
-            List = new ListBox { ItemHeight = 40, DrawMode = DrawMode.OwnerDrawFixed };
+            List = new ListBox { ItemHeight = 40, DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = "Applications" };
             List.DrawItem += DrawApplication;
             List.SetBounds (8, 56, 344, 374);
             card.Controls.Add (List);

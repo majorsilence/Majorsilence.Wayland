@@ -107,6 +107,8 @@ namespace Majorsilence.Shell
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
                 controls: new SystemControls (), more: More);
             shown = desktop;
+            // So that a screen reader can say what is on the panel and in the menus.
+            using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Desktop");
             if (windows is not null) {
                 // Heard on the compositor's thread.
                 var backend = Platform.Backend;
@@ -196,6 +198,8 @@ namespace Majorsilence.Shell
             try {
                 HarfBuzz.BindToItself ();
                 WaylandApplication.Use ();
+                // It says what is asked for, never what is typed.
+                using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Lock screen");
                 var (user, service) = (Environment.UserName, Pam.DefaultService);
                 if (Locker.Run (password => Task.Run (() => Pam.Check (service, user, password))))
                     return true;

@@ -14,6 +14,7 @@ namespace Majorsilence.Shell
         {
             Window = window;
             Application = app.Name;
+            AccessibleName = app.Name.Length > 0 && app.Name != window.Title ? $"{app.Name}, {window.Title}" : window.Title;
             StyleClasses.Add ("chip");
             StyleClasses.Add ("app");
             if (glyph != Glyph.None)

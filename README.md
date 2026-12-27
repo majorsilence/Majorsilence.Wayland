@@ -151,12 +151,13 @@ the options the session was started with; what you leave alone keeps to them.
 ## Accessibility
 
 `Super+=` and `Super+-` magnify the screen about the pointer. Sticky keys, and a larger size for everything, are
-in the settings. `Super+Alt+S` turns the screen reader on and off.
+in the settings. `Super+Alt+S` turns the screen reader on and off. The panel, menus, settings and password
+boxes describe themselves to it (AT-SPI); what is typed where there is a password is never described.
 
 
 The screen reader Orca can use its keyboard commands: the compositor offers it the keyboard over D-Bus
 (`org.freedesktop.a11y.KeyboardMonitor`, as GNOME does). Start it with `orca`. It hears nothing while the screen
-is locked. The panel and its menus do not yet describe themselves to it.
+is locked.
 
 ## Starting it from the login screen
 
