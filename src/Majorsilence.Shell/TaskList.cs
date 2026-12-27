@@ -36,6 +36,9 @@ namespace Majorsilence.Shell
         /// <summary>The pointer came over a window's icon, or with null left the one it was on.</summary>
         public event Action<DockButton?>? Hovered;
 
+        /// <summary>A window's icon was pressed with the right button.</summary>
+        public event Action<DockButton>? MenuWanted;
+
         /// <summary>Stops listening to the compositor.</summary>
         public void Detach ()
         {
@@ -93,6 +96,7 @@ namespace Majorsilence.Shell
                 if (window.Urgent)
                     button.StyleClasses.Add ("calling");
                 button.Click += (_, _) => _windows.Activate (window.Id);
+                button.MenuWanted += () => MenuWanted?.Invoke (button);
                 Windows[window.Id] = button;
             }
 

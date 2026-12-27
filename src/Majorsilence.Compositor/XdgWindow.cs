@@ -57,6 +57,8 @@ namespace Majorsilence.Compositor
 
         public override void Close () => _resource.Close ();
 
+        public override int ProcessId => _resource.Client.ProcessId;
+
         /// <summary>The client wants to hear about decorations.</summary>
         public void Decorate (ZxdgToplevelDecorationV1 decoration)
         {

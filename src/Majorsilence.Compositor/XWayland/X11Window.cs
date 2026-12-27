@@ -38,6 +38,11 @@ namespace Majorsilence.Compositor.XWayland
 
         public override void Close () => _x.Manager.Close (_x);
 
+        // Its own word: the connection to us is the X server's.
+        public override int ProcessId => _x.Manager.ProcessOf (_x);
+
+        public override void Disconnect () => _x.Manager.Kill (_x);
+
         /// <summary>The program asks to fill the screen, or to stop.</summary>
         public void SetFullscreen (bool value)
         {

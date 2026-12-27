@@ -126,6 +126,9 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   names others, such as `us,de`, switched with Super+Space. Also `--keyboard-variant`, `--keyboard-options`,
   `--natural-scroll`, `--no-tap` and `--pointer-speed`. These apply on hardware.
 
+Right-clicking a window's icon in the panel offers to minimize, close or force close it, and a tray icon's
+menu ends with the same two ways of closing its program. Forcing loses whatever was not saved, and asks first.
+
 ## Snapping windows
 
 Drag a window by its title bar to the side of the screen for half of it, into a corner for a quarter, or to

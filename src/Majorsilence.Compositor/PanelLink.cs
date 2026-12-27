@@ -59,6 +59,31 @@ namespace Majorsilence.Compositor
                 _compositor.Activate (window);
         });
 
+        public void Minimize (int id) => Ask (() => {
+            if (_compositor.IsLocked || _compositor.Toplevels.Find (w => w.Id == id) is not { } window)
+                return;
+
+            _compositor.DismissGrab ();
+            if (window.Minimized)
+                _compositor.Activate (window);
+            else
+                _compositor.Minimize (window);
+        });
+
+        public void Close (int id, bool force) => Ask (() => {
+            if (_compositor.IsLocked || _compositor.Toplevels.Find (w => w.Id == id) is not { } window)
+                return;
+
+            _compositor.DismissGrab ();
+            // A window of this program's cannot be ended without ending the desktop with it.
+            if (force && window.ProcessId > 1 && window.ProcessId != Environment.ProcessId) {
+                Processes.End (window.ProcessId, force: true);
+                window.Disconnect ();
+            } else {
+                window.Close ();
+            }
+        });
+
         public void SwitchWorkspace (int workspace) => Ask (() => {
             if (!_compositor.IsLocked)
                 _compositor.SwitchWorkspace (workspace);

@@ -176,6 +176,14 @@ namespace Majorsilence.Compositor
         /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>
         public abstract void Close ();
 
+        /// <summary>The process the window belongs to; 0 if it does not say.</summary>
+        public abstract int ProcessId { get; }
+
+        /// <summary>Takes its connection away, for one that is being ended and may not go by itself.</summary>
+        public virtual void Disconnect ()
+        {
+        }
+
         public void ToggleMaximized ()
         {
             // From a snapped place, the whole screen.

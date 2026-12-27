@@ -35,6 +35,28 @@ namespace Majorsilence.Shell
         /// <summary>The application's name, or empty if it is not known.</summary>
         public string Application { get; }
 
+        /// <summary>It was pressed with the right button.</summary>
+        public event Action? MenuWanted;
+
+        // The button last let go on it: a press with the right one is a click to the toolkit too.
+        private MouseButtons _with = MouseButtons.Left;
+
+        protected override void OnMouseUp (MouseEventArgs e)
+        {
+            _with = e.Button;
+            base.OnMouseUp (e);
+        }
+
+        protected override void OnClick (EventArgs e)
+        {
+            var with = _with;
+            _with = MouseButtons.Left;
+            if (with == MouseButtons.Right)
+                MenuWanted?.Invoke ();
+            else
+                base.OnClick (e);
+        }
+
         /// <summary>The pointer came over it, or with false left it.</summary>
         public event Action<bool>? Hover;
 

@@ -345,6 +345,15 @@ namespace Majorsilence.Compositor.XWayland
             _x.SetNumbers (window.Id, _x.Atom ("_NET_WM_STATE"), Xcb.AtomAtom, states.ToArray ());
         }
 
+        public int ProcessOf (XSurface window)
+            => _x.Numbers (window.Id, _x.Atom ("_NET_WM_PID")) is [var process, ..] ? (int) process : 0;
+
+        public void Kill (XSurface window)
+        {
+            _x.Kill (window.Id);
+            _x.Flush ();
+        }
+
         public void Close (XSurface window)
         {
             if (window.DeletesWindow)
