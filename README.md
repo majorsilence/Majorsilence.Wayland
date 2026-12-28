@@ -159,6 +159,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   Super+Shift+Escape takes the shortcuts back.
 - **Touchpad:** pinching zooms where an application supports it, and a three-finger swipe to the side changes
   workspace.
+- **Copy and paste:** what is copied stays when the program it came from is closed (text, links, files and pictures,
+  up to 16 MB). What password managers mark as secret goes with them.
 - **Helpers from elsewhere:** `swayidle`, night lights such as `wlsunset` and `gammastep`, and clipboard history
   tools that speak `ext-data-control` work with it.
 - **Print Screen** saves the screen to `Pictures/Screenshots`; with Alt, only the active window. With Shift the screen

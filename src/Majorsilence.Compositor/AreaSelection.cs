@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 using SkiaSharp;
 
 namespace Majorsilence.Compositor
@@ -84,19 +82,7 @@ namespace Majorsilence.Compositor
         private void Copy (SKBitmap picture)
         {
             using var encoded = picture.Encode (SKEncodedImageFormat.Png, 100);
-            var bytes = encoded.ToArray ();
-            Clipboard.Set (new Offering (bytes, ["image/png"], (type, descriptor) => {
-                var mine = Duplicate (descriptor);
-                // Off this thread: whoever is pasting may be slow to read.
-                _ = Task.Run (() => {
-                    try {
-                        using var stream = new FileStream (new SafeFileHandle (mine, ownsHandle: true), FileAccess.Write, 1);
-                        stream.Write (bytes);
-                    } catch (IOException) {
-                        // It stopped reading.
-                    }
-                });
-            }, static () => { }));
+            Clipboard.Set (Offering.Of (new () { ["image/png"] = encoded.ToArray () }));
         }
 
         private void DrawArea (SKCanvas canvas)
@@ -117,9 +103,6 @@ namespace Majorsilence.Compositor
             using var edge = new SKPaint { Color = SKColors.White, IsStroke = true, StrokeWidth = 1 };
             canvas.DrawRect (chosen, edge);
         }
-
-        [LibraryImport ("libc", EntryPoint = "dup")]
-        private static partial int Duplicate (int descriptor);
 
         private sealed class Area (SKBitmap picture, Action<SKBitmap> taken) : IDisposable
         {

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Drawing;
 using Majorsilence.Wayland;
@@ -289,6 +290,57 @@ namespace Majorsilence.Compositor.Tests
             Until (() => text.IsCompleted);
             Assert.Equal ("kept", Read (text));
         }
+
+        [Fact]
+        public void WhatWasCopiedOutlivesTheProgramThatCopiedItUnlessItIsAPassword ()
+        {
+            var manager = _registry.Bind<ExtDataControlManagerV1> (_names["ext_data_control_manager_v1"], 1);
+            var device = manager.GetDataDevice (_seat);
+
+            ExtDataControlSourceV1 Copy (params string[] types)
+            {
+                var sent = 0;
+                var source = manager.CreateDataSource ();
+                foreach (var type in types)
+                    source.Offer (type);
+                source.Send += (_, fd) => {
+                    using var stream = new FileStream (new SafeFileHandle (fd, ownsHandle: true), FileAccess.Write);
+                    stream.Write ("kept"u8);
+                    sent++;
+                };
+                device.SetSelection (source);
+                // It is asked for at once, with nobody pasting.
+                Until (() => sent > 0 || types.Contains ("x-kde-passwordManagerHint") && Settled ());
+                Settle ();
+                return source;
+
+                bool Settled ()
+                {
+                    Settle ();
+                    return true;
+                }
+            }
+
+            Offering? Selection () => _host.Invoke (() => _host.Compositor.Clipboard.Selection);
+
+            Copy ("text/plain").Destroy ();
+            Settle ();
+            Until (() => Selection () is { Types: ["text/plain"] });
+            using var pipe = new System.IO.Pipes.AnonymousPipeServerStream (System.IO.Pipes.PipeDirection.In);
+            _host.Do (compositor => Offering.Deliver (compositor.Clipboard.Selection, compositor.Clipboard.Selection, "text/plain",
+                Duplicate ((int) pipe.ClientSafePipeHandle.DangerousGetHandle ())));
+            pipe.DisposeLocalCopyOfClientHandle ();
+            var text = Task.Run (() => new StreamReader (pipe).ReadToEnd ());
+            Until (() => text.IsCompleted);
+            Assert.Equal ("kept", Read (text));
+
+            Copy ("text/plain", "x-kde-passwordManagerHint").Destroy ();
+            Settle ();
+            Until (() => Selection () is null);
+        }
+
+        [DllImport ("libc", EntryPoint = "dup")]
+        private static extern int Duplicate (int descriptor);
 
         private static string Read (Task<string> done) => done.GetAwaiter ().GetResult ();
 
