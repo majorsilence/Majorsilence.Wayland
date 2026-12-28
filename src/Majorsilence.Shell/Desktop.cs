@@ -506,7 +506,7 @@ namespace Majorsilence.Shell
 
             var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine,
                 _windows?.CanWarm == true, _power,
-                _windows is null ? null : Wallpapers.Folders ());
+                _windows is null ? null : Wallpapers.Folders (), _windows);
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();

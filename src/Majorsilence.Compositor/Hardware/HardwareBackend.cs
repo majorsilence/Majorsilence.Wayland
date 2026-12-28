@@ -11,7 +11,7 @@ namespace Majorsilence.Compositor.Hardware
     /// A compositor on the machine's own monitor, keyboard and pointer, with no desktop underneath. All of it
     /// runs from the compositor's event loop.
     /// </summary>
-    internal sealed class HardwareBackend : IDisposable
+    internal sealed class HardwareBackend : IScreenModes, IDisposable
     {
         private readonly ISession _session;
         private readonly DrmDisplay _display;
@@ -20,6 +20,7 @@ namespace Majorsilence.Compositor.Hardware
         // Who the play and skip keys are for.
         private MediaPlayers? _players;
         private Action? _woken;
+        private Func<DisplayMode, bool>? _use;
         private Action<Preferences>? _apply;
         private double _scale;
 
@@ -101,6 +102,9 @@ namespace Majorsilence.Compositor.Hardware
                         input.Resize (Compositor.Output.Width, Compositor.Output.Height);
                     }
 
+                    if (wanted.Mode != inForce.Mode && Chosen (wanted.Mode) is { } mode)
+                        Use (mode);
+
                     Compositor.SharpX11 = wanted.SharpX11 ?? true;
                     keyboard.Sticky = wanted.StickyKeys == true;
                     inForce = wanted;
@@ -109,12 +113,35 @@ namespace Majorsilence.Compositor.Hardware
                 {
                     changed = false;
                     _display.Rescan ();
+                    // Back to what was chosen for this monitor, which looking again forgets.
+                    if (Chosen (inForce.Mode) is { } mode)
+                        _display.Use (mode);
+                    Reshow ();
+                    Console.WriteLine (_display.Disconnected ? "No monitor is connected" : $"Now showing on {Description}");
+                    Compositor.ScreenWasChanged ();
+                }
+
+                // The mode saved, if it was chosen for the monitor in use.
+                DisplayMode? Chosen (string? saved)
+                    => saved?.Split (' ') is [var monitor, var mode] && monitor == _display.Name ? DisplayMode.Parse (mode) : null;
+
+                // Everything made to fit the monitor's mode, and put on it.
+                void Reshow ()
+                {
                     Compositor.Output.Describe (_display.Name, _display.Refresh);
                     Compositor.Resize (Logical (_display.Width), Logical (_display.Height), new SKSizeI (_display.Width, _display.Height));
                     input.Resize (Compositor.Output.Width, Compositor.Output.Height);
                     _display.Apply ();
-                    Console.WriteLine (_display.Disconnected ? "No monitor is connected" : $"Now showing on {Description}");
                 }
+
+                _use = mode => {
+                    if (!_display.Use (mode))
+                        return false;
+
+                    Reshow ();
+                    return true;
+                };
+                Compositor.ScreenModes = this;
 
                 hotplug.Changed += () => {
                     if (active)
@@ -169,6 +196,14 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         public Compositor Compositor { get; } = null!;
+
+        public string Name => _display.Name;
+
+        public IReadOnlyList<DisplayMode> Modes => _display.Modes;
+
+        public DisplayMode Mode => _display.Mode;
+
+        public bool Use (DisplayMode mode) => _use?.Invoke (mode) == true;
 
         /// <summary>The keyboard, pointer and screen as they were started with.</summary>
         public Preferences Machine { get; private set; } = new ();

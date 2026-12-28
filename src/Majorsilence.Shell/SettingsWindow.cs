@@ -30,7 +30,7 @@ namespace Majorsilence.Shell
         /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
         public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
             Preferences? machine = null, bool warm = false, IPowerProfiles? power = null,
-            IReadOnlyList<string>? pictureFolders = null)
+            IReadOnlyList<string>? pictureFolders = null, IWindowList? monitor = null)
         {
             _machine = machine ?? new Preferences ();
             Current = settings;
@@ -89,7 +89,7 @@ namespace Majorsilence.Shell
 
             _page = Sheets[SettingsPage.Computer];
             _top = Pad;
-            Computer (warm, power);
+            Computer (warm, power, monitor);
             tallest = Math.Max (tallest, _top);
 
             _page = Sheets[SettingsPage.Shortcuts];
@@ -288,6 +288,71 @@ namespace Majorsilence.Shell
             Turn (0);
         }
 
+        // Stepped through, then tried, and kept only by saying so from the picture it makes.
+        private void Resolution (IWindowList monitor)
+        {
+            // The one stepped to, until it is tried.
+            DisplayMode? wanted = null;
+            Caption ("Resolution");
+            var less = Choice ("−", Label_, 36);
+            var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
+            value.SetBounds (Label_ + 40, _top, 140, Row - 6);
+            _page.Controls.Add (value);
+            var more = Choice ("+", Label_ + 184, 36);
+            var apply = Choice (string.Empty, Label_ + 228, 72);
+            _top += Row;
+            (Devices["mode"], Devices["mode.less"], Devices["mode.more"], Devices["mode.apply"]) = (value, less, more, apply);
+
+            void Say ()
+            {
+                if (monitor.Screen is not { } screen)
+                    return;
+
+                var shown = wanted ?? screen.Mode;
+                value.Text = $"{shown.Width}×{shown.Height}  {shown.Refresh} Hz";
+                apply.Visible = screen.Trying || shown != screen.Mode;
+                apply.Text = screen.Trying ? "Keep" : "Try";
+                apply.AccessibleName = screen.Trying ? "Keep this resolution, or it goes back" : $"Try {value.Text}";
+                less.AccessibleName = $"Resolution, smaller, now {value.Text}";
+                more.AccessibleName = $"Resolution, larger, now {value.Text}";
+            }
+
+            // The list has the largest first.
+            void Step (int way)
+            {
+                if (monitor.Screen is not { Trying: false } screen)
+                    return;
+
+                var at = Math.Max (0, screen.Modes.ToList ().IndexOf (wanted ?? screen.Mode));
+                wanted = screen.Modes[Math.Clamp (at - way, 0, screen.Modes.Count - 1)];
+                Say ();
+            }
+
+            less.Click += (_, _) => Step (-1);
+            more.Click += (_, _) => Step (1);
+            apply.Click += (_, _) => {
+                if (monitor.Screen is not { } screen)
+                    return;
+
+                if (screen.Trying) {
+                    Change (Current with { Preferences = Current.Preferences with { Mode = $"{screen.Name} {screen.Mode}" } });
+                    monitor.KeepMode ();
+                } else if (wanted is { } mode) {
+                    wanted = null;
+                    monitor.TryMode (mode);
+                }
+            };
+
+            var here = Majorsilence.Forms.Backends.Platform.Backend;
+            void Heard () => here.Post (() => {
+                if (!IsDisposed)
+                    Say ();
+            });
+            monitor.ScreenChanged += Heard;
+            FormClosed += (_, _) => monitor.ScreenChanged -= Heard;
+            _shows.Add (_ => Say ());
+        }
+
         // What is on or off in the settings themselves.
         private void Switch (string key, string name, Func<Settings, bool> read, Func<Settings, bool, Settings> write)
         {
@@ -319,7 +384,7 @@ namespace Majorsilence.Shell
         }
 
         // What this computer can change.
-        private void Computer (bool warm, IPowerProfiles? power)
+        private void Computer (bool warm, IPowerProfiles? power, IWindowList? monitor)
         {
             var shows = new List<Action<Preferences>> ();
             void Title (string text) => Heading (text);
@@ -383,6 +448,8 @@ namespace Majorsilence.Shell
 
             if (_machine.Scale is not null) {
                 Title ("Screen");
+                if (monitor?.Screen is { Modes.Count: > 1 })
+                    Resolution (monitor);
                 Steps ("scale", "Size of everything", p => $"{p.Scale}%", (p, way) => p with {
                     Scale = Math.Clamp ((p.Scale ?? _machine.Scale ?? 100) + way * Preferences.ScaleStep,
                         Preferences.SmallestScale, Preferences.LargestScale)

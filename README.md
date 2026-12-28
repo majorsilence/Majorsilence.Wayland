@@ -165,6 +165,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
   backgrounds; click one.
+- **Resolution:** on hardware, Settings changes the monitor's resolution and refresh rate. A new one goes back after
+  15 seconds unless you keep it.
 - **Sound:** the panel's sound menu has the volume and, where there is more than one, which output and microphone to use.
 - **Sleep:** on hardware a laptop left alone on its battery sleeps after 20 minutes; plugged in it does not.
   Settings changes either. Playing music or video holds it off.

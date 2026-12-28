@@ -30,6 +30,8 @@ namespace Majorsilence.Compositor
             compositor.Presented += Look;
             compositor.Bindings.Desktop = does => Asked?.Invoke (does);
             compositor.Adjusted += Tell;
+            compositor.ScreenChanged += LookAtScreen;
+            _screen = compositor.ScreenState;
             Look ();
         }
 
@@ -49,6 +51,22 @@ namespace Majorsilence.Compositor
         public void Configure (Preferences chosen) => Ask (() => _compositor.Configure?.Invoke (chosen.Over (_compositor.Machine)));
 
         public void Restyle () => Ask (_compositor.ScheduleFrame);
+
+        private volatile ScreenState? _screen;
+
+        public ScreenState? Screen => _screen;
+
+        public event Action? ScreenChanged;
+
+        public void TryMode (DisplayMode mode) => Ask (() => _compositor.TryMode (mode));
+
+        public void KeepMode () => Ask (_compositor.KeepMode);
+
+        private void LookAtScreen ()
+        {
+            _screen = _compositor.ScreenState;
+            ScreenChanged?.Invoke ();
+        }
 
         public void SetWallpaper (string path) => Ask (() => _compositor.ChooseWallpaper?.Invoke (path));
 
@@ -128,6 +146,7 @@ namespace Majorsilence.Compositor
                 _compositor.Presented -= Look;
                 _compositor.Bindings.Desktop = null;
                 _compositor.Adjusted -= Tell;
+                _compositor.ScreenChanged -= LookAtScreen;
                 _source.Dispose ();
                 _ = Close (_wake);
             }
