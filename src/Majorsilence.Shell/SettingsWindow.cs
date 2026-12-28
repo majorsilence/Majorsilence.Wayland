@@ -3,7 +3,7 @@ using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
 {
-    internal enum SettingsPage { General, Computer, Shortcuts, Wallpaper }
+    internal enum SettingsPage { General, Computer, Shortcuts, Wallpaper, Apps }
 
     /// <summary>
     /// The desktop's settings: where the panel is and how it looks, what the clock opens, and the shortcuts.
@@ -30,7 +30,7 @@ namespace Majorsilence.Shell
         /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
         public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
             Preferences? machine = null, bool warm = false, IPowerProfiles? power = null,
-            IReadOnlyList<string>? pictureFolders = null, IWindowList? monitor = null)
+            IReadOnlyList<string>? pictureFolders = null, IWindowList? monitor = null, DefaultApps? apps = null)
         {
             _machine = machine ?? new Preferences ();
             Current = settings;
@@ -41,7 +41,7 @@ namespace Majorsilence.Shell
             foreach (var page in Enum.GetValues<SettingsPage> ()) {
                 var tab = new GlyphButton (Glyph.None) { Text = page.ToString () };
                 tab.StyleClasses.Add ("chip");
-                tab.SetBounds (Pad + (int) page * 118, 10, 112, Row - 4);
+                tab.SetBounds (Pad + (int) page * 98, 10, 94, Row - 4);
                 tab.Click += (_, _) => ShowPage (page);
                 Controls.Add (tab);
                 Pages[page] = tab;
@@ -114,6 +114,18 @@ namespace Majorsilence.Shell
                 Pictures (Majorsilence.Shell.Wallpapers.Find (pictureFolders));
             else
                 Pages[SettingsPage.Wallpaper].Visible = false;
+
+            tallest = Math.Max (tallest, _top);
+            _page = Sheets[SettingsPage.Apps];
+            _top = Pad;
+            if (apps is not null)
+                Opening (apps);
+            else
+                Pages[SettingsPage.Apps].Visible = false;
+
+            // Without pictures to offer, the last tab moves up into their place.
+            if (pictureFolders is null)
+                Pages[SettingsPage.Apps].Left = Pad + (int) SettingsPage.Wallpaper * 98;
 
             var height = Math.Max (tallest, _top) + Pad;
             foreach (var sheet in Sheets.Values)
@@ -286,6 +298,45 @@ namespace Majorsilence.Shell
             }
 
             Turn (0);
+        }
+
+        // Which program opens what. Only what there is a program for is asked about.
+        private void Opening (DefaultApps apps)
+        {
+            Heading ("Open with");
+            foreach (var kind in DefaultApps.Kinds) {
+                var choices = apps.Choices (kind);
+                if (choices.Count == 0)
+                    continue;
+
+                Caption (kind.Name);
+                var less = Choice ("−", Label_, 36);
+                var value = new Label { TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true };
+                value.SetBounds (Label_ + 40, _top, 200, Row - 6);
+                _page.Controls.Add (value);
+                var more = Choice ("+", Label_ + 244, 36);
+                _top += Row;
+                (Devices["app." + kind.Name], Devices[$"app.{kind.Name}.less"], Devices[$"app.{kind.Name}.more"]) = (value, less, more);
+
+                var at = choices.ToList ().FindIndex (c => c.Id == apps.Current (kind));
+                void Say ()
+                {
+                    value.Text = at < 0 ? "Not chosen" : TaskList.Verbatim (choices[at].Name);
+                    less.AccessibleName = $"{kind.Name}, previous, now {value.Text}";
+                    more.AccessibleName = $"{kind.Name}, next, now {value.Text}";
+                }
+
+                void Step (int way)
+                {
+                    at = at < 0 ? 0 : (at + way + choices.Count) % choices.Count;
+                    apps.Choose (kind, choices[at].Id);
+                    Say ();
+                }
+
+                less.Click += (_, _) => Step (-1);
+                more.Click += (_, _) => Step (1);
+                Say ();
+            }
         }
 
         // Stepped through, then tried, and kept only by saying so from the picture it makes.

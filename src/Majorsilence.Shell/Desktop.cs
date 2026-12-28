@@ -34,6 +34,7 @@ namespace Majorsilence.Shell
         private readonly StatusMonitor? _status;
         private readonly Func<StatusKind, Action?> _more;
         private readonly IBluetoothPairing? _pairing;
+        private readonly DefaultApps? _apps;
         private readonly ISystemControls? _controls;
         private Majorsilence.Forms.Timer? _levelShown;
         private Action _showStatus = () => { };
@@ -62,9 +63,10 @@ namespace Majorsilence.Shell
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
             ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null,
-            IBluetoothPairing? pairing = null)
+            IBluetoothPairing? pairing = null, DefaultApps? apps = null)
         {
             _pairing = pairing;
+            _apps = apps;
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
             _more = more ?? (_ => null);
@@ -509,7 +511,7 @@ namespace Majorsilence.Shell
 
             var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine,
                 _windows?.CanWarm == true, _power,
-                _windows is null ? null : Wallpapers.Folders (), _windows);
+                _windows is null ? null : Wallpapers.Folders (), _windows, _apps);
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();

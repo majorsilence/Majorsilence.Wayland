@@ -169,6 +169,7 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   15 seconds unless you keep it.
 - **Bluetooth:** the panel's Bluetooth menu connects paired devices and pairs new ones, asking for or showing a code
   where the device wants one.
+- **Default apps:** Settings chooses the web browser, file manager, mail and calendar programs.
 - **Sound:** the panel's sound menu has the volume and, where there is more than one, which output and microphone to use.
 - **Sleep:** on hardware a laptop left alone on its battery sleeps after 20 minutes; plugged in it does not.
   Settings changes either. Playing music or video holds it off.

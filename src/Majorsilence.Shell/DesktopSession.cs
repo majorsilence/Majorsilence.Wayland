@@ -110,7 +110,7 @@ namespace Majorsilence.Shell
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
                 controls: new SystemControls (), more: More,
-                appearance: appearance, power: profiles, pairing: pairing);
+                appearance: appearance, power: profiles, pairing: pairing, apps: DefaultApps.Mine ());
             shown = desktop;
             // So that a screen reader can say what is on the panel and in the menus.
             using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Desktop");
