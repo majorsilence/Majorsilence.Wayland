@@ -305,6 +305,29 @@ namespace Majorsilence.Compositor
             Done ();
         }
 
+        /// <summary>Presses and lets go of a key with <paramref name="modifiers"/> held, as an on-screen keyboard does.</summary>
+        public void Type (uint code, uint modifiers)
+        {
+            var before = _modifiers;
+            Modifiers (before.Depressed | modifiers, before.Latched, before.Locked, before.Group);
+            Key (code, true);
+            Key (code, false);
+            Modifiers (before.Depressed, before.Latched, before.Locked, before.Group);
+        }
+
+        /// <summary>What a key types with the layout in use, without and with Shift.</summary>
+        public (string Plain, string Shifted) Characters (uint code)
+        {
+            _symbols ??= new KeySymbols (_keymap);
+            string Of (uint shift)
+            {
+                var unichar = _symbols.Of (code, (shift, 0, 0, _modifiers.Group)).Unichar;
+                return unichar is > 32 and < 0x110000 ? char.ConvertFromUtf32 ((int) unichar) : string.Empty;
+            }
+
+            return (Of (0), Of (1));
+        }
+
         /// <returns>True if a screen reader kept it: it is not then to change the modifiers either.</returns>
         public bool Key (uint code, bool pressed)
         {

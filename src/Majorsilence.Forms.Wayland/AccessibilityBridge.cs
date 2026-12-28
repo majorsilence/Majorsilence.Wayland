@@ -299,8 +299,11 @@ namespace Majorsilence.Forms.Wayland
 
         private static bool HasSecret (Form form) => HasSecret (form.Controls);
 
+        // What is hidden, as a page not being looked at, is not there to be read.
+        private static List<AutomationElement> Shown (AutomationElement element) => element.Children.Where (c => c.Visible).ToList ();
+
         private static Node Child (Node parent, int index)
-            => parent with { Path = string.Create (CultureInfo.InvariantCulture, $"{parent.Path}/{index}"), Element = parent.Element!.Children[index] };
+            => parent with { Path = string.Create (CultureInfo.InvariantCulture, $"{parent.Path}/{index}"), Element = Shown (parent.Element!)[index] };
 
         private Node? Find (string path)
         {
@@ -312,8 +315,8 @@ namespace Majorsilence.Forms.Wayland
             var parts = path[(Prefix.Length + 1)..].Split ('/');
             var node = Windows ().Where (f => PathOf (f) == $"{Prefix}/{parts[0]}").Select (Window).FirstOrDefault ();
             foreach (var part in parts.Skip (1)) {
-                if (node?.Element is null || !int.TryParse (part, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-                    || index >= node.Element.Children.Count)
+                if (node is not { Element: { } within } || !int.TryParse (part, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                    || index >= Shown (within).Count)
                     return null;
                 node = Child (node, index);
             }
@@ -324,13 +327,13 @@ namespace Majorsilence.Forms.Wayland
         // The innermost that says it has the focus.
         private static Node? Focus (Node node)
         {
-            for (var i = 0; i < node.Element!.Children.Count; i++)
+            for (var i = 0; i < Shown (node.Element!).Count; i++)
                 if (Focus (Child (node, i)) is { } within)
                     return within;
-            return node.Element.Focused ? node : null;
+            return node.Element!.Focused ? node : null;
         }
 
-        private int ChildCount (Node node) => node.Element?.Children.Count ?? Windows ().Count;
+        private int ChildCount (Node node) => node.Element is { } element ? Shown (element).Count : Windows ().Count;
 
         private Node? ChildAt (Node node, int index)
         {
@@ -677,10 +680,10 @@ namespace Majorsilence.Forms.Wayland
                     var at = new Point (reader.ReadInt32 () + origin.X, reader.ReadInt32 () + origin.Y);
                     var found = node;
                     // Later ones are drawn over earlier ones.
-                    for (var i = found.Element!.Children.Count - 1; i >= 0; i--)
-                        if (found.Element.Children[i].Bounds.Contains (at)) {
+                    for (var i = Shown (found.Element!).Count - 1; i >= 0; i--)
+                        if (Shown (found.Element!)[i].Bounds.Contains (at)) {
                             found = Child (found, i);
-                            i = found.Element!.Children.Count;
+                            i = Shown (found.Element!).Count;
                         }
 
                     var reply = context.CreateReplyWriter ("(so)");

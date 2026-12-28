@@ -11,6 +11,8 @@ namespace Majorsilence.Shell
 
         void SetAccent (string name);
 
+        void SetHighContrast (bool on);
+
         /// <summary>Raised, on any thread, when <see cref="ColorScheme"/> is changed by anyone.</summary>
         event Action? Changed;
     }
@@ -55,6 +57,12 @@ namespace Majorsilence.Shell
         }
 
         public void SetAccent (string name) => Set ("accent-color", name);
+
+        public void SetHighContrast (bool on)
+        {
+            using var done = Run ("set", "org.gnome.desktop.a11y.interface", "high-contrast", on ? "true" : "false");
+            done?.WaitForExit (2000);
+        }
 
         public void Dispose ()
         {

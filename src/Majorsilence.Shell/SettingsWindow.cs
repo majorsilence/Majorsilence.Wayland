@@ -3,13 +3,15 @@ using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
 {
+    internal enum SettingsPage { General, Computer, Shortcuts }
+
     /// <summary>
     /// The desktop's settings: where the panel is and how it looks, what the clock opens, and the shortcuts.
     /// Everything takes effect as it is chosen.
     /// </summary>
     internal sealed class SettingsWindow : Form
     {
-        private const int Width_ = 520, Row = 34, Pad = 20, Label_ = 190, Second = 420;
+        private const int Width_ = 520, Row = 34, Pad = 20, Label_ = 190, Tabs = 44;
         private static readonly int[] Waits = [0, 1, 2, 5, 10, 15, 30, 60];
 
         private readonly Action<Settings> _changed;
@@ -17,14 +19,17 @@ namespace Majorsilence.Shell
         private int _top = Pad;
         private readonly Preferences _machine;
         private Action<Preferences> _showMachine = static _ => { };
+        private readonly List<Action<Settings>> _shows = new ();
         private Shortcut? _awaiting;
+        // The page being laid out.
+        private Panel _page = null!;
 
         /// <param name="capture">
         /// Asks for the next keys pressed, or with null stops asking. Without it shortcuts are only shown.
         /// </param>
         /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
         public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
-            Preferences? machine = null)
+            Preferences? machine = null, bool warm = false, IPowerProfiles? power = null)
         {
             _machine = machine ?? new Preferences ();
             Current = settings;
@@ -32,6 +37,19 @@ namespace Majorsilence.Shell
             _capture = capture;
             Text = "Settings";
 
+            foreach (var page in Enum.GetValues<SettingsPage> ()) {
+                var tab = new GlyphButton (Glyph.None) { Text = page.ToString () };
+                tab.StyleClasses.Add ("chip");
+                tab.SetBounds (Pad + (int) page * 118, 10, 112, Row - 4);
+                tab.Click += (_, _) => ShowPage (page);
+                Controls.Add (tab);
+                Pages[page] = tab;
+                var sheet = new Panel { Visible = false };
+                Controls.Add (sheet);
+                Sheets[page] = sheet;
+            }
+
+            _page = Sheets[SettingsPage.General];
             Heading ("Panel");
             foreach (var position in Enum.GetValues<PanelPosition> ()) {
                 var button = Choice (position.ToString (), Label_ + (int) position * 76, 72);
@@ -56,16 +74,25 @@ namespace Majorsilence.Shell
             Calendar = new TextBox { Text = settings.Calendar, Placeholder = "Your calendar application" };
             Calendar.SetBounds (Label_, _top, Width_ - Label_ - Pad, Row - 6);
             Calendar.TextChanged += (_, _) => Change (Current with { Calendar = Calendar.Text.Trim () });
-            Controls.Add (Calendar);
+            _page.Controls.Add (Calendar);
             Caption ("A click opens");
             _top += Row;
             var hint = new Label { Text = "Empty for your system's, or a command to run" };
             hint.StyleClasses.Add ("muted");
             hint.SetBounds (Label_, _top - 4, Width_ - Label_, 20);
-            Controls.Add (hint);
+            _page.Controls.Add (hint);
             _top += 20;
 
-            Heading ("Shortcuts");
+            Looks ();
+            var tallest = _top;
+
+            _page = Sheets[SettingsPage.Computer];
+            _top = Pad;
+            Computer (warm, power);
+            tallest = Math.Max (tallest, _top);
+
+            _page = Sheets[SettingsPage.Shortcuts];
+            _top = Pad;
             foreach (var does in Shortcuts.Listed) {
                 var button = Choice (string.Empty, Label_, 200);
                 button.Enabled = capture is not null;
@@ -79,10 +106,37 @@ namespace Majorsilence.Shell
             reset.Click += (_, _) => Change (Current with { Keys = Shortcuts.Defaults () });
             _top += Row;
 
-            var height = Math.Max (_top, Computer ()) + Pad;
-            ClientSize = new Size (Width_ + Second, height);
+            var height = Math.Max (tallest, _top) + Pad;
+            foreach (var sheet in Sheets.Values)
+                sheet.SetBounds (0, Tabs, Width_, height);
+            ClientSize = new Size (Width_, Tabs + height);
             FormClosed += (_, _) => StopAwaiting ();
+            if (power is not null) {
+                // The mode can be changed by other programs too, and is heard of on their thread.
+                var here = Majorsilence.Forms.Backends.Platform.Backend;
+                void Heard () => here.Post (() => {
+                    if (!IsDisposed)
+                        Show (Current);
+                });
+                power.Changed += Heard;
+                FormClosed += (_, _) => power.Changed -= Heard;
+            }
+            ShowPage (SettingsPage.General);
             Show (Current);
+        }
+
+        /// <summary>The buttons at the top that choose what is shown.</summary>
+        public Dictionary<SettingsPage, Button> Pages { get; } = new ();
+
+        public Dictionary<SettingsPage, Panel> Sheets { get; } = new ();
+
+        public void ShowPage (SettingsPage shown)
+        {
+            foreach (var (page, sheet) in Sheets) {
+                sheet.Visible = page == shown;
+                Mark (Pages[page], page == shown);
+                Pages[page].AccessibleName = page == shown ? $"{page}, chosen" : page.ToString ();
+            }
         }
 
         public Settings Current { get; private set; }
@@ -121,34 +175,73 @@ namespace Majorsilence.Shell
 
         public TextBox Calendar { get; }
 
-        // The second column, for what this computer can change. Returns where it ends.
-        private int Computer ()
+        private void Looks ()
         {
-            var top = Pad;
-            var shows = new List<Action<Preferences>> ();
-            void Title (string text)
-            {
-                var label = new Label { Text = text };
-                label.StyleClasses.Add ("heading");
-                label.SetBounds (Width_, top + 4, Second - Pad, 24);
-                Controls.Add (label);
-                top += Row;
+            Heading ("Appearance");
+            Caption ("Mode");
+            foreach (var mode in Enum.GetValues<Appearance> ()) {
+                var button = Choice (mode.ToString (), Label_ + (int) mode * 76, 72);
+                button.Click += (_, _) => Change (Current with { Appearance = mode });
+                Modes[mode] = button;
             }
 
-            void Named (string text)
-            {
-                var label = new Label { Text = text, TextAlign = ContentAlignment.MiddleLeft };
-                label.StyleClasses.Add ("muted");
-                label.SetBounds (Width_, top, 170, Row - 6);
-                Controls.Add (label);
+            _top += Row;
+            Caption ("Accent");
+            for (var i = 0; i < Accent.All.Count; i++) {
+                var accent = Accent.All[i];
+                var swatch = new Swatch (accent);
+                swatch.SetBounds (Label_ + i % 5 * 40, _top + i / 5 * Row, 28, 28);
+                swatch.Click += (_, _) => Change (Current with { Accent = accent.Name });
+                _page.Controls.Add (swatch);
+                Accents[accent.Name] = swatch;
             }
+
+            _top += 2 * Row;
+            Caption ("High contrast");
+            Switch ("contrast", "High contrast", s => s.HighContrast, (s, on) => s with { HighContrast = on });
+        }
+
+        // What is on or off in the settings themselves.
+        private void Switch (string key, string name, Func<Settings, bool> read, Func<Settings, bool, Settings> write)
+        {
+            var button = Choice (string.Empty, Label_, 72);
+            button.Click += (_, _) => Change (write (Current, !read (Current)));
+            Devices[key] = button;
+            _shows.Add (settings => {
+                button.Text = read (settings) ? "On" : "Off";
+                button.AccessibleName = $"{name}: {button.Text}";
+                Mark (button, read (settings));
+            });
+            _top += Row;
+        }
+
+        // One of several, side by side.
+        private void Choose<T> (string key, (T Value, string Text)[] of, int wide, Func<Settings, T> read, Action<T> choose)
+        {
+            for (var i = 0; i < of.Length; i++) {
+                var (value, text) = of[i];
+                var button = Choice (text, Label_ + i * (wide + 4), wide);
+                button.Click += (_, _) => choose (value);
+                Devices[$"{key}.{i}"] = button;
+                _shows.Add (settings => {
+                    var chosen = EqualityComparer<T>.Default.Equals (read (settings), value);
+                    button.AccessibleName = chosen ? $"{text}, chosen" : text;
+                    Mark (button, chosen);
+                });
+            }
+        }
+
+        // What this computer can change.
+        private void Computer (bool warm, IPowerProfiles? power)
+        {
+            var shows = new List<Action<Preferences>> ();
+            void Title (string text) => Heading (text);
+
+            void Named (string text) => Caption (text);
 
             Button Press (string key, string text, int left, int width)
             {
-                var button = new GlyphButton (Glyph.None) { Text = text };
-                button.StyleClasses.Add ("chip");
-                button.SetBounds (Width_ + left, top, width, Row - 6);
-                Controls.Add (button);
+                var button = Choice (text, Label_ + left - 180, width);
                 Devices[key] = button;
                 return button;
             }
@@ -157,15 +250,14 @@ namespace Majorsilence.Shell
                 => Change (Current with { Preferences = change (Current.Preferences) });
 
             Preferences Now () => Current.Preferences.Over (_machine);
-
             void Steps (string key, string name, Func<Preferences, string> say, Func<Preferences, int, Preferences> step)
             {
                 Named (name);
                 var less = Press (key + ".less", "−", 180, 36);
                 less.Click += (_, _) => Change_ (p => step (p, -1));
                 var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
-                value.SetBounds (Width_ + 220, top, 96, Row - 6);
-                Controls.Add (value);
+                value.SetBounds (Label_ + 40, _top, 96, Row - 6);
+                _page.Controls.Add (value);
                 Devices[key] = value;
                 var more = Press (key + ".more", "+", 320, 36);
                 more.Click += (_, _) => Change_ (p => step (p, 1));
@@ -175,7 +267,7 @@ namespace Majorsilence.Shell
                     less.AccessibleName = $"{name}, less, now {value.Text}";
                     more.AccessibleName = $"{name}, more, now {value.Text}";
                 });
-                top += Row;
+                _top += Row;
             }
 
             void OnOff (string key, string name, Func<Preferences, bool?> read, Func<Preferences, bool, Preferences> write)
@@ -188,7 +280,7 @@ namespace Majorsilence.Shell
                     button.AccessibleName = $"{name}: {button.Text}";
                     Mark (button, read (now) == true);
                 });
-                top += Row;
+                _top += Row;
             }
 
             static string Wait (int? minutes) => minutes is null or 0 ? "Never" : minutes == 1 ? "1 minute" : $"{minutes} minutes";
@@ -202,30 +294,6 @@ namespace Majorsilence.Shell
                 return next == int.MaxValue ? 0 : next;
             }
 
-            Title ("Appearance");
-            Named ("Mode");
-            foreach (var mode in Enum.GetValues<Appearance> ()) {
-                var button = new GlyphButton (Glyph.None) { Text = mode.ToString () };
-                button.StyleClasses.Add ("chip");
-                button.SetBounds (Width_ + 180 + (int) mode * 76, top, 72, Row - 6);
-                button.Click += (_, _) => Change (Current with { Appearance = mode });
-                Controls.Add (button);
-                Modes[mode] = button;
-            }
-
-            top += Row;
-            Named ("Accent");
-            for (var i = 0; i < Accent.All.Count; i++) {
-                var accent = Accent.All[i];
-                var swatch = new Swatch (accent);
-                swatch.SetBounds (Width_ + 180 + i % 5 * 40, top + i / 5 * Row, 28, 28);
-                swatch.Click += (_, _) => Change (Current with { Accent = accent.Name });
-                Controls.Add (swatch);
-                Accents[accent.Name] = swatch;
-            }
-
-            top += 2 * Row;
-
             if (_machine.Scale is not null) {
                 Title ("Screen");
                 Steps ("scale", "Size of everything", p => $"{p.Scale}%", (p, way) => p with {
@@ -234,11 +302,32 @@ namespace Majorsilence.Shell
                 });
             }
 
-            if (_machine.BlankAfter is not null) {
-                Steps ("blank", "Screen off after", p => Wait (p.BlankAfter),
-                    (p, way) => p with { BlankAfter = Next (p.BlankAfter ?? _machine.BlankAfter ?? 0, way) });
-                Steps ("lock", "Lock after", p => Wait (p.LockAfter),
-                    (p, way) => p with { LockAfter = Next (p.LockAfter ?? _machine.LockAfter ?? 0, way) });
+            if (warm) {
+                Title ("Night light");
+                Named ("Warmer colours");
+                Choose<NightLight> ("night", [(NightLight.Off, "Off"), (NightLight.On, "On"), (NightLight.Evenings, "Evenings")], 86,
+                    s => s.NightLight, when => Change (Current with { NightLight = when }));
+                _top += Row;
+                Named ("Warmth");
+                var cooler = Press ("warmth.less", "−", 180, 36);
+                cooler.Click += (_, _) => Change (Current with { Warmth = Math.Max (1, Current.Warmth - 1) });
+                var warmth = new Label { TextAlign = ContentAlignment.MiddleCenter };
+                warmth.SetBounds (Label_ + 40, _top, 96, Row - 6);
+                _page.Controls.Add (warmth);
+                Devices["warmth"] = warmth;
+                var warmer = Press ("warmth.more", "+", 320, 36);
+                warmer.Click += (_, _) => Change (Current with { Warmth = Math.Min (Settings.WarmestNight, Current.Warmth + 1) });
+                _shows.Add (s => {
+                    warmth.Text = $"{s.Warmth} of {Settings.WarmestNight}";
+                    cooler.AccessibleName = $"Warmth, less, now {warmth.Text}";
+                    warmer.AccessibleName = $"Warmth, more, now {warmth.Text}";
+                });
+                _top += Row;
+                var when = new Label { Text = $"Evenings are {Settings.EveningBegins}:00 to {Settings.EveningEnds:00}:00" };
+                when.StyleClasses.Add ("muted");
+                when.SetBounds (Label_, _top - 4, Width_ - Label_, 20);
+                _page.Controls.Add (when);
+                _top += 20;
             }
 
             if (_machine.Speed is not null) {
@@ -250,11 +339,12 @@ namespace Majorsilence.Shell
                 OnOff ("natural", "Natural scrolling", p => p.NaturalScroll, (p, on) => p with { NaturalScroll = on });
             }
 
-            if (_machine.Layout is not null) {
+            if (_machine.Layout is not null || _capture is not null)
                 Title ("Keyboard");
+            if (_machine.Layout is not null) {
                 Named ("Layouts");
                 var layout = new TextBox { Text = Now ().Layout ?? string.Empty };
-                layout.SetBounds (Width_ + 180, top, Second - 180 - Pad, Row - 6);
+                layout.SetBounds (Label_, _top, Width_ - Label_ - Pad, Row - 6);
                 // Taken when finished with: half a name is no layout.
                 void Take ()
                 {
@@ -268,32 +358,57 @@ namespace Majorsilence.Shell
                     }
                 };
                 layout.LostFocus += (_, _) => Take ();
-                Controls.Add (layout);
+                _page.Controls.Add (layout);
                 Devices["layout"] = layout;
-                top += Row;
+                _top += Row;
                 var hint = new Label { Text = "Such as us or us,de, then Enter" };
                 hint.StyleClasses.Add ("muted");
-                hint.SetBounds (Width_ + 180, top - 4, Second - 180, 20);
-                Controls.Add (hint);
-                top += 20;
+                hint.SetBounds (Label_, _top - 4, Width_ - Label_, 20);
+                _page.Controls.Add (hint);
+                _top += 20;
             }
 
             if (_machine.StickyKeys is not null)
                 OnOff ("sticky", "Sticky keys", p => p.StickyKeys, (p, on) => p with { StickyKeys = on });
 
+            if (_capture is not null) {
+                Named ("On-screen keyboard");
+                Switch ("on-screen", "On-screen keyboard button on the panel", s => s.KeyboardButton,
+                    (s, on) => s with { KeyboardButton = on });
+            }
+
+            if (power is not null) {
+                Title ("Power");
+                Named ("Power mode");
+                (string, string)[] names = [("power-saver", "Saver"), ("balanced", "Balanced"), ("performance", "Performance")];
+                Choose ("power", names.Where (n => power.Available.Contains (n.Item1)).ToArray (), 96,
+                    _ => power.Active, profile => {
+                        power.Use (profile);
+                        Show (Current);
+                    });
+                _top += Row;
+            }
+
+            if (_machine.BlankAfter is not null) {
+                Steps ("blank", "Screen off after", p => Wait (p.BlankAfter),
+                    (p, way) => p with { BlankAfter = Next (p.BlankAfter ?? _machine.BlankAfter ?? 0, way) });
+                Steps ("lock", "Lock after", p => Wait (p.LockAfter),
+                    (p, way) => p with { LockAfter = Next (p.LockAfter ?? _machine.LockAfter ?? 0, way) });
+            }
+
             _showMachine = chosen => {
                 foreach (var show in shows)
                     show (chosen.Over (_machine));
             };
-            return top;
         }
+
 
         private void Heading (string text)
         {
             var label = new Label { Text = text };
             label.StyleClasses.Add ("heading");
             label.SetBounds (Pad, _top + 4, Width_ - 2 * Pad, 24);
-            Controls.Add (label);
+            _page.Controls.Add (label);
             _top += Row;
         }
 
@@ -302,7 +417,7 @@ namespace Majorsilence.Shell
             var label = new Label { Text = text, TextAlign = ContentAlignment.MiddleLeft };
             label.StyleClasses.Add ("muted");
             label.SetBounds (Pad, _top, Label_ - Pad, Row - 6);
-            Controls.Add (label);
+            _page.Controls.Add (label);
         }
 
         private GlyphButton Choice (string text, int left, int width)
@@ -310,7 +425,7 @@ namespace Majorsilence.Shell
             var button = new GlyphButton (Glyph.None) { Text = text };
             button.StyleClasses.Add ("chip");
             button.SetBounds (left, _top, width, Row - 6);
-            Controls.Add (button);
+            _page.Controls.Add (button);
             return button;
         }
 
@@ -321,7 +436,7 @@ namespace Majorsilence.Shell
             down.Click += (_, _) => less ();
             var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
             value.SetBounds (Label_ + 40, _top, 72, Row - 6);
-            Controls.Add (value);
+            _page.Controls.Add (value);
             var up = Choice ("+", Label_ + 116, 36);
             up.AccessibleName = $"{name}, more";
             up.Click += (_, _) => more ();
@@ -375,6 +490,9 @@ namespace Majorsilence.Shell
 
         private void Show (Settings settings)
         {
+            foreach (var show in _shows)
+                show (settings);
+
             foreach (var (mode, button) in Modes) {
                 var chosen = mode == (settings.Appearance ?? Appearance.Dark);
                 button.AccessibleName = chosen ? $"Mode: {mode}, chosen" : $"Mode: {mode}";

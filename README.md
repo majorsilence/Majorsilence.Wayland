@@ -115,6 +115,12 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Settings**, from the power button's menu or Super+comma: put the panel on any edge of the screen, change
   its size and opacity, let it float clear of the edges, and choose the shortcut keys. They are kept in
   `~/.config/majorsilence/settings`.
+- **Night light** warms the screen's colours, always or from 20:00 to 07:00. Screenshots keep their true
+  colours. A program such as `wlsunset` takes over from it for as long as it runs. On hardware only.
+- **Power mode** chooses between power saver, balanced and performance, where `power-profiles-daemon` runs.
+- **High contrast** is black and white with every control outlined, and tells GNOME applications the same.
+- **On-screen keyboard:** turn its button on in Settings. It types into whichever window you were in, in your
+  keyboard layout; Shift, Ctrl, Alt and Super hold for the next key.
 - **Shortcuts** include Super+A for the launcher, Super+L to lock and Super+C for the calendar.
 - **The clock** opens your calendar application: the one set for `text/calendar`
   (`xdg-mime default org.gnome.Calendar.desktop text/calendar`), or the command you give in Settings. With
