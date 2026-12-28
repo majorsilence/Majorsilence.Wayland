@@ -15,14 +15,8 @@ namespace Majorsilence.Compositor
         // As XKB numbers them in the usual keymaps.
         public const uint Shift = 1, Control = 4, Alt = 8, Super = 64;
 
-        private const uint Escape = 1, Key1 = 2, Key9 = 10, Print = 99;
+        private const uint Escape = 1, Tab = 15, Key1 = 2, Key9 = 10, Print = 99;
         private const uint Up = 103, Left = 105, Right = 106, Down = 108;
-
-        // The windows as they lay when cycling began, top first, and how far down it has got.
-        private List<Toplevel>? _cycle;
-        private int _step;
-        // Those that were put away then, and are again when the cycle moves past them.
-        private HashSet<Toplevel> _away = new ();
 
         /// <summary>The modifier the shortcuts are made with.</summary>
         public uint Modifier { get; set; } = Super;
@@ -102,6 +96,13 @@ namespace Majorsilence.Compositor
                     return Do (does, wanted, back);
             }
 
+            // As everywhere else, whatever the other shortcuts are made with.
+            if (key == Tab && (held == Alt || held == (Alt | Shift))) {
+                _cycleHeld = Alt;
+                compositor.StepSwitcher (held == Alt ? 1 : -1);
+                return true;
+            }
+
             if (held != Modifier && held != (Modifier | Shift))
                 return false;
 
@@ -151,7 +152,7 @@ namespace Majorsilence.Compositor
             switch (does) {
                 case Shortcut.NextWindow:
                     _cycleHeld = held & ~Shift;
-                    Cycle (back ? -1 : 1);
+                    compositor.StepSwitcher (back ? -1 : 1);
                     return true;
                 case Shortcut.Terminal:
                     OpenTerminal?.Invoke ();
@@ -181,11 +182,18 @@ namespace Majorsilence.Compositor
         /// <summary>The modifiers now held; once the cycle's are let go, the window arrived at is the one wanted.</summary>
         public void Held (uint modifiers)
         {
-            if ((modifiers & _cycleHeld) == 0)
-                Release ();
+            if (_cycleHeld != 0 && (modifiers & _cycleHeld) == 0) {
+                _cycleHeld = 0;
+                compositor.CloseSwitcher (compositor.Switcher?.Selected);
+            }
         }
 
-        public void Release () => _cycle = null;
+        /// <summary>Gives up choosing a window, leaving things as they were.</summary>
+        public void Release ()
+        {
+            _cycleHeld = 0;
+            compositor.CloseSwitcher ();
+        }
 
         /// <summary>The same modifier with a mouse button: the left one moves a window, the right one resizes it.</summary>
         public bool Drag (uint button, uint modifiers, Toplevel window, double x, double y)
@@ -241,27 +249,6 @@ namespace Majorsilence.Compositor
             } else if (target != zone) {
                 compositor.Snap (window, target);
             }
-        }
-
-        private void Cycle (int direction)
-        {
-            // Raising a window reorders the list, so the order to walk is the one found at the start.
-            if (_cycle is null || _cycle.Count != compositor.Toplevels.Count || !_cycle.All (compositor.Toplevels.Contains)) {
-                _cycle = Enumerable.Reverse (compositor.Toplevels).ToList ();
-                _away = _cycle.Where (w => w.Minimized).ToHashSet ();
-                // With nothing active, the first step is to the top of them.
-                _step = compositor.Active is null ? -1 : 0;
-            }
-
-            if (_cycle.Count == 0)
-                return;
-
-            var passed = compositor.Active;
-            _step = (_step + direction + 2 * _cycle.Count) % _cycle.Count;
-            var next = _cycle[_step];
-            compositor.Activate (next);
-            if (passed is not null && passed != next && _away.Contains (passed))
-                compositor.Minimize (passed);
         }
     }
 }
