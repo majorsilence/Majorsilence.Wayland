@@ -159,6 +159,7 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   Super+Shift+Escape takes the shortcuts back.
 - **Touchpad:** pinching zooms where an application supports it, and a three-finger swipe to the side changes
   workspace.
+- **Sound:** the panel's sound menu has the volume and, where there is more than one, which output and microphone to use.
 - **Sleep:** on hardware a laptop left alone on its battery sleeps after 20 minutes; plugged in it does not.
   Settings changes either. Playing music or video holds it off.
 - **Copy and paste:** what is copied stays when the program it came from is closed (text, links, files and pictures,

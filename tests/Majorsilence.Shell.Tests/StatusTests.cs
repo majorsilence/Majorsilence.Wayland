@@ -28,7 +28,19 @@ namespace Majorsilence.Shell.Tests
                     return Heard.Contains (what);
             }
 
+            private int _output = 78;
+
             public VolumeState? Volume () => _volume;
+
+            public IReadOnlyList<SoundDevice> SoundDevices () => [
+                new (78, "Speakers", false, _output == 78), new (90, "Headset", false, _output == 90), new (66, "Built-in", true, true)
+            ];
+
+            public void UseSoundDevice (int id)
+            {
+                _output = id;
+                Note ($"use {id}");
+            }
 
             public WifiState? Wifi () => new (_wifi, _wifi ? [new ("Home", 80, true, true, true), new ("Cafe", 40, true, false, false)] : []);
 
@@ -61,6 +73,38 @@ namespace Majorsilence.Shell.Tests
             public void SetBluetooth (bool on) => Note ("bluetooth");
 
             public void Connect (string address, bool connected) => Note ("connect");
+        }
+
+        [Fact]
+        public void SoundDevicesAreReadFromWhatWpctlDraws ()
+        {
+            var devices = SystemControls.ParseSoundDevices ("""
+                Audio
+                 ├─ Devices:
+                 │      63. Built-in Audio                      [alsa]
+                 │  
+                 ├─ Sinks:
+                 │  *   78. Built-in Audio Analog Stereo        [vol: 0.39]
+                 │      90. USB Headset                         [vol: 1.00]
+                 │  
+                 ├─ Sources:
+                 │  *   66. Built-in Audio Analog Stereo        [vol: 1.00 MUTED]
+                 │  
+                 ├─ Filters:
+                 │      41. dummy_source                        [Audio/Source]
+                 │  
+                 └─ Streams:
+                        73. speech-dispatcher-dummy
+
+                Video
+                 ├─ Sources:
+                 │  *   58. Integrated Camera (V4L2)
+                """);
+
+            Assert.Equal ([
+                new SoundDevice (78, "Built-in Audio Analog Stereo", false, true), new SoundDevice (90, "USB Headset", false, false),
+                new SoundDevice (66, "Built-in Audio Analog Stereo", true, true)
+            ], devices);
         }
 
         [Fact]
@@ -111,6 +155,10 @@ namespace Majorsilence.Shell.Tests
             Until (() => controls.Said ("volume 100") && frame.Slider!.Value == 100);
             desktop.StatusOpen!.Items[0].PerformClick ();
             Until (() => controls.Said ("mute") && desktop.StatusOpen!.Items[0].Text == "Unmute");
+            // Two outputs are offered; the one microphone is no choice at all.
+            Until (() => desktop.StatusOpen!.Items.Select (b => b.Text).SequenceEqual (["Unmute", "✓ Speakers", "Headset"]));
+            desktop.StatusOpen!.Items[2].PerformClick ();
+            Until (() => controls.Said ("use 90") && desktop.StatusOpen!.Items.Any (b => b.Text == "✓ Headset"));
 
             // Another button's menu takes its place.
             desktop.ToggleStatus (StatusKind.Wifi);

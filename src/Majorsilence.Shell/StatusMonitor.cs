@@ -14,6 +14,8 @@ namespace Majorsilence.Shell
 
         public VolumeState? Volume { get; private set; }
 
+        public IReadOnlyList<SoundDevice> SoundDevices { get; private set; } = [];
+
         public WifiState? Wifi { get; private set; }
 
         public BluetoothState? Bluetooth { get; private set; }
@@ -46,6 +48,8 @@ namespace Majorsilence.Shell
             Changed?.Invoke ();
             Do (() => controls.SetMuted (muted));
         }
+
+        public void UseSoundDevice (int id) => Do (() => controls.UseSoundDevice (id));
 
         public void SetWifi (bool on) => Do (() => controls.SetWifi (on));
 
@@ -80,14 +84,15 @@ namespace Majorsilence.Shell
 
             _looking = true;
             var backend = Platform.Backend;
-            var (volume, wifi, bluetooth) = await Task.Run (() => (controls.Volume (), all ? controls.Wifi () : null, all ? controls.Bluetooth () : null));
+            var (volume, sounds, wifi, bluetooth) = await Task.Run (() => (controls.Volume (), all ? controls.SoundDevices () : [],
+                all ? controls.Wifi () : null, all ? controls.Bluetooth () : null));
             backend.Post (() => {
                 _looking = false;
                 var changed = volume != Volume;
                 Volume = volume;
                 if (all) {
-                    changed |= !Same (wifi, Wifi) || !Same (bluetooth, Bluetooth);
-                    (Wifi, Bluetooth) = (wifi, bluetooth);
+                    changed |= !sounds.SequenceEqual (SoundDevices) || !Same (wifi, Wifi) || !Same (bluetooth, Bluetooth);
+                    (SoundDevices, Wifi, Bluetooth) = (sounds, wifi, bluetooth);
                 }
 
                 if (changed)
