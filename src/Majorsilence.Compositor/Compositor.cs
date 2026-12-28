@@ -42,6 +42,7 @@ namespace Majorsilence.Compositor
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
             Output = new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale));
+            Output.InPixels = client => client == XWaylandClient && XUnits != 1;
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
@@ -97,15 +98,17 @@ namespace Majorsilence.Compositor
                 return;
 
             var pixels = Output.Pixels;
+            var units = XUnits;
             Output.Scale = scale;
             foreach (var surface in _surfaces) {
                 if (surface.IsOnOutput)
-                    surface.Resource.PreferredBufferScale (Output.WholeScale);
+                    surface.Resource.PreferredBufferScale (surface.PreferredScale);
                 if (surface.FractionalScale is { IsDestroyed: false } fractional)
                     fractional.PreferredScale ((uint) Math.Round (scale * 120));
             }
 
             Resize ((int) Math.Round (pixels.Width / scale), (int) Math.Round (pixels.Height / scale), pixels);
+            RescaleX11 (units);
         }
 
         /// <summary>A key has changed the volume or the brightness; see <see cref="Adjust"/>.</summary>

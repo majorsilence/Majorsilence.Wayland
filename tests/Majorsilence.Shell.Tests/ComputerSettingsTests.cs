@@ -19,7 +19,7 @@ namespace Majorsilence.Shell.Tests
             var applied = new ConcurrentQueue<Preferences> ();
             host.Do (compositor => {
                 compositor.Machine = new Preferences {
-                    Layout = "gb", Tap = true, NaturalScroll = false, Speed = 0, Scale = 100, BlankAfter = 5, LockAfter = 10
+                    Layout = "gb", Tap = true, NaturalScroll = false, Speed = 0, Scale = 100, SharpX11 = true, BlankAfter = 5, LockAfter = 10
                 };
                 compositor.Configure = applied.Enqueue;
             });
@@ -58,6 +58,7 @@ namespace Majorsilence.Shell.Tests
                 void Press (string key) => ((Button) window.Devices[key]).PerformClick ();
 
                 Press ("scale.more");
+                Press ("sharp-x11");
                 Press ("blank.less");
                 Press ("lock.more");
                 Press ("speed.more");
@@ -65,7 +66,7 @@ namespace Majorsilence.Shell.Tests
                 Assert.Equal (("125%", "2 minutes", "15 minutes", "+2", "On"), (window.Devices["scale"].Text,
                     window.Devices["blank"].Text, window.Devices["lock"].Text, window.Devices["speed"].Text, window.Devices["natural"].Text));
                 var wanted = new Preferences {
-                    Layout = "gb", Tap = false, NaturalScroll = true, Speed = 2, Scale = 125, BlankAfter = 2, LockAfter = 15
+                    Layout = "gb", Tap = false, NaturalScroll = true, Speed = 2, Scale = 125, SharpX11 = false, BlankAfter = 2, LockAfter = 15
                 };
                 Until (() => applied.Last () == wanted);
                 Assert.Equal (wanted with { Layout = null }, saved[^1].Preferences);

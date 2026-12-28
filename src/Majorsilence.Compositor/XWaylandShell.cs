@@ -1,5 +1,6 @@
 using Majorsilence.Wayland.Server;
 using Majorsilence.Wayland.Server.Protocols;
+using SkiaSharp;
 using Majorsilence.Compositor.XWayland;
 
 namespace Majorsilence.Compositor
@@ -44,6 +45,48 @@ namespace Majorsilence.Compositor
             }
 
             return null;
+        }
+
+        private bool _sharpX11 = true;
+
+        /// <summary>X11 programs are given the screen's own pixels, not stretched to its scale.</summary>
+        public bool SharpX11 {
+            get => _sharpX11;
+            set {
+                if (value == _sharpX11)
+                    return;
+
+                var before = XUnits;
+                _sharpX11 = value;
+                Output.Resize (Output.Width, Output.Height, Output.Pixels);
+                RescaleX11 (before);
+            }
+        }
+
+        /// <summary>How many of the X server's units make one logical one.</summary>
+        public double XUnits => _sharpX11 ? Output.Scale : 1;
+
+        /// <summary>The X server's screen: in pixels if X11 programs are sharp, else in logical units.</summary>
+        public SKSizeI XScreen => XUnits == 1 ? new SKSizeI (Output.Width, Output.Height) : Output.Pixels;
+
+        public int ToX (double logical) => (int) Math.Round (logical * XUnits, MidpointRounding.AwayFromZero);
+
+        public int FromX (int units) => (int) Math.Round (units / XUnits, MidpointRounding.AwayFromZero);
+
+        /// <summary>Raised when <see cref="XUnits"/> has changed, with what it was.</summary>
+        public event Action<double>? XRescaled;
+
+        private void RescaleX11 (double before)
+        {
+            if (before == XUnits)
+                return;
+
+            foreach (var surface in _surfaces)
+                if (surface.IsOnOutput && surface.Resource.Client == XWaylandClient)
+                    surface.Resource.PreferredBufferScale (surface.PreferredScale);
+            XRescaled?.Invoke (before);
+            Seat.Refresh ();
+            ScheduleFrame ();
         }
 
         /// <summary>A surface of the X server's has given its number.</summary>

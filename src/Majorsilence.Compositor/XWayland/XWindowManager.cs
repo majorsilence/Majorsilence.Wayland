@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Majorsilence.Wayland.Server;
 using SkiaSharp;
@@ -45,12 +46,16 @@ namespace Majorsilence.Compositor.XWayland
             x.SetNumbers (_check, x.Atom ("_NET_SUPPORTING_WM_CHECK"), Xcb.AtomWindow, [_check]);
             x.SetText (_check, x.Atom ("_NET_WM_NAME"), x.Atom ("UTF8_STRING"), "Majorsilence");
             x.SetNumbers (x.Root, x.Atom ("_NET_SUPPORTED"), Xcb.AtomAtom, Supported.Select (x.Atom).ToArray ());
+            // Before the next line: the server keeps programs waiting until there is a window manager, and they
+            // read this once, as they connect.
+            Announce ();
             x.Own (_check, x.Atom ("WM_S0"));
             x.Own (_check, x.Atom ("_NET_WM_CM_S0"));
             _selections = new XSelections (compositor, x);
             x.Flush ();
 
             _source = compositor.Server.WatchDescriptor (x.FileDescriptor, WaylandDescriptorEvents.Readable, _ => Read ());
+            compositor.XRescaled += Rescaled;
             compositor.Presented += Sync;
             compositor.SurfaceSerial += Named;
             // What came while the above was being asked.
@@ -63,6 +68,7 @@ namespace Majorsilence.Compositor.XWayland
                 return;
 
             _disposed = true;
+            _compositor.XRescaled -= Rescaled;
             _compositor.Presented -= Sync;
             _compositor.SurfaceSerial -= Named;
             _source.Dispose ();
@@ -291,7 +297,7 @@ namespace Majorsilence.Compositor.XWayland
             }
 
             if (window.OverrideRedirect) {
-                window.Popup = new X11Popup (window);
+                window.Popup = new X11Popup (_compositor, window);
                 _compositor.XPopups.Add (window.Popup);
                 window.Surface!.EnterOutput ();
                 _compositor.Seat.Refresh ();
@@ -372,6 +378,25 @@ namespace Majorsilence.Compositor.XWayland
                 _serials.Remove (serial);
             if (surface.Role is XSurface window)
                 Release (window);
+        }
+
+        // How large to draw, where the toolkits look for it: the server's resources, as xrdb sets them.
+        private void Announce ()
+        {
+            var property = _x.Atom ("RESOURCE_MANAGER");
+            var set = Encoding.UTF8.GetString (_x.Property (_x.Root, property)).Split ('\n', StringSplitOptions.RemoveEmptyEntries);
+            var lines = set.Where (l => !l.StartsWith ("Xft.dpi:", StringComparison.Ordinal) && !l.StartsWith ("Xcursor.size:", StringComparison.Ordinal))
+                .Append (string.Create (CultureInfo.InvariantCulture, $"Xft.dpi:\t{Math.Round (96 * _compositor.XUnits)}"))
+                .Append (string.Create (CultureInfo.InvariantCulture, $"Xcursor.size:\t{Math.Round (24 * _compositor.XUnits)}"));
+            _x.SetText (_x.Root, property, Xcb.AtomString, string.Concat (lines.Select (l => l + "\n")));
+        }
+
+        private void Rescaled (double before)
+        {
+            Announce ();
+            foreach (var window in _windows.Values.ToArray ())
+                window.Managed?.Rescaled (before);
+            _x.Flush ();
         }
 
         // After every frame: where windows have been moved to, and which has the keyboard.

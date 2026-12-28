@@ -19,7 +19,7 @@ namespace Majorsilence.Compositor.XWayland
             _maximized = maximized;
             // Where it asked to be, if it asked for anywhere in particular.
             if (x.Box.Left > 0 || x.Box.Top > 0)
-                MoveTo (x.Box.Location);
+                MoveTo (Logical (x.Box.Location));
             Refresh ();
         }
 
@@ -38,8 +38,8 @@ namespace Majorsilence.Compositor.XWayland
         {
             Title = _x.Title;
             AppId = _x.Class;
-            _minimum = _x.Minimum;
-            _maximum = _x.Maximum;
+            _minimum = Logical (_x.Minimum);
+            _maximum = Logical (_x.Maximum);
         }
 
         public override void Close () => _x.Manager.Close (_x);
@@ -82,10 +82,11 @@ namespace Majorsilence.Compositor.XWayland
 
             if (!IsTiled && !IsFullscreen) {
                 if (moves)
-                    MoveTo (box.Location);
+                    MoveTo (Logical (box.Location));
                 _restore = null;
                 _resizing = null;
-                Send (new SKRectI (Position.X, Position.Y, Position.X + box.Width, Position.Y + box.Height), always: true);
+                // The size it named, to the pixel; only the place is ours.
+                Send (SKRectI.Create (_compositor.ToX (Position.X), _compositor.ToX (Position.Y), box.Width, box.Height), always: true);
             } else {
                 // Held where it is, and told so.
                 Send (_sent, always: true);
@@ -94,12 +95,12 @@ namespace Majorsilence.Compositor.XWayland
 
         // How games, under Wine above all, go full screen without a word: no frame, and the screen's size.
         private bool Covers (SKRectI box)
-            => !_x.WantsFrame && box.Width >= _compositor.Output.Width && box.Height >= _compositor.Output.Height;
+            => !_x.WantsFrame && box.Width >= _compositor.XScreen.Width && box.Height >= _compositor.XScreen.Height;
 
         protected override void ConfigureRole ()
         {
             var (area, position) = (_compositor.WorkArea, Position);
-            var size = _x.Box.Size;
+            var size = Logical (_x.Box.Size);
             if (IsFullscreen)
                 size = new SKSizeI (_compositor.Output.Width, _compositor.Output.Height);
             else if (Zone != SnapZone.None) {
@@ -115,16 +116,44 @@ namespace Majorsilence.Compositor.XWayland
             if (_compositor.Active == this)
                 Urgent = false;
             _x.Manager.State (_x, _fullscreen, _maximized);
-            Send (SKRectI.Create (position.X, position.Y, size.Width, size.Height), always: false);
+            Send (Units (position, size), always: false);
         }
 
         /// <summary>Tells the program where its window now is, if that has changed: its menus go by it.</summary>
         public void Follow ()
         {
             var position = Position;
-            if (position != _sent.Location)
-                Send (SKRectI.Create (position.X, position.Y, _sent.Width, _sent.Height), always: false);
+            var (x, y) = (_compositor.ToX (position.X), _compositor.ToX (position.Y));
+            if (x != _sent.Left || y != _sent.Top)
+                Send (SKRectI.Create (x, y, _sent.Width, _sent.Height), always: false);
         }
+
+        /// <summary>An X unit is now another size: the window keeps its own, in logical units.</summary>
+        public void Rescaled (double before)
+        {
+            var box = _x.Box;
+            var size = new SKSizeI ((int) Math.Round (box.Width / before), (int) Math.Round (box.Height / before));
+            Refresh ();
+            // One that is held in place is told its place again; one that floats, the size it had.
+            if (IsTiled || IsFullscreen)
+                ConfigureRole ();
+            else
+                Send (Units (Position, size), always: true);
+        }
+
+        // Where a window of this place and size is for the X server. A size that has not changed stays to the
+        // pixel as the program has it, or it would be asked to resize by the rounding.
+        private SKRectI Units (SKPointI position, SKSizeI size)
+        {
+            var units = IsFullscreen ? _compositor.XScreen
+                : size == Logical (_x.Box.Size) ? _x.Box.Size
+                : new SKSizeI (_compositor.ToX (size.Width), _compositor.ToX (size.Height));
+            return SKRectI.Create (_compositor.ToX (position.X), _compositor.ToX (position.Y), units.Width, units.Height);
+        }
+
+        private SKPointI Logical (SKPointI units) => new (_compositor.FromX (units.X), _compositor.FromX (units.Y));
+
+        private SKSizeI Logical (SKSizeI units) => new (_compositor.FromX (units.Width), _compositor.FromX (units.Height));
 
         private void Send (SKRectI box, bool always)
         {
@@ -137,11 +166,11 @@ namespace Majorsilence.Compositor.XWayland
     }
 
     /// <summary>A menu, tooltip or the like of an X11 program, which says itself where it goes.</summary>
-    internal sealed class X11Popup (XSurface x) : IShown
+    internal sealed class X11Popup (Compositor compositor, XSurface x) : IShown
     {
         public Surface Surface => x.Surface!;
 
-        public SKPointI Position => x.Box.Location;
+        public SKPointI Position => new (compositor.FromX (x.Box.Left), compositor.FromX (x.Box.Top));
 
         public SKPointI Origin => Position;
 

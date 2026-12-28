@@ -22,6 +22,9 @@ namespace Majorsilence.Shell
         /// <summary>How large everything is drawn, in hundredths.</summary>
         public int? Scale { get; init; }
 
+        /// <summary>X11 programs are given the screen's own pixels and told how large to draw, rather than stretched.</summary>
+        public bool? SharpX11 { get; init; }
+
         /// <summary>Minutes left alone before the screen goes dark; 0 for never.</summary>
         public int? BlankAfter { get; init; }
 
@@ -38,6 +41,7 @@ namespace Majorsilence.Shell
             NaturalScroll = NaturalScroll ?? otherwise.NaturalScroll,
             Speed = Speed ?? otherwise.Speed,
             Scale = Scale ?? otherwise.Scale,
+            SharpX11 = SharpX11 ?? otherwise.SharpX11,
             BlankAfter = BlankAfter ?? otherwise.BlankAfter,
             LockAfter = LockAfter ?? otherwise.LockAfter,
             StickyKeys = StickyKeys ?? otherwise.StickyKeys

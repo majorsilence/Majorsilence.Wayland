@@ -133,7 +133,7 @@ namespace Majorsilence.Compositor.XWayland
             over.Asking = true;
             var (x, y) = _compositor.Seat.Position;
             var action = over.Source.Actions;
-            _x.Tell (over.Window, _x.Atom ("XdndPosition"), _source, 0, (uint) Math.Max (0, x) << 16 | (uint) Math.Max (0, y), 0,
+            _x.Tell (over.Window, _x.Atom ("XdndPosition"), _source, 0, (uint) Math.Max (0, _compositor.ToX (x)) << 16 | (uint) Math.Max (0, _compositor.ToX (y)), 0,
                 ActionAtom (action != 0 && (action & WlDataDeviceManagerDndAction.Copy) == 0 ? WlDataDeviceManagerDndAction.Move
                     : WlDataDeviceManagerDndAction.Copy));
             _x.Flush ();
@@ -243,7 +243,7 @@ namespace Majorsilence.Compositor.XWayland
 
             _covered = value;
             if (value) {
-                _x.Configure (_cover, 1 | 2 | 4 | 8 | 64, [0, 0, (uint) _compositor.Output.Width, (uint) _compositor.Output.Height, 0]);
+                _x.Configure (_cover, 1 | 2 | 4 | 8 | 64, [0, 0, (uint) _compositor.XScreen.Width, (uint) _compositor.XScreen.Height, 0]);
                 _x.Map (_cover);
             } else {
                 _x.Unmap (_cover);

@@ -300,6 +300,8 @@ namespace Majorsilence.Shell
                     Scale = Math.Clamp ((p.Scale ?? _machine.Scale ?? 100) + way * Preferences.ScaleStep,
                         Preferences.SmallestScale, Preferences.LargestScale)
                 });
+                if (_machine.SharpX11 is not null)
+                    OnOff ("sharp-x11", "Sharp X11 programs", p => p.SharpX11, (p, on) => p with { SharpX11 = on });
             }
 
             if (warm) {

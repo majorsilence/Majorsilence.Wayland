@@ -57,7 +57,8 @@ namespace Majorsilence.Compositor
 
             var time = (ulong) (System.Diagnostics.Stopwatch.GetElapsedTime (_started).TotalMilliseconds * 1000);
             foreach (var relative in _relative.Where (r => r.Client == focus.Resource.Client)) {
-                relative.RelativeMotion ((uint) (time >> 32), (uint) time, x, y, rawX, rawY);
+                // The sped-up movement is in the surface's units; the raw one is the device's.
+                relative.RelativeMotion ((uint) (time >> 32), (uint) time, x * focus.Units, y * focus.Units, rawX, rawY);
                 foreach (var pointer in PointersOf (focus))
                     pointer.Frame ();
             }
@@ -119,7 +120,11 @@ namespace Majorsilence.Compositor
         // The client's own pointer may have travelled while ours was held: it says where it has got to.
         private void Warp (Constraint constraint)
         {
-            if (constraint.Hint is not var (x, y) || constraint.Surface.Resource.IsDestroyed || !constraint.Surface.TakesInput ((int) x, (int) y))
+            if (constraint.Hint is not var (ownX, ownY) || constraint.Surface.Resource.IsDestroyed)
+                return;
+
+            var (x, y) = (ownX / constraint.Surface.Units, ownY / constraint.Surface.Units);
+            if (!constraint.Surface.TakesInput ((int) x, (int) y))
                 return;
 
             var origin = _compositor.OriginOf (constraint.Surface);
@@ -302,7 +307,8 @@ namespace Majorsilence.Compositor
 
                 var origin = seat._compositor.OriginOf (Surface);
                 var (across, down) = ((int) Math.Floor (x - origin.X), (int) Math.Floor (y - origin.Y));
-                return Surface.TakesInput (across, down) && (Region?.Contains (across, down) ?? true);
+                return Surface.TakesInput (across, down)
+                    && (Region?.Contains ((int) (across * Surface.Units), (int) (down * Surface.Units)) ?? true);
             }
         }
     }

@@ -237,7 +237,9 @@ snapping and workspaces, and the clipboard and middle-click paste are shared wit
 
 What is dragged in an X11 program can be dropped on the others, and the other way round.
 
-X11 programs are not scaled by `--scale`, so at a fraction they look soft.
+Where everything is drawn larger (125%, say), X11 programs are given the screen's own pixels, so they stay sharp,
+and are told the scale as `Xft.dpi`. Text follows it in most toolkits; a program that ignores it looks small. Turning
+off "Sharp X11 programs" in Settings has them stretched instead: the right size, but soft.
 
 ## Majorsilence.Forms
 

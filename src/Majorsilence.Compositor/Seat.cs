@@ -128,7 +128,8 @@ namespace Majorsilence.Compositor
         {
             var root = _compositor.IsLocked ? null : _pointerFocus?.Root;
             if (root is not null && _compositor.Toplevels.Find (w => w.Surface == root) is { } window)
-                _compositor.KeyMonitor.Point (window.ProcessId, _x - window.Origin.X, _y - window.Origin.Y);
+                // An X11 program knows where its things are in its own units.
+                _compositor.KeyMonitor.Point (window.ProcessId, (_x - window.Origin.X) * window.Surface.Units, (_y - window.Origin.Y) * window.Surface.Units);
             else
                 _compositor.KeyMonitor.Point (0, _x, _y);
         }
@@ -848,7 +849,8 @@ namespace Majorsilence.Compositor
             _cursor = surface;
             _cursorSet = true;
             _shape = null;
-            _hotspot = new SKPointI (x, y);
+            var units = surface?.Units ?? 1;
+            _hotspot = new SKPointI ((int) Math.Round (x / units), (int) Math.Round (y / units));
             _compositor.ScheduleFrame ();
         }
 
@@ -915,7 +917,7 @@ namespace Majorsilence.Compositor
         public (double X, double Y) Local (Surface surface)
         {
             var origin = _compositor.OriginOf (surface);
-            return (_x - origin.X, _y - origin.Y);
+            return ((_x - origin.X) * surface.Units, (_y - origin.Y) * surface.Units);
         }
 
         private void Done ()

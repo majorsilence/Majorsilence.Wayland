@@ -89,10 +89,27 @@ namespace Majorsilence.Compositor
 
         public int BufferScale { get; private set; } = 1;
 
+        /// <summary>How many of the surface's own units make a logical one: 1, but for a sharp X11 program's.</summary>
+        public double Units => Resource.Client == _compositor.XWaylandClient ? _compositor.XUnits : 1;
+
+        /// <summary>The whole buffer scale to ask of it.</summary>
+        public int PreferredScale => Units == 1 ? _compositor.Output.WholeScale : 1;
+
         /// <summary>The size in logical units.</summary>
-        public SKSizeI Size => Content is null ? default
-            : _destination
-            ?? (_source is { } source ? new SKSizeI ((int) source.Width, (int) source.Height) : new SKSizeI (Content.Width / BufferScale, Content.Height / BufferScale));
+        public SKSizeI Size {
+            get {
+                if (Content is null)
+                    return default;
+
+                var size = _destination
+                    ?? (_source is { } source ? new SKSizeI ((int) source.Width, (int) source.Height)
+                        : new SKSizeI (Content.Width / BufferScale, Content.Height / BufferScale));
+                var units = Units;
+                return units == 1 ? size : new SKSizeI (Logical (size.Width), Logical (size.Height));
+
+                int Logical (int own) => Math.Max (1, (int) Math.Round (own / units, MidpointRounding.AwayFromZero));
+            }
+        }
 
         public WpViewport? Viewport { get; set; }
 
@@ -119,7 +136,7 @@ namespace Majorsilence.Compositor
 
         /// <summary>Whether a point of the surface is one it takes the pointer at.</summary>
         public bool TakesInput (int x, int y)
-            => x >= 0 && y >= 0 && x < Size.Width && y < Size.Height && (_input?.Contains (x, y) ?? true);
+            => x >= 0 && y >= 0 && x < Size.Width && y < Size.Height && (_input?.Contains ((int) (x * Units), (int) (y * Units)) ?? true);
 
         /// <summary>The topmost surface of the tree that takes input at a point relative to this one.</summary>
         public Surface? At (int x, int y)
@@ -145,7 +162,7 @@ namespace Majorsilence.Compositor
             IsOnOutput = true;
             foreach (var output in _compositor.Output.ResourcesOf (Resource.Client)) {
                 Resource.Enter (output);
-                Resource.PreferredBufferScale (_compositor.Output.WholeScale);
+                Resource.PreferredBufferScale (PreferredScale);
             }
 
             EnterChildren ();
@@ -184,7 +201,9 @@ namespace Majorsilence.Compositor
             var (across, down) = (size.Width * scale / from.Width, size.Height * scale / from.Height);
             // A buffer made for this scale goes onto the screen pixel for pixel: a fraction of a pixel out,
             // and all its text would be blurred.
-            var exact = MathF.Abs (size.Width * scale - from.Width) <= 1 && MathF.Abs (size.Height * scale - from.Height) <= 1;
+            // A sharp X11 program's buffer is made of the screen's pixels, whatever its logical size rounds to.
+            var exact = Units == _compositor.Output.Scale && Units != 1 && _destination is null
+                || MathF.Abs (size.Width * scale - from.Width) <= 1 && MathF.Abs (size.Height * scale - from.Height) <= 1;
             if (exact)
                 to = SKRect.Create (MathF.Round (x * scale, MidpointRounding.AwayFromZero) / scale, MathF.Round (y * scale, MidpointRounding.AwayFromZero) / scale,
                     from.Width / scale, from.Height / scale);

@@ -29,6 +29,9 @@ namespace Majorsilence.Compositor
         /// <summary>The size in pixels: the monitor's mode, which the logical size times the scale only rounds to.</summary>
         public SKSizeI Pixels => _pixels;
 
+        /// <summary>Which clients are told of the screen in its own pixels, as though its scale were 1.</summary>
+        public Func<WaylandClient, bool> InPixels { get; set; } = static _ => false;
+
         /// <summary>For clients that only know whole scales: they draw larger, and are shrunk.</summary>
         public int WholeScale => (int) Math.Ceiling (Scale);
 
@@ -49,7 +52,7 @@ namespace Majorsilence.Compositor
                 SendLogicalSize (extended);
             foreach (var resource in _resources) {
                 SendMode (resource);
-                resource.Scale (WholeScale);
+                resource.Scale (ScaleFor (resource.Client));
                 resource.Done ();
             }
         }
@@ -62,7 +65,7 @@ namespace Majorsilence.Compositor
             resource.Destroyed += () => _resources.Remove (resource);
             resource.Geometry (0, 0, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
             SendMode (resource);
-            resource.Scale (WholeScale);
+            resource.Scale (ScaleFor (resource.Client));
             resource.Name (_name);
             resource.Done ();
         }
@@ -90,10 +93,15 @@ namespace Majorsilence.Compositor
 
         private void SendLogicalSize (ZxdgOutputV1 extended)
         {
-            extended.LogicalSize (_width, _height);
+            if (InPixels (extended.Client))
+                extended.LogicalSize (_pixels.Width, _pixels.Height);
+            else
+                extended.LogicalSize (_width, _height);
             if (extended.Version < 3)
                 extended.Done ();
         }
+
+        private int ScaleFor (WaylandClient client) => InPixels (client) ? 1 : WholeScale;
 
         private void SendMode (WlOutput resource)
             => resource.Mode (WlOutputMode.Current | WlOutputMode.Preferred, _pixels.Width, _pixels.Height, _refresh * 1000);
