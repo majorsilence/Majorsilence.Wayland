@@ -18,17 +18,20 @@ namespace Majorsilence.Compositor
 
         private readonly SKColor? _color;
         private readonly string? _path;
+        private readonly bool _fill;
         // What was last made, and for what size of screen: the file scaled to fit, or the whole of a drawing.
         private SKBitmap? _made;
         private double _scale;
         private SKSizeI _size;
 
         /// <param name="color">A plain colour, or what surrounds the picture; null for the desktop's own.</param>
-        /// <param name="path">A picture file, shown whole in the middle.</param>
-        public Wallpaper (Color? color, string? path)
+        /// <param name="path">A picture file, in the middle of the screen.</param>
+        /// <param name="fill">The picture covers the screen, trimmed where its shape differs.</param>
+        public Wallpaper (Color? color, string? path, bool fill = false)
         {
             _color = color is { } given ? new SKColor (given.R, given.G, given.B) : null;
             _path = path;
+            _fill = fill;
         }
 
         // Draws it over a whole output, on a canvas in the output's own pixels. "keep" holds on to the drawing:
@@ -40,7 +43,7 @@ namespace Majorsilence.Compositor
                 _scale = scale;
                 _made?.Dispose ();
                 _size = pixels;
-                _made = _path is not null ? Load (_path, pixels) : null;
+                _made = _path is not null ? Load (_path, pixels, _fill) : null;
                 if (_made is null && _color is null && keep)
                     _made = Drawn (pixels, scale);
             }
@@ -64,7 +67,7 @@ namespace Majorsilence.Compositor
         }
 
         // Scaled once to the size it is shown at, so that a photograph's own size is not held on to.
-        private static SKBitmap? Load (string path, SKSizeI pixels)
+        private static SKBitmap? Load (string path, SKSizeI pixels, bool fill)
         {
             using var whole = SKBitmap.Decode (path);
             if (whole is null) {
@@ -72,7 +75,8 @@ namespace Majorsilence.Compositor
                 return null;
             }
 
-            var fit = Math.Min ((float) pixels.Width / whole.Width, (float) pixels.Height / whole.Height);
+            var (across, down) = ((float) pixels.Width / whole.Width, (float) pixels.Height / whole.Height);
+            var fit = fill ? Math.Max (across, down) : Math.Min (across, down);
             var size = new SKImageInfo (Math.Max (1, (int) (whole.Width * fit)), Math.Max (1, (int) (whole.Height * fit)));
             return whole.Resize (size, new SKSamplingOptions (SKFilterMode.Linear, SKMipmapMode.Linear));
         }

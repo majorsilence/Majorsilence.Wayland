@@ -357,6 +357,16 @@ try {
     using var panel = withDesktop ? new PanelLink (compositor) : null;
     if (withDesktop) {
         compositor.Wallpaper = new Wallpaper (color, wallpaper);
+        var chosen = string.Empty;
+        compositor.ChooseWallpaper = path => {
+            // Only when changed, as making it again reads the file again.
+            if (path == chosen)
+                return;
+
+            chosen = path;
+            compositor.Wallpaper = path.Length > 0 && File.Exists (path)
+                ? new Wallpaper (color, path, fill: true) : new Wallpaper (color, wallpaper);
+        };
         // Restarting and the like belong to whoever has the machine, not to a window on another desktop.
         desktop.Start (socket, terminal, panel, power: hardware is not null, x?.Display);
     }

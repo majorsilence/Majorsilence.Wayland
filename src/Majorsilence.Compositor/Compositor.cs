@@ -151,6 +151,9 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>Drawn under everything, if anything is. Disposed with the compositor.</summary>
+        /// <summary>Puts the picture chosen in the desktop's settings behind everything.</summary>
+        public Action<string>? ChooseWallpaper { get; set; }
+
         public Wallpaper? Wallpaper {
             get => _wallpaper;
             set {
