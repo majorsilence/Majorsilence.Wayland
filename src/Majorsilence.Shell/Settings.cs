@@ -49,6 +49,9 @@ namespace Majorsilence.Shell
         /// <summary>The picture behind everything, or empty for what the session was started with.</summary>
         public string Wallpaper { get; init; } = string.Empty;
 
+        /// <summary>The first-run welcome has been shown.</summary>
+        public bool Welcomed { get; init; }
+
         /// <summary>The panel has a button for the on-screen keyboard.</summary>
         public bool KeyboardButton { get; init; }
 
@@ -122,6 +125,8 @@ namespace Majorsilence.Shell
                         settings = settings with { HighContrast = contrast };
                     else if (name == "wallpaper")
                         settings = settings with { Wallpaper = value };
+                    else if (name == "welcome.seen" && bool.TryParse (value, out var welcomed))
+                        settings = settings with { Welcomed = welcomed };
                     else if (name == "keyboard.on-screen" && bool.TryParse (value, out var onScreen))
                         settings = settings with { KeyboardButton = onScreen };
                     else if (name == "keyboard.layout" && value.Length > 0)
@@ -206,6 +211,8 @@ namespace Majorsilence.Shell
                 lines.Add ("contrast.high = true");
             if (Wallpaper.Length > 0)
                 lines.Add ("wallpaper = " + Wallpaper.ReplaceLineEndings (" "));
+            if (Welcomed)
+                lines.Add ("welcome.seen = true");
             if (KeyboardButton)
                 lines.Add ("keyboard.on-screen = true");
             if (Preferences.Layout is { } layout)

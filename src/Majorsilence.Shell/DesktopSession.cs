@@ -188,6 +188,9 @@ namespace Majorsilence.Shell
             }
 
             desktop.Wallpaper?.Show ();
+            // The keys it speaks of are this compositor's.
+            if (windows is not null)
+                desktop.Welcome ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);
         }
