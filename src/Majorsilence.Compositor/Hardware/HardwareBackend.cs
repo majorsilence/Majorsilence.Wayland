@@ -47,7 +47,7 @@ namespace Majorsilence.Compositor.Hardware
                 Console.WriteLine (composes ? "Drawing on the GPU" : "Drawing in memory");
                 _display.Picture = () => Compositor.Picture;
                 _display.Paint = canvas => Compositor.Paint (canvas, cursor: true);
-                Compositor.Output.Describe (_display.Name, _display.Refresh);
+                Compositor.PrimaryOutput.Describe (_display.Name, _display.Refresh);
                 var seat = Compositor.Seat;
                 seat.DrawsPointer = true;
                 settings ??= new InputSettings ();
@@ -61,7 +61,7 @@ namespace Majorsilence.Compositor.Hardware
                     if (!Compositor.IsLocked)
                         QuitRequested?.Invoke ();
                 };
-                var input = new InputDevices (session, seat, keyboard, Compositor.Output.Width, Compositor.Output.Height, settings);
+                var input = new InputDevices (session, seat, keyboard, Compositor.PrimaryOutput.Width, Compositor.PrimaryOutput.Height, settings);
                 _owned.Add (input);
                 var hotplug = new Hotplug ();
                 _owned.Add (hotplug);
@@ -99,7 +99,7 @@ namespace Majorsilence.Compositor.Hardware
                         // What it started with may be finer than hundredths.
                         _scale = percent == Machine.Scale ? scale : percent / 100.0;
                         Compositor.SetScale (_scale);
-                        input.Resize (Compositor.Output.Width, Compositor.Output.Height);
+                        input.Resize (Compositor.PrimaryOutput.Width, Compositor.PrimaryOutput.Height);
                     }
 
                     if (wanted.Mode != inForce.Mode && Chosen (wanted.Mode) is { } mode)
@@ -128,9 +128,9 @@ namespace Majorsilence.Compositor.Hardware
                 // Everything made to fit the monitor's mode, and put on it.
                 void Reshow ()
                 {
-                    Compositor.Output.Describe (_display.Name, _display.Refresh);
+                    Compositor.PrimaryOutput.Describe (_display.Name, _display.Refresh);
                     Compositor.Resize (Logical (_display.Width), Logical (_display.Height), new SKSizeI (_display.Width, _display.Height));
-                    input.Resize (Compositor.Output.Width, Compositor.Output.Height);
+                    input.Resize (Compositor.PrimaryOutput.Width, Compositor.PrimaryOutput.Height);
                     _display.Apply ();
                 }
 

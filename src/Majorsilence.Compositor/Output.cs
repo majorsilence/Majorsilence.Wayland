@@ -5,8 +5,8 @@ using SkiaSharp;
 namespace Majorsilence.Compositor
 {
     /// <summary>
-    /// The one screen. Its size is in logical units; <see cref="Scale"/> says how many pixels one of those is,
-    /// and need not be a whole number.
+    /// A screen. Its place and size are in logical units; <see cref="Scale"/> says how many pixels one of those
+    /// is, and need not be a whole number.
     /// </summary>
     internal sealed class Output (int width, int height, double scale, SKSizeI pixels)
     {
@@ -15,6 +15,15 @@ namespace Majorsilence.Compositor
         private readonly List<WlOutput> _resources = new ();
         // Those listening through xdg-output, with the wl_output each asked about.
         private readonly List<(ZxdgOutputV1 Extended, WlOutput Output)> _extended = new ();
+
+        /// <summary>Where its top left corner lies among the screens. Set before any client asks.</summary>
+        public SKPointI Location { get; set; }
+
+        /// <summary>The part of the desktop it shows.</summary>
+        public SKRectI Bounds => SKRectI.Create (Location.X, Location.Y, _width, _height);
+
+        /// <summary>What panels leave of it.</summary>
+        public SKRectI WorkArea { get; set; }
 
         public int Width => _width;
 
@@ -63,7 +72,7 @@ namespace Majorsilence.Compositor
         {
             _resources.Add (resource);
             resource.Destroyed += () => _resources.Remove (resource);
-            resource.Geometry (0, 0, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
+            resource.Geometry (Location.X, Location.Y, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
             SendMode (resource);
             resource.Scale (ScaleFor (resource.Client));
             resource.Name (_name);
@@ -77,7 +86,7 @@ namespace Majorsilence.Compositor
         {
             _extended.Add ((extended, resource));
             extended.Destroyed += () => _extended.RemoveAll (e => e.Extended == extended);
-            extended.LogicalPosition (0, 0);
+            extended.LogicalPosition (Location.X, Location.Y);
             SendLogicalSize (extended);
             if (extended.Version >= 2) {
                 extended.Name (_name);

@@ -116,7 +116,9 @@ namespace Majorsilence.Compositor
         private SKRectI Place (Positioner positioner)
         {
             var origin = Parent!.Position;
-            var output = SKRectI.Create (-origin.X, -origin.Y, _compositor.Output.Width, _compositor.Output.Height);
+            // The screen its parent is on, as the parent sees it.
+            var output = _compositor.OutputAt (origin).Bounds;
+            output.Offset (-origin.X, -origin.Y);
             return positioner.Place (output);
         }
     }

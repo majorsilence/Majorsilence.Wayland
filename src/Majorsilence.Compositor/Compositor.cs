@@ -41,14 +41,14 @@ namespace Majorsilence.Compositor
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
-            Output = new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale));
-            Output.InPixels = client => client == XWaylandClient && XUnits != 1;
+            _outputs.Add (new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale)));
+            PrimaryOutput.InPixels = client => client == XWaylandClient && XUnits != 1;
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
             Server.CreateGlobal<WlCompositor> (6, BindCompositor);
             Server.CreateGlobal<WlOutput> (4, BindOutput);
-            Server.CreateGlobal<ZxdgOutputManagerV1> (3, manager => manager.GetXdgOutput += Output.Extend);
+            Server.CreateGlobal<ZxdgOutputManagerV1> (3, manager => manager.GetXdgOutput += PrimaryOutput.Extend);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
             Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
@@ -69,7 +69,7 @@ namespace Majorsilence.Compositor
             Renderer = composeOnGpu ? (IGpuRenderer) gpu! : null;
             if (gpu is not null)
                 Server.CreateGlobal<ZwpLinuxDmabufV1> (4, BindDmabuf);
-            WorkArea = SKRectI.Create (width, height);
+            PrimaryOutput.WorkArea = PrimaryOutput.Bounds;
             Clipboard = new Clipboard (this);
             PrimarySelection = new PrimarySelection (this);
             DataControl = new DataControl (this);
@@ -94,12 +94,12 @@ namespace Majorsilence.Compositor
         /// <summary>Draws everything larger or smaller on the same pixels.</summary>
         public void SetScale (double scale)
         {
-            if (scale == Output.Scale)
+            if (scale == PrimaryOutput.Scale)
                 return;
 
-            var pixels = Output.Pixels;
+            var pixels = PrimaryOutput.Pixels;
             var units = XUnits;
-            Output.Scale = scale;
+            PrimaryOutput.Scale = scale;
             foreach (var surface in _surfaces) {
                 if (surface.IsOnOutput)
                     surface.Resource.PreferredBufferScale (surface.PreferredScale);
@@ -134,13 +134,11 @@ namespace Majorsilence.Compositor
 
         public KeyBindings Bindings { get; }
 
-        public Output Output { get; }
-
         /// <summary>What is on the output, as of the last frame. Replaced when the output changes size.</summary>
         public SKBitmap Picture {
             get {
                 // Drawn on the GPU, it is only fetched when somebody wants it.
-                _picture ??= NewPicture (Output.Pixels);
+                _picture ??= NewPicture (PrimaryOutput.Pixels);
                 if (_stale) {
                     _stale = false;
                     Render (_picture, cursor: true);
@@ -278,8 +276,10 @@ namespace Majorsilence.Compositor
         /// <summary>Where the next new window goes.</summary>
         public SKPointI NextPosition ()
         {
+            // On the screen the pointer is on.
+            var area = OutputAt (Seat.PointerPosition).WorkArea;
             var step = CascadeStep * (_placed++ % 8);
-            return new SKPointI (WorkArea.Left + step, WorkArea.Top + step);
+            return new SKPointI (area.Left + step, area.Top + step);
         }
 
         // The newest window is the active one; the others are told they no longer are.
@@ -323,13 +323,13 @@ namespace Majorsilence.Compositor
         /// <summary>Gives the output another size, in logical units.</summary>
         public void Resize (int width, int height, SKSizeI? pixels = null)
         {
-            var size = pixels ?? PixelsFor (width, height, Output.Scale);
-            if (width == Output.Width && height == Output.Height && size == Output.Pixels)
+            var size = pixels ?? PixelsFor (width, height, PrimaryOutput.Scale);
+            if (width == PrimaryOutput.Width && height == PrimaryOutput.Height && size == PrimaryOutput.Pixels)
                 return;
 
             _picture?.Dispose ();
             (_picture, _stale) = (null, true);
-            Output.Resize (width, height, size);
+            PrimaryOutput.Resize (width, height, size);
             foreach (var surface in _lock?.Surfaces ?? [])
                 surface.Configure ();
             Arrange ();
@@ -425,7 +425,7 @@ namespace Majorsilence.Compositor
 
         private void BindOutput (WlOutput resource)
         {
-            Output.Bind (resource);
+            PrimaryOutput.Bind (resource);
             foreach (var surface in _surfaces)
                 if (surface.IsOnOutput && surface.Resource.Client == resource.Client)
                     surface.Resource.Enter (resource);
@@ -478,14 +478,14 @@ namespace Majorsilence.Compositor
             // The point under the pointer stays where it is, so what is pointed at is what is clicked.
             if (Zoom > 1 && Seat is not null) {
                 var (x, y) = Seat.Position;
-                var about = (float) ((Zoom - 1) * Output.Scale);
+                var about = (float) ((Zoom - 1) * PrimaryOutput.Scale);
                 canvas.Translate (-(float) x * about, -(float) y * about);
                 canvas.Scale ((float) Zoom);
             }
 
             if (!IsLocked)
-                _wallpaper?.Draw (canvas, Output.Pixels, Output.Scale, keep: Renderer is null);
-            canvas.Scale ((float) Output.Scale);
+                _wallpaper?.Draw (canvas, PrimaryOutput.Pixels, PrimaryOutput.Scale, keep: Renderer is null);
+            canvas.Scale ((float) PrimaryOutput.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
             if (!IsLocked) {

@@ -55,7 +55,7 @@ namespace Majorsilence.Compositor.Tests
         [Fact]
         public void TheOutputKeepsItsPixelsAndShrinksInLogicalUnits ()
         {
-            var (width, pixels) = _host.Invoke (() => (_host.Compositor.Output.Width, _host.Compositor.Picture.Width));
+            var (width, pixels) = _host.Invoke (() => (_host.Compositor.PrimaryOutput.Width, _host.Compositor.Picture.Width));
 
             Assert.Equal ((320, 400), (width, pixels));
         }

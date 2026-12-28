@@ -22,19 +22,19 @@ namespace Majorsilence.Compositor
         /// </summary>
         public SKBitmap? Snapshot (bool window)
         {
-            var region = SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height);
+            var region = SKRectI.Create (PrimaryOutput.Pixels.Width, PrimaryOutput.Pixels.Height);
             if (window) {
                 if (Active is not { } active)
                     return null;
 
                 var bounds = active.Bounds;
-                var scale = (float) Output.Scale;
+                var scale = (float) PrimaryOutput.Scale;
                 region = SKRectI.Intersect (region, SKRectI.Round (new SKRect (bounds.Left * scale, bounds.Top * scale, bounds.Right * scale, bounds.Bottom * scale)));
                 if (region.Width <= 0 || region.Height <= 0)
                     return null;
             }
 
-            using var whole = NewPicture (Output.Pixels);
+            using var whole = NewPicture (PrimaryOutput.Pixels);
             Render (whole, cursor: false);
             var taken = new SKBitmap (new SKImageInfo (region.Width, region.Height, whole.ColorType, whole.AlphaType));
             using var canvas = new SKCanvas (taken);
@@ -44,16 +44,16 @@ namespace Majorsilence.Compositor
 
         private void BindScreencopy (ZwlrScreencopyManagerV1 manager)
         {
-            manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height));
+            manager.CaptureOutput += (frame, cursor, _) => Offer (frame, cursor != 0, SKRectI.Create (PrimaryOutput.Pixels.Width, PrimaryOutput.Pixels.Height));
             manager.CaptureOutputRegion += (frame, cursor, _, x, y, width, height) => {
                 // The region is in logical units; the pixels are the output's own.
                 var region = SKRectI.Intersect (
                     SKRectI.Create (Scaled (x), Scaled (y), Scaled (Math.Max (0, width)), Scaled (Math.Max (0, height))),
-                    SKRectI.Create (Output.Pixels.Width, Output.Pixels.Height));
+                    SKRectI.Create (PrimaryOutput.Pixels.Width, PrimaryOutput.Pixels.Height));
                 Offer (frame, cursor != 0, region);
             };
 
-            int Scaled (int value) => (int) Math.Clamp (Math.Round (value * Output.Scale), short.MinValue, short.MaxValue);
+            int Scaled (int value) => (int) Math.Clamp (Math.Round (value * PrimaryOutput.Scale), short.MinValue, short.MaxValue);
         }
 
         // Says what buffer to bring, then waits for it.
@@ -96,7 +96,7 @@ namespace Majorsilence.Compositor
         {
             var (frame, region) = (capture.Frame, capture.Region);
             // The output may have shrunk since the size was given.
-            if (frame.IsDestroyed || region.Right > Output.Pixels.Width || region.Bottom > Output.Pixels.Height) {
+            if (frame.IsDestroyed || region.Right > PrimaryOutput.Pixels.Width || region.Bottom > PrimaryOutput.Pixels.Height) {
                 if (!frame.IsDestroyed)
                     frame.Failed ();
                 return;
@@ -115,7 +115,7 @@ namespace Majorsilence.Compositor
                 }
 
                 // Drawn afresh: current, and with or without the pointer as asked.
-                using var picture = NewPicture (Output.Pixels);
+                using var picture = NewPicture (PrimaryOutput.Pixels);
                 Render (picture, capture.Cursor);
                 var source = (byte*) picture.GetPixels ();
                 var row = region.Width * 4;

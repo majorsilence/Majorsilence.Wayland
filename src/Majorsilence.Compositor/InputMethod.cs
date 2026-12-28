@@ -335,8 +335,9 @@ namespace Majorsilence.Compositor
                     return default;
 
                 var size = surface.Size;
-                var y = cursor.Bottom + size.Height <= compositor.Output.Height ? cursor.Bottom : cursor.Top - size.Height;
-                return new SKPointI (Math.Clamp (cursor.Left, 0, Math.Max (0, compositor.Output.Width - size.Width)), Math.Max (0, y));
+                var screen = compositor.OutputAt (new SKPointI (cursor.Left, cursor.Top)).Bounds;
+                var y = cursor.Bottom + size.Height <= screen.Bottom ? cursor.Bottom : cursor.Top - size.Height;
+                return new SKPointI (Math.Clamp (cursor.Left, screen.Left, Math.Max (screen.Left, screen.Right - size.Width)), Math.Max (screen.Top, y));
             }
         }
 

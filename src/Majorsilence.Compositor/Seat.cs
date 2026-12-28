@@ -41,6 +41,9 @@ namespace Majorsilence.Compositor
         private Surface? _keyboardFocus;
         private bool _pointerPresent;
         private double _x, _y;
+
+        /// <summary>Where the pointer is on the desktop.</summary>
+        public SKPointI PointerPosition => new ((int) _x, (int) _y);
         private double _pressX, _pressY;
         private uint _enterSerial;
         private uint _buttonSerial, _keySerial;
@@ -755,7 +758,7 @@ namespace Majorsilence.Compositor
             }
 
             Drag (window, drag.Edges, (int) Math.Round (_x - drag.X), (int) Math.Round (_y - drag.Y), drag.Start);
-            _compositor.Preview (Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None);
+            _compositor.Preview (Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None, _x, _y);
         }
 
         private static void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
@@ -833,7 +836,7 @@ namespace Majorsilence.Compositor
 
         private void DrawShape (SKCanvas canvas, string shape)
         {
-            var scale = (float) _compositor.Output.Scale;
+            var scale = (float) _compositor.PrimaryOutput.Scale;
             if (_compositor.Cursors.Find (shape, (int) MathF.Ceiling (CursorSize * scale)) is not { } picture) {
                 DrawArrow (canvas, (float) _x, (float) _y);
                 return;

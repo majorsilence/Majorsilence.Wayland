@@ -64,7 +64,7 @@ namespace Majorsilence.Compositor
         /// <summary>Where the small screen of the workspace at this place in <see cref="Workspaces"/> is.</summary>
         public SKRect Screen (int index)
         {
-            var output = compositor.Output;
+            var output = compositor.PrimaryOutput;
             var columns = (int) Math.Ceiling (Math.Sqrt (workspaces.Count));
             var rows = (workspaces.Count + columns - 1) / columns;
             var scale = Math.Min ((output.Width - 2f * Margin - (columns - 1) * Gap) / columns / output.Width,
@@ -81,7 +81,7 @@ namespace Majorsilence.Compositor
         public SKRect Small (int index, Toplevel window)
         {
             var (screen, bounds) = (Screen (index), window.Bounds);
-            var scale = screen.Width / compositor.Output.Width;
+            var scale = screen.Width / compositor.PrimaryOutput.Width;
             return new SKRect (screen.Left + bounds.Left * scale, screen.Top + bounds.Top * scale,
                 screen.Left + bounds.Right * scale, screen.Top + bounds.Bottom * scale);
         }
@@ -139,7 +139,7 @@ namespace Majorsilence.Compositor
 
         public void Draw (SKCanvas canvas)
         {
-            var output = compositor.Output;
+            var output = compositor.PrimaryOutput;
             var over = At (_at);
             using var paint = new SKPaint { Color = Palette.Current.Ink.ToSk (), IsAntialias = true };
             canvas.DrawRect (0, 0, output.Width, output.Height, paint);

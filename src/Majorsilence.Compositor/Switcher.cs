@@ -65,7 +65,7 @@ namespace Majorsilence.Compositor
         /// <summary>Where each window is shown, in the order of <see cref="Windows"/>.</summary>
         public SKRectI Card (int index)
         {
-            var output = compositor.Output;
+            var output = compositor.PrimaryOutput;
             var columns = Math.Clamp ((output.Width - 2 * Margin + Gap) / (CardWidth + Gap), 1, windows.Count);
             var rows = (windows.Count + columns - 1) / columns;
             // Smaller, where there are too many to be shown at their usual size.

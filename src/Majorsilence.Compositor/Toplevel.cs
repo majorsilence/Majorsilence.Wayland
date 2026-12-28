@@ -93,13 +93,16 @@ namespace Majorsilence.Compositor
             MoveTo (new SKPointI (Math.Max (0, over.MidX - size.Width / 2), Math.Max (0, over.MidY - (size.Height - BarHeight) / 2)));
         }
 
+        /// <summary>The screen it is on, which it fills when maximized or full screen.</summary>
+        public Output Home => _compositor.OutputAt (_position);
+
         public override SKPointI Position {
             get {
                 if (_fullscreen)
-                    return default;
-                var area = _compositor.WorkArea;
+                    return Home.Location;
+                var area = Home.WorkArea;
                 if (_zone != SnapZone.None) {
-                    var tile = _compositor.TileOf (_zone);
+                    var tile = _compositor.TileOf (_zone, Home);
                     return new SKPointI (tile.Left, tile.Top + BarHeight);
                 }
 
@@ -110,7 +113,7 @@ namespace Majorsilence.Compositor
                 var x = _anchorRight is { } right ? right - Geometry.Width : _position.X;
                 return new SKPointI (
                     // Likewise out from under a panel down the left side.
-                    area.Left > 0 ? Math.Max (area.Left, x) : x,
+                    area.Left > Home.Location.X ? Math.Max (area.Left, x) : x,
                     Math.Max (area.Top + BarHeight, _anchorBottom is { } bottom ? bottom - Geometry.Height : _position.Y));
             }
         }
@@ -142,9 +145,9 @@ namespace Majorsilence.Compositor
 
             _maximized |= place.Maximized;
             _restore = place.Size;
-            var (width, height) = (_compositor.Output.Width, _compositor.Output.Height);
-            const int reach = 64;
-            MoveTo (new SKPointI (Math.Clamp (place.Position.X, 0, Math.Max (0, width - reach)), Math.Clamp (place.Position.Y, 0, Math.Max (0, height - reach))));
+            var screen = _compositor.OutputAt (place.Position);
+            var reachable = Reachable (place.Position);
+            MoveTo (new SKPointI (Math.Max (screen.Location.X, reachable.X), Math.Max (screen.Location.Y, reachable.Y)));
         }
 
         /// <summary>From now on the size is the application's own affair again.</summary>
@@ -312,13 +315,20 @@ namespace Majorsilence.Compositor
         /// <summary>A maximized window takes the new size; any other stays where enough of it can be reached.</summary>
         public void OutputResized ()
         {
-            const int reach = 64;
             _anchorRight = _anchorBottom = null;
-            _position = new SKPointI (
-                Math.Min (_position.X, Math.Max (0, _compositor.Output.Width - reach)),
-                Math.Min (_position.Y, Math.Max (0, _compositor.Output.Height - reach)));
+            _position = Reachable (_position);
             if (IsTiled || _fullscreen)
                 Configure ();
+        }
+
+        // Brought back, if need be, from too far right or down to be got hold of.
+        private SKPointI Reachable (SKPointI position)
+        {
+            const int reach = 64;
+            var screen = _compositor.OutputAt (position).Bounds;
+            return new SKPointI (
+                Math.Min (position.X, Math.Max (screen.Left, screen.Right - reach)),
+                Math.Min (position.Y, Math.Max (screen.Top, screen.Bottom - reach)));
         }
 
         /// <summary>Panels came or went: a maximized window takes the room there now is.</summary>
