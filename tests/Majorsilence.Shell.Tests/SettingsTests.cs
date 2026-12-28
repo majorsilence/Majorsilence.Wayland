@@ -18,7 +18,7 @@ namespace Majorsilence.Shell.Tests
                 Assert.Equal (new Preferences (), Settings.Load (path).Preferences);
                 Assert.DoesNotContain ("screen.", File.ReadAllText (path));
 
-                var chosen = new Preferences { Layout = "us,de", Tap = false, Speed = -4, Scale = 125, LockAfter = 0 };
+                var chosen = new Preferences { Layout = "us,de", Tap = false, Speed = -4, Scale = 125, LockAfter = 0, SuspendOnBattery = 15, SuspendPluggedIn = 0 };
                 new Settings { Preferences = chosen }.Save (path);
                 Assert.Equal (chosen, Settings.Load (path).Preferences);
 

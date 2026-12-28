@@ -47,6 +47,17 @@ namespace Majorsilence.Shell
             });
         }
 
+        /// <summary>Whether any player says it is playing; false if the bus cannot be asked.</summary>
+        public Task<bool> IsPlayingAsync ()
+            => Task.Run (async () => {
+                try {
+                    await _connected;
+                    return await ChooseAsync () is { } player && await StatusAsync (player) == "Playing";
+                } catch (Exception ex) when (ex is DBusExceptionBase or TimeoutException) {
+                    return false;
+                }
+            });
+
         public void Dispose () => _connection.Dispose ();
 
         private async Task<string?> ChooseAsync ()

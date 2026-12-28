@@ -324,7 +324,15 @@ try {
     compositor.SetIdle (TimeSpan.FromMinutes (blankAt), TimeSpan.FromMinutes (lockAt));
     // What the desktop's settings can change: only of a machine that is ours.
     if (hardware is not null) {
-        compositor.Machine = hardware.Machine with { BlankAfter = blankAt, LockAfter = lockAt };
+        // A laptop left on its battery sleeps; one that is plugged in waits to be asked.
+        var battery = Battery.Measure () is not null;
+        var (unplugged, plugged) = (battery ? 20 : 0, 0);
+        bool Draining () => Battery.Measure () is { Draining: true };
+        compositor.SuspendWhenIdle = hardware.Suspend;
+        compositor.SetSuspend (TimeSpan.FromMinutes (unplugged), TimeSpan.FromMinutes (plugged), Draining);
+        compositor.Machine = hardware.Machine with {
+            BlankAfter = blankAt, LockAfter = lockAt, SuspendOnBattery = battery ? unplugged : null, SuspendPluggedIn = plugged
+        };
         var (blank, locking) = (blankAt, lockAt);
         compositor.Configure = wanted => {
             hardware.Apply (wanted);
@@ -332,6 +340,11 @@ try {
             if ((wanted.BlankAfter, wanted.LockAfter) != (blank, locking)) {
                 (blank, locking) = (wanted.BlankAfter ?? blank, wanted.LockAfter ?? locking);
                 compositor.SetIdle (TimeSpan.FromMinutes (blank), TimeSpan.FromMinutes (locking));
+            }
+
+            if ((wanted.SuspendOnBattery ?? unplugged, wanted.SuspendPluggedIn ?? plugged) != (unplugged, plugged)) {
+                (unplugged, plugged) = (wanted.SuspendOnBattery ?? unplugged, wanted.SuspendPluggedIn ?? plugged);
+                compositor.SetSuspend (TimeSpan.FromMinutes (unplugged), TimeSpan.FromMinutes (plugged), Draining);
             }
         };
     }
