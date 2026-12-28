@@ -341,3 +341,6 @@ These are client classes. For the ones a compositor uses, add `WaylandRole="Serv
 A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desktop and drafts a release with
 the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
 commit, which GitHub has signed, so that it shows as verified.
+
+Before drafting, `build/clean-check.sh` runs the download on a bare Ubuntu with only the packages this README
+lists for it, and stops the release if the desktop does not stay up or a library it may later need is missing.
