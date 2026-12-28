@@ -129,6 +129,8 @@ namespace Majorsilence.Shell
                         settings = settings.With (p => p with { Speed = Math.Clamp (speed, -Preferences.FastestPointer, Preferences.FastestPointer) });
                     else if (name == "screen.scale" && Number (out var scale))
                         settings = settings.With (p => p with { Scale = Math.Clamp (scale, Preferences.SmallestScale, Preferences.LargestScale) });
+                    else if (name == "x11.sharp" && bool.TryParse (value, out var sharp))
+                        settings = settings.With (p => p with { SharpX11 = sharp });
                     else if (name == "screen.blank-after" && Number (out var blank))
                         settings = settings.With (p => p with { BlankAfter = Math.Min (blank, 1440) });
                     else if (name == "screen.lock-after" && Number (out var locking))
@@ -199,6 +201,7 @@ namespace Majorsilence.Shell
             Switch ("touchpad.natural-scroll", Preferences.NaturalScroll);
             Chosen ("pointer.speed", Preferences.Speed);
             Chosen ("screen.scale", Preferences.Scale);
+            Switch ("x11.sharp", Preferences.SharpX11);
             Chosen ("screen.blank-after", Preferences.BlankAfter);
             Chosen ("screen.lock-after", Preferences.LockAfter);
             Switch ("keyboard.sticky-keys", Preferences.StickyKeys);

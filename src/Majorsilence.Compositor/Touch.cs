@@ -73,7 +73,7 @@ namespace Majorsilence.Compositor
             _fingers[id] = new Finger (surface, serial, x, y);
             var origin = _compositor.OriginOf (surface!);
             foreach (var touch in TouchesOf (surface!.Resource.Client)) {
-                touch.Down (serial, Time, surface.Resource, id, x - origin.X, y - origin.Y);
+                touch.Down (serial, Time, surface.Resource, id, (x - origin.X) * surface.Units, (y - origin.Y) * surface.Units);
                 touch.Frame ();
             }
 
@@ -97,7 +97,7 @@ namespace Majorsilence.Compositor
 
             var origin = _compositor.OriginOf (surface);
             foreach (var touch in TouchesOf (surface.Resource.Client)) {
-                touch.Motion (Time, id, x - origin.X, y - origin.Y);
+                touch.Motion (Time, id, (x - origin.X) * surface.Units, (y - origin.Y) * surface.Units);
                 touch.Frame ();
             }
 
