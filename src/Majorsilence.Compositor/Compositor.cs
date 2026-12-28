@@ -269,6 +269,9 @@ namespace Majorsilence.Compositor
             _frame.Start (TimeSpan.FromMilliseconds (FrameMilliseconds));
         }
 
+        /// <summary>Where applications' windows were; without it every new window is placed afresh.</summary>
+        public WindowMemory? Memory { get; set; }
+
         /// <summary>Where the next new window goes.</summary>
         public SKPointI NextPosition ()
         {
@@ -281,12 +284,15 @@ namespace Majorsilence.Compositor
         {
             CloseAssist ();
             var previous = Active;
+            // Those that name themselves only now are put in their place here.
+            window.Recall ();
             Toplevels.Add (window);
             if (Effects)
                 window.Appeared = Stopwatch.GetTimestamp ();
             previous?.Configure ();
             window.Configure ();
             window.CentreOnParent ();
+            window.Settle ();
             window.Surface.EnterOutput ();
             Seat.Refresh ();
             ScheduleFrame ();
@@ -300,6 +306,7 @@ namespace Majorsilence.Compositor
 
             CloseAssist ();
             var wasActive = list[^1] == window;
+            window.RememberPlace ();
             list.Remove (window);
             // Its dialogs belong to whatever it belonged to.
             foreach (var child in AllToplevels.Where (t => t.Parent == window).ToArray ())

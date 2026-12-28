@@ -330,6 +330,9 @@ try {
         var (unplugged, plugged) = (battery ? 20 : 0, 0);
         bool Draining () => Battery.Measure () is { Draining: true };
         compositor.SuspendWhenIdle = hardware.Suspend;
+        var state = Environment.GetEnvironmentVariable ("XDG_STATE_HOME") is { Length: > 0 } kept ? kept
+            : Path.Combine (Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), ".local", "state");
+        compositor.Memory = new WindowMemory (Path.Combine (state, "majorsilence", "windows"));
         compositor.SetSuspend (TimeSpan.FromMinutes (unplugged), TimeSpan.FromMinutes (plugged), Draining);
         compositor.Machine = hardware.Machine with {
             BlankAfter = blankAt, LockAfter = lockAt, SuspendOnBattery = battery ? unplugged : null, SuspendPluggedIn = plugged
