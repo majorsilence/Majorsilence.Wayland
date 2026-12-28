@@ -13,7 +13,8 @@ namespace Majorsilence.Compositor
 
         private DragState? _drag;
 
-        public bool Dragging => _drag is not null;
+        /// <summary>True while a drag has the pointer. One begun by an X11 program leaves it with that program.</summary>
+        public bool Dragging => _drag is { Foreign: false };
 
         /// <summary>What the pointer looks like, which says what would happen on letting go.</summary>
         public string DragShape => _drag?.Target?.Chosen () switch {
@@ -22,6 +23,22 @@ namespace Majorsilence.Compositor
             // A drag within one program offers nothing to accept.
             _ => _drag is { Source: null, Target: not null } ? "grabbing" : "no-drop"
         };
+
+        public bool HasForeignDrag => _drag is { Foreign: true };
+
+        /// <summary>A drag an X11 program has begun, which it goes on following the pointer for itself.</summary>
+        public void StartForeignDrag (IDragSource source, WaylandClient origin)
+        {
+            CancelDrop ();
+            _drag = new DragState (origin, source, null, foreign: true);
+        }
+
+        /// <summary>Gives up an X11 program's drag, if one is under way.</summary>
+        public void EndForeignDrag ()
+        {
+            if (_drag is { Foreign: true })
+                CancelDrop ();
+        }
 
         private void StartDrag (WlDataDevice device, WlDataSource? source, WlSurface? origin, WlSurface? icon, uint serial)
         {
@@ -43,7 +60,8 @@ namespace Majorsilence.Compositor
                 surface.EnterOutput ();
             }
 
-            _drag = new DragState (device.Client, source, picture);
+            _drag = new DragState (device.Client, source is null ? null : new WaylandDragSource (source, _sources[source]), picture,
+                foreign: false);
             _compositor.CloseAssist ();
             _compositor.Seat.Refresh ();
         }
@@ -62,22 +80,43 @@ namespace Majorsilence.Compositor
 
             Leave (drag);
             if (surface is null) {
-                _compositor.Seat.ShowDrag (DragShape);
+                Show (drag);
                 return;
             }
 
             var target = drag.Target = new DragTarget (surface);
+            // The X server hears of drags in X's own way, from whoever stands between.
+            if (!drag.Foreign && surface.Resource.Client == _compositor.XWaylandClient) {
+                if (drag.Source is { IsGone: false } carried && _compositor.XDragTarget is { } x11) {
+                    var taken = new TargetOffer (3);
+                    if (x11.Enter (surface, carried, taken, () => Show (drag))) {
+                        target.Offers.Add (taken);
+                        target.X11 = x11;
+                    }
+                }
+
+                Show (drag);
+                return;
+            }
+
             var serial = _compositor.Server.NextSerial ();
             var (x, y) = _compositor.Seat.Local (surface);
             foreach (var device in _devices.Where (d => d.Client == surface.Resource.Client && !d.IsDestroyed)) {
                 WlDataOffer? offer = null;
-                if (drag.Source is { IsDestroyed: false } source)
+                if (drag.Source is { IsGone: false } source)
                     offer = Offer (drag, target, device, source);
                 target.Devices.Add (device);
                 device.Enter (serial, surface.Resource, x, y, offer);
             }
 
-            _compositor.Seat.ShowDrag (DragShape);
+            Show (drag);
+        }
+
+        // An X11 program shows for itself how its drag is going.
+        private void Show (DragState drag)
+        {
+            if (_drag == drag && !drag.Foreign)
+                _compositor.Seat.ShowDrag (DragShape);
         }
 
         public void DragMoved (uint time)
@@ -85,6 +124,7 @@ namespace Majorsilence.Compositor
             if (_drag?.Target is not { } target)
                 return;
 
+            target.X11?.Moved ();
             var (x, y) = _compositor.Seat.Local (target.Surface);
             foreach (var device in target.Devices.Where (d => !d.IsDestroyed))
                 device.Motion (time, x, y);
@@ -98,7 +138,7 @@ namespace Majorsilence.Compositor
 
             var chosen = drag.Target?.Chosen ();
             var wanted = drag.Source is null ? drag.Target is not null : chosen is { Accepted: true } taken
-                && (taken.Offer.Version < 3 || taken.Action != 0);
+                && (taken.Version < 3 || taken.Action != 0);
             if (!wanted) {
                 CancelDrop ();
                 return;
@@ -108,10 +148,11 @@ namespace Majorsilence.Compositor
             drag.Icon?.Hide ();
             foreach (var device in drag.Target!.Devices.Where (d => !d.IsDestroyed))
                 device.Drop ();
+            drag.Target.X11?.Drop ();
             if (chosen is not null) {
                 chosen.Dropped = true;
-                if (drag.Source is { IsDestroyed: false, Version: >= 3 } source)
-                    source.DndDropPerformed ();
+                if (drag.Source is { IsGone: false, Version: >= 3 } source)
+                    source.DropPerformed ();
             }
         }
 
@@ -124,7 +165,7 @@ namespace Majorsilence.Compositor
             _drag = null;
             drag.Icon?.Hide ();
             Leave (drag);
-            if (drag.Source is { IsDestroyed: false } source)
+            if (drag.Source is { IsGone: false } source)
                 source.Cancelled ();
         }
 
@@ -136,7 +177,7 @@ namespace Majorsilence.Compositor
 
         private void SourceGone (WlDataSource source)
         {
-            if (_drag?.Source != source)
+            if (_drag?.Source is not WaylandDragSource gone || gone.Resource != source)
                 return;
 
             CancelDrop ();
@@ -149,15 +190,15 @@ namespace Majorsilence.Compositor
                 return;
 
             drag.Target = null;
+            target.X11?.Leave ();
             foreach (var device in target.Devices.Where (d => !d.IsDestroyed))
                 device.Leave ();
         }
 
-        private WlDataOffer Offer (DragState drag, DragTarget target, WlDataDevice device, WlDataSource source)
+        private WlDataOffer Offer (DragState drag, DragTarget target, WlDataDevice device, IDragSource source)
         {
-            var made = _sources[source];
             var offer = _compositor.Server.CreateResource<WlDataOffer> (device.Client, device.Version);
-            var taken = new TargetOffer (offer);
+            var taken = new TargetOffer (offer.Version);
             target.Offers.Add (taken);
             var finished = false;
             offer.Accept += (_, type) => {
@@ -166,9 +207,9 @@ namespace Majorsilence.Compositor
 
                 taken.Accepted = type is not null;
                 target.Last = taken;
-                if (!source.IsDestroyed)
+                if (!source.IsGone)
                     source.Target (type);
-                Show ();
+                Changed ();
             };
             offer.SetActions += (actions, preferred) => {
                 if ((actions & ~AllActions) != 0) {
@@ -181,19 +222,19 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                var action = Negotiate (source.Version < 3 ? WlDataDeviceManagerDndAction.Copy : made.Actions, actions, preferred);
+                var action = Negotiate (source.Version < 3 ? WlDataDeviceManagerDndAction.Copy : source.Actions, actions, preferred);
                 if (action != taken.Action) {
                     taken.Action = action;
-                    if (!source.IsDestroyed && source.Version >= 3)
+                    if (!source.IsGone && source.Version >= 3)
                         source.Action (action);
                     offer.Action (action);
                 }
 
                 target.Last = taken;
-                Show ();
+                Changed ();
             };
             offer.Receive += (type, fd) => {
-                if (!source.IsDestroyed)
+                if (!source.IsGone)
                     source.Send (type, fd);
                 _ = Close (fd);
             };
@@ -204,30 +245,30 @@ namespace Majorsilence.Compositor
                 }
 
                 finished = true;
-                if (!source.IsDestroyed && source.Version >= 3)
-                    source.DndFinished ();
+                if (!source.IsGone && source.Version >= 3)
+                    source.Finished ();
             };
             offer.Destroyed += () => {
                 // Let go of without a word: an old program has its data, a newer one gave up.
-                if (!taken.Dropped || finished || source.IsDestroyed || source.Version < 3)
+                if (!taken.Dropped || finished || source.IsGone || source.Version < 3)
                     return;
 
                 if (offer.Version < 3)
-                    source.DndFinished ();
+                    source.Finished ();
                 else
                     source.Cancelled ();
             };
             device.DataOffer (offer);
-            foreach (var type in made.Types)
+            foreach (var type in source.Types)
                 offer.Offer (type);
             if (offer.Version >= 3)
-                offer.SourceActions (source.Version < 3 ? WlDataDeviceManagerDndAction.Copy : made.Actions);
+                offer.SourceActions (source.Version < 3 ? WlDataDeviceManagerDndAction.Copy : source.Actions);
             return offer;
 
-            void Show ()
+            void Changed ()
             {
-                if (_drag == drag && drag.Target == target)
-                    _compositor.Seat.ShowDrag (DragShape);
+                if (drag.Target == target)
+                    Show (drag);
             }
         }
 
@@ -242,11 +283,38 @@ namespace Majorsilence.Compositor
             return (WlDataDeviceManagerDndAction) ((uint) both & (0u - (uint) both));
         }
 
-        private sealed class DragState (WaylandClient origin, WlDataSource? source, DragIcon? icon)
+        private sealed class WaylandDragSource (WlDataSource resource, DataSource made) : IDragSource
         {
+            public WlDataSource Resource { get; } = resource;
+
+            public IReadOnlyList<string> Types => made.Types;
+
+            public WlDataDeviceManagerDndAction Actions => made.Actions;
+
+            public uint Version => Resource.Version;
+
+            public bool IsGone => Resource.IsDestroyed;
+
+            public void Target (string? type) => Resource.Target (type);
+
+            public void Action (WlDataDeviceManagerDndAction action) => Resource.Action (action);
+
+            public void Send (string type, int descriptor) => Resource.Send (type, descriptor);
+
+            public void DropPerformed () => Resource.DndDropPerformed ();
+
+            public void Finished () => Resource.DndFinished ();
+
+            public void Cancelled () => Resource.Cancelled ();
+        }
+
+        private sealed class DragState (WaylandClient origin, IDragSource? source, DragIcon? icon, bool foreign)
+        {
+            public bool Foreign { get; } = foreign;
+
             public WaylandClient Origin { get; } = origin;
 
-            public WlDataSource? Source { get; } = source;
+            public IDragSource? Source { get; } = source;
 
             public DragIcon? Icon { get; } = icon;
 
@@ -262,22 +330,64 @@ namespace Majorsilence.Compositor
 
             public List<TargetOffer> Offers { get; } = new ();
 
+            // Set where it is an X11 window underneath, which has no devices.
+            public IXDragTarget? X11 { get; set; }
+
             // A client with several seats' devices answers through one of them.
             public TargetOffer? Last { get; set; }
 
             public TargetOffer? Chosen () => Last ?? Offers.FirstOrDefault ();
         }
+    }
 
-        private sealed class TargetOffer (WlDataOffer offer)
-        {
-            public WlDataOffer Offer { get; } = offer;
+    // What one being dragged over has said of it.
+    internal sealed class TargetOffer (uint version)
+    {
+        public uint Version { get; } = version;
 
-            public bool Accepted { get; set; }
+        public bool Accepted { get; set; }
 
-            public bool Dropped { get; set; }
+        public bool Dropped { get; set; }
 
-            public WlDataDeviceManagerDndAction Action { get; set; }
-        }
+        public WlDataDeviceManagerDndAction Action { get; set; }
+    }
+
+    /// <summary>What is being dragged, and whoever is dragging it: a Wayland client, or an X11 program.</summary>
+    internal interface IDragSource
+    {
+        IReadOnlyList<string> Types { get; }
+
+        WlDataDeviceManagerDndAction Actions { get; }
+
+        uint Version { get; }
+
+        bool IsGone { get; }
+
+        void Target (string? type);
+
+        void Action (WlDataDeviceManagerDndAction action);
+
+        /// <summary>Asks for the data to be written to a descriptor, which stays the caller's.</summary>
+        void Send (string type, int descriptor);
+
+        void DropPerformed ();
+
+        void Finished ();
+
+        void Cancelled ();
+    }
+
+    /// <summary>X11 windows, as somewhere a Wayland client's drag can go.</summary>
+    internal interface IXDragTarget
+    {
+        /// <summary>False if the window under the pointer takes no drops.</summary>
+        bool Enter (Surface surface, IDragSource source, TargetOffer taken, Action changed);
+
+        void Moved ();
+
+        void Drop ();
+
+        void Leave ();
     }
 
     /// <summary>The picture of what is being dragged, which follows the pointer.</summary>

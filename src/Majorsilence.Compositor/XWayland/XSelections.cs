@@ -6,17 +6,23 @@ using Microsoft.Win32.SafeHandles;
 namespace Majorsilence.Compositor.XWayland
 {
     /// <summary>
-    /// Carries the clipboard, and what is pasted with the middle button, between X11 programs and the rest.
-    /// Drag and drop is not carried.
+    /// Carries the clipboard, what is pasted with the middle button, and what is dragged, between X11 programs
+    /// and the rest.
     /// </summary>
     internal sealed partial class XSelections : IDisposable
     {
         // A bound on what is held while it is passed on.
         private const int MaxBytes = 64 * 1024 * 1024;
+        // More than this goes to an X11 program a piece at a time.
+        private const int PieceBytes = 256 * 1024;
+        private const int MaxOutgoing = 16;
 
         private readonly Compositor _compositor;
         private readonly Xcb _x;
         private readonly Board[] _boards;
+        private readonly Board _dragged;
+        // What is part way to an X11 program, by the window and property it is going to.
+        private readonly Dictionary<(uint Window, uint Property), Pieces> _outgoing = new ();
 
         public XSelections (Compositor compositor, Xcb x)
         {
@@ -25,8 +31,12 @@ namespace Majorsilence.Compositor.XWayland
             _boards = [
                 new Board (this, x.Atom ("CLIPBOARD"), () => compositor.Clipboard.Selection, compositor.Clipboard.Set, compositor.Clipboard.Withdraw),
                 new Board (this, Xcb.AtomPrimary, () => compositor.PrimarySelection.Selection, compositor.PrimarySelection.Set,
-                    compositor.PrimarySelection.Withdraw)
+                    compositor.PrimarySelection.Withdraw),
+                // What is dragged: offered only while a drag is on an X11 window, and set by no one here.
+                new Board (this, x.Atom ("XdndSelection"), () => Drag?.Carried, static _ => { }, static _ => { })
             ];
+            _dragged = _boards[2];
+            Drag = new XDragAndDrop (compositor, x, _dragged.Window, _dragged.Targets, _dragged.MimeType, _dragged.Send);
             compositor.Clipboard.Changed += _boards[0].Changed;
             compositor.PrimarySelection.Changed += _boards[1].Changed;
             // What was copied before the first X11 program started.
@@ -34,13 +44,17 @@ namespace Majorsilence.Compositor.XWayland
                 board.Changed ();
         }
 
+        public XDragAndDrop Drag { get; }
+
         /// <summary>Whether a window is one of those used here, which is nobody's to manage.</summary>
-        public bool Owns (uint window) => _boards.Any (b => b.Window == window);
+        public bool Owns (uint window) => _boards.Any (b => b.Window == window) || Drag.Owns (window);
 
         public void Dispose ()
         {
             _compositor.Clipboard.Changed -= _boards[0].Changed;
             _compositor.PrimarySelection.Changed -= _boards[1].Changed;
+            Drag.Dispose ();
+            _outgoing.Clear ();
             foreach (var board in _boards)
                 board.Dispose ();
         }
@@ -52,9 +66,28 @@ namespace Majorsilence.Compositor.XWayland
 
             var type = e[0] & 0x7f;
             if (type == _x.SelectionChanged) {
-                Array.Find (_boards, b => b.Atom == Word (e, 12))?.Taken (Word (e, 8));
+                if (Word (e, 12) == _dragged.Atom)
+                    Drag.Began (Word (e, 8));
+                else
+                    Array.Find (_boards, b => b.Atom == Word (e, 12))?.Taken (Word (e, 8));
                 return true;
             }
+
+            if (type == Xcb.ClientMessage) {
+                Span<uint> data = stackalloc uint[5];
+                for (var i = 0; i < data.Length; i++)
+                    data[i] = Word (e, 12 + i * 4);
+                return Drag.Handle (Word (e, 4), Word (e, 8), data);
+            }
+
+            // Whoever has gone will take no more pieces.
+            if (type == Xcb.DestroyNotify)
+                foreach (var key in _outgoing.Keys.Where (k => k.Window == Word (e, 8)).ToArray ())
+                    _outgoing.Remove (key);
+
+            // 1 is a property taken away: an X11 program is ready for the next piece.
+            if (type == Xcb.PropertyNotify && e[16] == 1 && Continue (Word (e, 4), Word (e, 8)))
+                return true;
 
             switch (type) {
                 case Xcb.SelectionRequest:
@@ -73,7 +106,31 @@ namespace Majorsilence.Compositor.XWayland
             }
         }
 
-        // One of the two selections.
+        // Sends more than fits in one property: each piece once the last has been taken, and then an empty one.
+        private void InPieces (uint requestor, uint property, uint target, byte[] data)
+        {
+            if (_outgoing.Count >= MaxOutgoing)
+                _outgoing.Remove (_outgoing.Keys.First ());
+            _outgoing[(requestor, property)] = new Pieces (target, data);
+            _x.Listen (requestor, Xcb.PropertyChange);
+            _x.SetNumbers (requestor, property, _x.Atom ("INCR"), [(uint) data.Length]);
+        }
+
+        private bool Continue (uint window, uint property)
+        {
+            if (!_outgoing.TryGetValue ((window, property), out var pieces))
+                return false;
+
+            var size = Math.Min (pieces.Data.Length - pieces.Sent, Math.Min (PieceBytes, _x.MaxPropertyBytes));
+            _x.SetBytes (window, property, pieces.Target, pieces.Data.AsSpan (pieces.Sent, size));
+            pieces.Sent += size;
+            if (size == 0)
+                _outgoing.Remove ((window, property));
+            _x.Flush ();
+            return true;
+        }
+
+        // One of the selections.
         private sealed class Board : IDisposable
         {
             private readonly XSelections _all;
@@ -197,7 +254,7 @@ namespace Majorsilence.Compositor.XWayland
             }
 
             // A Wayland program pastes what an X11 program has.
-            private void Send (string type, int descriptor)
+            public void Send (string type, int descriptor)
             {
                 var number = 0;
                 uint property;
@@ -282,13 +339,15 @@ namespace Majorsilence.Compositor.XWayland
                     source!.Dispose ();
                     _reading.Remove (source);
                     _ = Close (ends[0]);
-                    // Too much to put in one property is refused; X's way of sending it in pieces is not done.
-                    if (read != 0 || data.Length > Math.Min (MaxBytes, _x.MaxPropertyBytes)) {
+                    if (read != 0 || data.Length > MaxBytes) {
                         Answer (0);
                         return;
                     }
 
-                    _x.SetBytes (requestor, property, target, data.ToArray ());
+                    if (data.Length > Math.Min (PieceBytes, _x.MaxPropertyBytes))
+                        _all.InPieces (requestor, property, target, data.ToArray ());
+                    else
+                        _x.SetBytes (requestor, property, target, data.ToArray ());
                     Answer (property);
                 });
                 _reading.Add (source);
@@ -297,13 +356,13 @@ namespace Majorsilence.Compositor.XWayland
             }
 
             // The X names of a kind of data.
-            private IEnumerable<uint> Targets (string type) => type switch {
+            public IEnumerable<uint> Targets (string type) => type switch {
                 "text/plain;charset=utf-8" => [_x.Atom (type), _x.Atom ("UTF8_STRING")],
                 "text/plain" => [_x.Atom (type), Xcb.AtomString, _x.Atom ("TEXT")],
                 _ => [_x.Atom (type)]
             };
 
-            private string? MimeType (uint atom)
+            public string? MimeType (uint atom)
             {
                 if (atom == _x.Atom ("UTF8_STRING"))
                     return "text/plain;charset=utf-8";
@@ -314,6 +373,15 @@ namespace Majorsilence.Compositor.XWayland
                 // The rest of what X lists are not kinds of data.
                 return name.Contains ('/', StringComparison.Ordinal) ? name : null;
             }
+        }
+
+        private sealed class Pieces (uint target, byte[] data)
+        {
+            public uint Target { get; } = target;
+
+            public byte[] Data { get; } = data;
+
+            public int Sent { get; set; }
         }
 
         private sealed class Transfer (uint target, int descriptor)

@@ -201,6 +201,18 @@ namespace Majorsilence.Compositor.XWayland
 
         public void Map (uint window) => _ = xcb_map_window (_connection, window);
 
+        public void Unmap (uint window) => _ = xcb_unmap_window (_connection, window);
+
+        /// <summary>A window that is only there to be found: nothing of it is seen, and it places itself.</summary>
+        public uint CreateCover ()
+        {
+            var id = xcb_generate_id (_connection);
+            var yes = 1u;
+            // 2 is InputOnly; 0x200 is override-redirect.
+            _ = xcb_create_window (_connection, 0, id, Root, 0, 0, 1, 1, 0, 2, 0, 0x200, &yes);
+            return id;
+        }
+
         /// <summary>Sets what <paramref name="mask"/> names, from x, y, width, height, border, sibling and stacking in that order.</summary>
         public void Configure (uint window, ushort mask, ReadOnlySpan<uint> values)
         {
@@ -211,7 +223,7 @@ namespace Majorsilence.Compositor.XWayland
         public void Focus (uint window) => _ = xcb_set_input_focus (_connection, 1, window, 0);
 
         /// <summary>Sends <paramref name="window"/> a client message of five numbers.</summary>
-        public void Tell (uint window, uint type, uint first, uint second = 0)
+        public void Tell (uint window, uint type, uint first, uint second = 0, uint third = 0, uint fourth = 0, uint fifth = 0)
         {
             var data = stackalloc uint[8];
             new Span<uint> (data, 8).Clear ();
@@ -220,6 +232,9 @@ namespace Majorsilence.Compositor.XWayland
             data[2] = type;
             data[3] = first;
             data[4] = second;
+            data[5] = third;
+            data[6] = fourth;
+            data[7] = fifth;
             _ = xcb_send_event (_connection, 0, window, 0, data);
         }
 
@@ -270,6 +285,7 @@ namespace Majorsilence.Compositor.XWayland
         [LibraryImport (Library)] private static partial int xcb_get_property_value_length (nint reply);
         [LibraryImport (Library)] private static partial uint xcb_change_property (nint c, byte mode, uint window, uint property, uint type, byte format, uint length, void* data);
         [LibraryImport (Library)] private static partial uint xcb_map_window (nint c, uint window);
+        [LibraryImport (Library)] private static partial uint xcb_unmap_window (nint c, uint window);
         [LibraryImport (Library)] private static partial uint xcb_configure_window (nint c, uint window, ushort mask, uint* values);
         [LibraryImport (Library)] private static partial uint xcb_set_input_focus (nint c, byte revertTo, uint window, uint time);
         [LibraryImport (Library)] private static partial uint xcb_send_event (nint c, byte propagate, uint destination, uint mask, void* @event);
