@@ -183,7 +183,8 @@ Ubuntu 26.04, nothing needs building. Install what it uses, unpack the download 
 
 ```sh
 sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
-    libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 xwayland dbus
+    libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 libicu78 \
+    xwayland dbus dbus-user-session
 tar xf majorsilence-desktop-*-linux-x64.tar.gz
 ./majorsilence-desktop-*-linux-x64/install-session.sh
 ```
