@@ -14,6 +14,7 @@ namespace Majorsilence.Compositor
         private const int SnapMargin = 8;
 
         private SnapZone _preview;
+        private Output? _previewOn;
 
         /// <summary>The offer of another window for the empty part of the screen, while it is up.</summary>
         public SnapAssist? Assist { get; private set; }
@@ -22,9 +23,9 @@ namespace Majorsilence.Compositor
         public bool DrawingSmall { get; private set; }
 
         /// <summary>Where a zone lies now. <see cref="SnapZone.Top"/> is the whole of what panels leave.</summary>
-        public SKRectI TileOf (SnapZone zone)
+        public SKRectI TileOf (SnapZone zone, Output output)
         {
-            var area = WorkArea;
+            var area = output.WorkArea;
             var (x, y) = (area.Left + area.Width / 2, area.Top + area.Height / 2);
             return zone switch {
                 SnapZone.Left => new SKRectI (area.Left, area.Top, x, area.Bottom),
@@ -40,11 +41,13 @@ namespace Majorsilence.Compositor
         /// <summary>The zone a window dropped with the pointer here would go into.</summary>
         public SnapZone ZoneAt (double x, double y)
         {
-            var (width, height) = (Output.Width, Output.Height);
+            var output = OutputAt (new SKPointI ((int) x, (int) y));
+            var (width, height) = (output.Width, output.Height);
+            (x, y) = (x - output.Location.X, y - output.Location.Y);
             var left = x <= SnapMargin;
             var right = x >= width - 1 - SnapMargin;
             // The panel is at the top, and the pointer may be anywhere over it.
-            var top = y <= WorkArea.Top + SnapMargin;
+            var top = y <= output.WorkArea.Top - output.Location.Y + SnapMargin;
             var bottom = y >= height - 1 - SnapMargin;
 
             if (left || right) {
@@ -64,12 +67,13 @@ namespace Majorsilence.Compositor
         }
 
         /// <summary>Outlines where the window being dragged would land; <see cref="SnapZone.None"/> takes it away.</summary>
-        public void Preview (SnapZone zone)
+        public void Preview (SnapZone zone, double x = 0, double y = 0)
         {
-            if (zone == _preview)
+            var output = OutputAt (new SKPointI ((int) x, (int) y));
+            if (zone == _preview && output == _previewOn)
                 return;
 
-            _preview = zone;
+            (_preview, _previewOn) = (zone, output);
             ScheduleFrame ();
         }
 
@@ -111,25 +115,26 @@ namespace Majorsilence.Compositor
                 SnapZone.BottomRight => [SnapZone.BottomLeft, SnapZone.TopRight, SnapZone.TopLeft],
                 _ => []
             };
-            bool Taken (SnapZone wanted) => Toplevels.Any (w => !w.Minimized && w.Zone != SnapZone.None && TileOf (w.Zone).IntersectsWithInclusive (Shrunk (wanted)));
+            bool Taken (SnapZone wanted) => Toplevels.Any (w => !w.Minimized && w.Zone != SnapZone.None && w.Home == snapped.Home
+                && TileOf (w.Zone, w.Home).IntersectsWithInclusive (Shrunk (wanted)));
             var free = beside.FirstOrDefault (z => !Taken (z));
             if (free == SnapZone.None)
                 return;
 
             // Those not already snapped somewhere out of the way.
-            var others = Toplevels.Where (w => w != snapped && !w.Minimized && (w.Zone == SnapZone.None || TileOf (w.Zone).IntersectsWithInclusive (Shrunk (free))))
+            var others = Toplevels.Where (w => w != snapped && !w.Minimized && (w.Zone == SnapZone.None || (w.Home == snapped.Home && TileOf (w.Zone, w.Home).IntersectsWithInclusive (Shrunk (free)))))
                 .Reverse ().ToList ();
             if (others.Count == 0)
                 return;
 
-            Assist = new SnapAssist (this, free, others);
+            Assist = new SnapAssist (this, free, snapped.Home, others);
             Seat.Refresh ();
             ScheduleFrame ();
 
             // Neighbouring zones share an edge, which is not overlapping.
             SKRectI Shrunk (SnapZone wanted)
             {
-                var tile = TileOf (wanted);
+                var tile = TileOf (wanted, snapped.Home);
                 tile.Inflate (-2, -2);
                 return tile;
             }
@@ -146,7 +151,7 @@ namespace Majorsilence.Compositor
             if (_preview == SnapZone.None)
                 return;
 
-            var tile = SKRect.Create (TileOf (_preview).Left, TileOf (_preview).Top, TileOf (_preview).Width, TileOf (_preview).Height);
+            SKRect tile = TileOf (_preview, _previewOn!);
             tile.Inflate (-4, -4);
             using var paint = new SKPaint { Color = Palette.Current.Mark.ToSk ().WithAlpha (0x38), IsAntialias = true };
             canvas.DrawRoundRect (tile, 14, 14, paint);
@@ -156,7 +161,7 @@ namespace Majorsilence.Compositor
     }
 
     /// <summary>The other windows, shown small in the empty part of the screen: a click puts one there.</summary>
-    internal sealed class SnapAssist (Compositor compositor, SnapZone zone, IReadOnlyList<Toplevel> windows)
+    internal sealed class SnapAssist (Compositor compositor, SnapZone zone, Output output, IReadOnlyList<Toplevel> windows)
     {
         private const int Gap = 16, Caption = WindowCard.Caption;
 
@@ -164,12 +169,12 @@ namespace Majorsilence.Compositor
 
         public IReadOnlyList<Toplevel> Windows => windows;
 
-        public bool Covers (double x, double y) => compositor.TileOf (zone).Contains ((int) x, (int) y);
+        public bool Covers (double x, double y) => compositor.TileOf (zone, output).Contains ((int) x, (int) y);
 
         /// <summary>Where each window is offered, in the order of <see cref="Windows"/>.</summary>
         public SKRectI Card (int index)
         {
-            var tile = compositor.TileOf (zone);
+            var tile = compositor.TileOf (zone, output);
             var columns = (int) Math.Ceiling (Math.Sqrt (windows.Count));
             var rows = (windows.Count + columns - 1) / columns;
             var width = Math.Max (1, (tile.Width - Gap * (columns + 1)) / columns);
@@ -188,7 +193,7 @@ namespace Majorsilence.Compositor
 
         public void Draw (SKCanvas canvas)
         {
-            var tile = compositor.TileOf (zone);
+            var tile = compositor.TileOf (zone, output);
             using var paint = new SKPaint { Color = Palette.Current.Ink.ToSk ().WithAlpha (0xd0), IsAntialias = true };
             canvas.DrawRect (tile.Left, tile.Top, tile.Width, tile.Height, paint);
             for (var i = 0; i < windows.Count; i++)

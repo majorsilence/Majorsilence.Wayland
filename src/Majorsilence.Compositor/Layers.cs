@@ -13,7 +13,7 @@ namespace Majorsilence.Compositor
         public IReadOnlyList<LayerSurface> Layers => _layers;
 
         /// <summary>The part of the output that panels have not reserved: where windows go.</summary>
-        public SKRectI WorkArea { get; private set; }
+        public SKRectI WorkArea => PrimaryOutput.WorkArea;
 
         /// <summary>A panel or the like that the keyboard should go to ahead of any window.</summary>
         private LayerSurface? KeyboardLayer
@@ -31,7 +31,7 @@ namespace Majorsilence.Compositor
         /// <summary>Places every layer surface and works out what room is left.</summary>
         public void Arrange ()
         {
-            var output = SKRectI.Create (Output.Width, Output.Height);
+            var output = PrimaryOutput.Bounds;
             var area = output;
             // Those that reserve room first, from the top layer down; the rest fit into what remains.
             var ordered = _layers.OrderByDescending (l => l.Current.ExclusiveZone > 0).ThenByDescending (l => l.Current.Layer).ToList ();
@@ -44,7 +44,7 @@ namespace Majorsilence.Compositor
             }
 
             if (area != WorkArea) {
-                WorkArea = area;
+                PrimaryOutput.WorkArea = area;
                 foreach (var window in AllToplevels)
                     window.WorkAreaChanged ();
             }

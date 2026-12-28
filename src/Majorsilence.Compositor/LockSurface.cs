@@ -53,7 +53,7 @@ namespace Majorsilence.Compositor
         public void Configure ()
         {
             var serial = _compositor.Server.NextSerial ();
-            var size = new SKSizeI (_compositor.Output.Width, _compositor.Output.Height);
+            var size = new SKSizeI (_compositor.PrimaryOutput.Width, _compositor.PrimaryOutput.Height);
             _sent.Enqueue ((serial, size));
             _resource.Configure (serial, (uint) size.Width, (uint) size.Height);
         }

@@ -48,7 +48,7 @@ namespace Majorsilence.Compositor
             if (_area is not { } area)
                 return;
 
-            var scale = (float) Output.Scale;
+            var scale = (float) PrimaryOutput.Scale;
             var chosen = area.Chosen;
             var pixels = SKRectI.Intersect (SKRectI.Round (new SKRect (chosen.Left * scale, chosen.Top * scale, chosen.Right * scale, chosen.Bottom * scale)),
                 SKRectI.Create (area.Picture.Width, area.Picture.Height));
@@ -90,7 +90,7 @@ namespace Majorsilence.Compositor
             if (_area is not { } area)
                 return;
 
-            canvas.DrawImage (area.Image, SKRect.Create (Output.Width, Output.Height), SKSamplingOptions.Default);
+            canvas.DrawImage (area.Image, SKRect.Create (PrimaryOutput.Width, PrimaryOutput.Height), SKSamplingOptions.Default);
             var chosen = area.Chosen;
             canvas.Save ();
             if (!chosen.IsEmpty)

@@ -58,16 +58,16 @@ namespace Majorsilence.Compositor
 
                 var before = XUnits;
                 _sharpX11 = value;
-                Output.Resize (Output.Width, Output.Height, Output.Pixels);
+                PrimaryOutput.Resize (PrimaryOutput.Width, PrimaryOutput.Height, PrimaryOutput.Pixels);
                 RescaleX11 (before);
             }
         }
 
         /// <summary>How many of the X server's units make one logical one.</summary>
-        public double XUnits => _sharpX11 ? Output.Scale : 1;
+        public double XUnits => _sharpX11 ? PrimaryOutput.Scale : 1;
 
         /// <summary>The X server's screen: in pixels if X11 programs are sharp, else in logical units.</summary>
-        public SKSizeI XScreen => XUnits == 1 ? new SKSizeI (Output.Width, Output.Height) : Output.Pixels;
+        public SKSizeI XScreen => XUnits == 1 ? new SKSizeI (PrimaryOutput.Width, PrimaryOutput.Height) : PrimaryOutput.Pixels;
 
         public int ToX (double logical) => (int) Math.Round (logical * XUnits, MidpointRounding.AwayFromZero);
 

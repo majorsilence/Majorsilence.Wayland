@@ -93,7 +93,7 @@ namespace Majorsilence.Compositor
         public double Units => Resource.Client == _compositor.XWaylandClient ? _compositor.XUnits : 1;
 
         /// <summary>The whole buffer scale to ask of it.</summary>
-        public int PreferredScale => Units == 1 ? _compositor.Output.WholeScale : 1;
+        public int PreferredScale => Units == 1 ? _compositor.PrimaryOutput.WholeScale : 1;
 
         /// <summary>The size in logical units.</summary>
         public SKSizeI Size {
@@ -160,7 +160,7 @@ namespace Majorsilence.Compositor
         public void EnterOutput ()
         {
             IsOnOutput = true;
-            foreach (var output in _compositor.Output.ResourcesOf (Resource.Client)) {
+            foreach (var output in _compositor.PrimaryOutput.ResourcesOf (Resource.Client)) {
                 Resource.Enter (output);
                 Resource.PreferredBufferScale (PreferredScale);
             }
@@ -196,13 +196,13 @@ namespace Majorsilence.Compositor
             var from = _source is { } source
                 ? new SKRect (source.Left * BufferScale, source.Top * BufferScale, source.Right * BufferScale, source.Bottom * BufferScale)
                 : SKRect.Create (Content!.Width, Content.Height);
-            var scale = (float) _compositor.Output.Scale;
+            var scale = (float) _compositor.PrimaryOutput.Scale;
             var to = SKRect.Create (x, y, size.Width, size.Height);
             var (across, down) = (size.Width * scale / from.Width, size.Height * scale / from.Height);
             // A buffer made for this scale goes onto the screen pixel for pixel: a fraction of a pixel out,
             // and all its text would be blurred.
             // A sharp X11 program's buffer is made of the screen's pixels, whatever its logical size rounds to.
-            var exact = Units == _compositor.Output.Scale && Units != 1 && _destination is null
+            var exact = Units == _compositor.PrimaryOutput.Scale && Units != 1 && _destination is null
                 || MathF.Abs (size.Width * scale - from.Width) <= 1 && MathF.Abs (size.Height * scale - from.Height) <= 1;
             if (exact)
                 to = SKRect.Create (MathF.Round (x * scale, MidpointRounding.AwayFromZero) / scale, MathF.Round (y * scale, MidpointRounding.AwayFromZero) / scale,

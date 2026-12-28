@@ -43,12 +43,12 @@ namespace Majorsilence.Compositor
             if (_inFlight.Count == 0)
                 return;
 
-            var refresh = (uint) (1_000_000_000 / Math.Max (1, Output.Refresh));
+            var refresh = (uint) (1_000_000_000 / Math.Max (1, PrimaryOutput.Refresh));
             foreach (var feedback in _inFlight) {
                 if (feedback.IsDestroyed || feedback.Client.IsDisconnected)
                     continue;
 
-                foreach (var output in Output.ResourcesOf (feedback.Client))
+                foreach (var output in PrimaryOutput.ResourcesOf (feedback.Client))
                     feedback.SyncOutput (output);
                 feedback.Presented ((uint) (seconds >> 32), (uint) seconds, nanoseconds, refresh,
                     (uint) (sequence >> 32), (uint) sequence, flags);

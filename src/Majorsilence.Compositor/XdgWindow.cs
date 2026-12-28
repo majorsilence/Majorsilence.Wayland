@@ -105,7 +105,7 @@ namespace Majorsilence.Compositor
                 states[count++] = (uint) XdgToplevelState.Resizing;
             SKSizeI? tile = null;
             if (Zone != SnapZone.None) {
-                var place = _compositor.TileOf (Zone);
+                var place = _compositor.TileOf (Zone, Home);
                 tile = new SKSizeI (place.Width, place.Height - BarHeight);
                 // Told that its sides are against others, a client squares its corners and drops its shadow.
                 if (_resource.Version >= 2)
@@ -123,8 +123,8 @@ namespace Majorsilence.Compositor
 
             // No size means the client chooses its own.
             _resource.Configure (
-                _fullscreen ? _compositor.Output.Width : tile?.Width ?? (_maximized ? _compositor.WorkArea.Width : _resizing?.Width ?? _restore?.Width ?? 0),
-                _fullscreen ? _compositor.Output.Height : tile?.Height ?? (_maximized ? _compositor.WorkArea.Height - BarHeight : _resizing?.Height ?? _restore?.Height ?? 0),
+                _fullscreen ? Home.Width : tile?.Width ?? (_maximized ? Home.WorkArea.Width : _resizing?.Width ?? _restore?.Width ?? 0),
+                _fullscreen ? Home.Height : tile?.Height ?? (_maximized ? Home.WorkArea.Height - BarHeight : _resizing?.Height ?? _restore?.Height ?? 0),
                 MemoryMarshal.AsBytes (states[..count]));
         }
     }

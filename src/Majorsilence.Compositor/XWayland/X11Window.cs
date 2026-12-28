@@ -99,12 +99,12 @@ namespace Majorsilence.Compositor.XWayland
 
         protected override void ConfigureRole ()
         {
-            var (area, position) = (_compositor.WorkArea, Position);
+            var (area, position) = (Home.WorkArea, Position);
             var size = Logical (_x.Box.Size);
             if (IsFullscreen)
-                size = new SKSizeI (_compositor.Output.Width, _compositor.Output.Height);
+                size = new SKSizeI (Home.Width, Home.Height);
             else if (Zone != SnapZone.None) {
-                var place = _compositor.TileOf (Zone);
+                var place = _compositor.TileOf (Zone, Home);
                 size = new SKSizeI (place.Width, place.Height - BarHeight);
             } else if (_maximized)
                 size = new SKSizeI (area.Width, area.Height - BarHeight);

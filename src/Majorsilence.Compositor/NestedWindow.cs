@@ -22,7 +22,7 @@ namespace Majorsilence.Compositor
             _window = desktop.CreateToplevel ();
             _window.Title = "Majorsilence.Compositor";
             _window.AppId = "com.majorsilence.compositor";
-            _window.Size = new Size (compositor.Output.Width, compositor.Output.Height);
+            _window.Size = new Size (compositor.PrimaryOutput.Width, compositor.PrimaryOutput.Height);
             _window.Resizable = false;
             _window.Render += Draw;
             _window.CloseRequested += desktop.Loop.Stop;
