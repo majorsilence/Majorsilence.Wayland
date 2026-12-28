@@ -174,6 +174,18 @@ is locked.
 
 ## Starting it from the login screen
 
+From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), which is built for x86-64 on
+Ubuntu 26.04, nothing needs building. Install what it uses, unpack the download and run its script:
+
+```sh
+sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
+    libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 xwayland dbus
+tar xf majorsilence-desktop-*-linux-x64.tar.gz
+./majorsilence-desktop-*-linux-x64/install-session.sh
+```
+
+From a source checkout:
+
 ```sh
 ./build/install-session.sh              # builds, then asks for sudo to copy
 ```
@@ -315,3 +327,9 @@ Generated types are in `Majorsilence.Wayland.Protocols`.
 These are client classes. For the ones a compositor uses, add `WaylandRole="Server"` (or `"Both"`) to the
 `WaylandProtocol` item and reference `Majorsilence.Wayland.Server`. They are in
 `Majorsilence.Wayland.Server.Protocols`.
+
+## Releasing
+
+A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desktop and drafts a release with
+the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
+commit, which GitHub has signed, so that it shows as verified.
