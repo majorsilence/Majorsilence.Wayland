@@ -15,13 +15,16 @@ namespace Majorsilence.Shell
         private readonly Panel _card = new ();
         private readonly StatusMonitor _status;
         private readonly Action? _more;
+        private readonly IBluetoothPairing? _pairing;
+        private bool _searching;
         private string? _asking, _trouble;
         private int _top;
         private IReadOnlyList<SoundDevice> _shown = [];
 
         /// <param name="more">Opens the full settings for this, if there is a program for that.</param>
-        public StatusMenu (StatusKind kind, StatusMonitor status, Action? more)
+        public StatusMenu (StatusKind kind, StatusMonitor status, Action? more, IBluetoothPairing? pairing = null)
         {
+            _pairing = kind == StatusKind.Bluetooth ? pairing : null;
             Kind = kind;
             _status = status;
             _more = more;
@@ -33,6 +36,20 @@ namespace Majorsilence.Shell
             Fill ();
             _status.Changed += Refresh_;
             FormClosed += (_, _) => _status.Changed -= Refresh_;
+            if (_pairing is { } finding) {
+                // Heard on the bus's threads.
+                var here = Majorsilence.Forms.Backends.Platform.Backend;
+                void Heard () => here.Post (() => {
+                    if (!IsDisposed)
+                        Fill ();
+                });
+                finding.Changed += Heard;
+                FormClosed += (_, _) => {
+                    finding.Changed -= Heard;
+                    if (_searching)
+                        finding.Search (false);
+                };
+            }
             KeyDown += OnKey;
         }
 
@@ -206,6 +223,48 @@ namespace Majorsilence.Shell
                     device.Connected ? "connected" : null);
             if (bluetooth.Devices.Count == 0)
                 Say ("No paired devices.", "muted");
+            if (_pairing is not null)
+                Pairing (_pairing);
+        }
+
+        private void Pairing (IBluetoothPairing pairing)
+        {
+            if (!_searching) {
+                Line ("Pair a new device", () => {
+                    _searching = true;
+                    pairing.Search (true);
+                    Fill ();
+                });
+                return;
+            }
+
+            Say (pairing.Status ?? "Looking for devices…", "heading");
+            if (pairing.Prompt is { } prompt) {
+                Say (prompt.Text, "muted");
+                if (prompt.Asks == PairingAsks.YesNo) {
+                    Line ("Yes, pair", () => pairing.Answer (true));
+                    Line ("No", () => pairing.Answer (false));
+                } else if (prompt.Asks == PairingAsks.Code) {
+                    var box = new TextBox { Placeholder = "Code, then Enter" };
+                    box.SetBounds (Pad, _top, Width_ - 2 * Pad, Row - 4);
+                    box.KeyDown += (_, e) => {
+                        if (e.KeyCode != Keys.Enter || box.Text.Length == 0)
+                            return;
+
+                        e.Handled = true;
+                        pairing.Answer (true, box.Text);
+                    };
+                    _card.Controls.Add (box);
+                    Password = box;
+                    _top += Row;
+                    box.Focus ();
+                }
+
+                return;
+            }
+
+            foreach (var device in pairing.Found.Take (Networks))
+                Line (device.Name, () => pairing.Pair (device.Path));
         }
 
         private Label Say (string text, string style)

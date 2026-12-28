@@ -33,6 +33,7 @@ namespace Majorsilence.Shell
         private readonly Action<Settings>? _save;
         private readonly StatusMonitor? _status;
         private readonly Func<StatusKind, Action?> _more;
+        private readonly IBluetoothPairing? _pairing;
         private readonly ISystemControls? _controls;
         private Majorsilence.Forms.Timer? _levelShown;
         private Action _showStatus = () => { };
@@ -60,8 +61,10 @@ namespace Majorsilence.Shell
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
-            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null)
+            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null,
+            IBluetoothPairing? pairing = null)
         {
+            _pairing = pairing;
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
             _more = more ?? (_ => null);
@@ -385,7 +388,7 @@ namespace Majorsilence.Shell
             TrayMenu?.Close ();
             NoticesOpen?.Close ();
             var button = Status[kind];
-            var menu = new StatusMenu (kind, _status!, _more (kind));
+            var menu = new StatusMenu (kind, _status!, _more (kind), _pairing);
             var (anchor, margin) = Beside (button.Right, button.Bottom, StatusMenu.Width_, menu.Height);
             WaylandApplication.ShowAsLayer (menu, new LayerOptions {
                 Name = "session",

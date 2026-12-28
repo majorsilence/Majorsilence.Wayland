@@ -104,12 +104,13 @@ namespace Majorsilence.Shell
             // Watched, so that "System" changes as the system does.
             using var appearance = new GnomeAppearance ();
             using var profiles = PowerProfiles.TryStart (DBusAddress.System);
+            using var pairing = BluetoothPairing.TryStart (DBusAddress.System);
             using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
                 entry => Start (entry.StartInfo (terminal), display, xDisplay),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
                 controls: new SystemControls (), more: More,
-                appearance: appearance, power: profiles);
+                appearance: appearance, power: profiles, pairing: pairing);
             shown = desktop;
             // So that a screen reader can say what is on the panel and in the menus.
             using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Desktop");
