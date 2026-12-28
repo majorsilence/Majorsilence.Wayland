@@ -90,6 +90,8 @@ keys through logind, the panel shows the battery, and the screen is locked befor
 (`--no-lock-on-suspend` turns that off). `loginctl lock-session` locks it too.
 `--no-desktop` leaves the panel and wallpaper out, and `--desktop-only` shows them on another compositor that
 has the layer shell.
+With `--hardware` the play, pause, next and previous keys go to whichever music or video player is playing, or
+last was (MPRIS, which browsers and most players speak).
 
 The grid button opens the launcher: type to narrow the list, Enter to start, Escape to close. The power button
 offers **Lock**, **Sleep**, **Log out**, **Restart** and **Shut down**; the last three ask to be chosen a second

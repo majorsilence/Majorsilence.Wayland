@@ -4,7 +4,7 @@ using Majorsilence.Wayland.Server.Protocols;
 namespace Majorsilence.Compositor
 {
     /// <summary>A key that stands for something the machine does.</summary>
-    internal enum MediaKey { Mute, VolumeDown, VolumeUp, MicrophoneMute, BrightnessDown, BrightnessUp }
+    internal enum MediaKey { Mute, VolumeDown, VolumeUp, MicrophoneMute, BrightnessDown, BrightnessUp, PlayPause, Play, Pause, Stop, Next, Previous }
 
     /// <summary>
     /// The compositor's own shortcuts, made with one modifier held. Keys are taken by their place on the
@@ -62,6 +62,12 @@ namespace Majorsilence.Compositor
                 248 => MediaKey.MicrophoneMute,
                 224 => MediaKey.BrightnessDown,
                 225 => MediaKey.BrightnessUp,
+                164 => MediaKey.PlayPause,
+                200 => MediaKey.Play,
+                201 => MediaKey.Pause,
+                166 => MediaKey.Stop,
+                163 => MediaKey.Next,
+                165 => MediaKey.Previous,
                 _ => null
             };
             if (media is not { } pressed || Media is null)
