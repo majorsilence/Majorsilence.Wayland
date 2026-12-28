@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the release download: build/package.sh 0.1.0 [output directory]
+# Builds the release downloads, a .tar.gz, a .deb and an .rpm: build/package.sh 0.2.0 [output directory]
 set -euo pipefail
 version="${1:?the version, such as 0.1.0}"
 output="$(realpath -m "${2:-publish/release}")"
@@ -12,6 +12,7 @@ install -m 755 "$output/build/Majorsilence.Compositor" build/install-session.sh 
 cp build/session/* "$output/$name/session/"
 cp LICENSE README.md "$output/$name/"
 tar -C "$output" -czf "$output/$name.tar.gz" "$name"
-(cd "$output" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+build/make-packages.sh "$output/$name" "$version" "$output"
+(cd "$output" && for file in "$name.tar.gz" *.deb *.rpm; do sha256sum "$file" > "$file.sha256"; done)
 rm -rf "${output:?}/$name" "${output:?}/build"
-echo "$output/$name.tar.gz"
+ls "$output"
