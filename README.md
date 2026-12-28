@@ -9,7 +9,7 @@ compositors in .NET.
 ## Try it
 
 Download the [latest release](https://github.com/majorsilence/Majorsilence.Wayland/releases/latest), built for x86-64
-Ubuntu 26.04, and follow [Starting it from the login screen](#starting-it-from-the-login-screen).
+Ubuntu 26.04 and Fedora 44, and follow [Starting it from the login screen](#starting-it-from-the-login-screen).
 
 It is an early release. It has:
 
@@ -218,8 +218,15 @@ is locked.
 
 ## Starting it from the login screen
 
-From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), which is built for x86-64 on
-Ubuntu 26.04, nothing needs building. Install what it uses, unpack the download and run its script:
+From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), which is built for x86-64, nothing
+needs building. Install the package for your system, which brings what it uses with it:
+
+```sh
+sudo apt install ./majorsilence-desktop_*_amd64.deb      # Ubuntu 26.04
+sudo dnf install ./majorsilence-desktop-*.x86_64.rpm     # Fedora 44
+```
+
+Or, on Ubuntu, without a package: install what it uses, unpack the download and run its script:
 
 ```sh
 sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
@@ -382,5 +389,6 @@ A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desk
 the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
 commit, which GitHub has signed, so that it shows as verified.
 
-Before drafting, `build/clean-check.sh` runs the download on a bare Ubuntu with only the packages this README
-lists for it, and stops the release if the desktop does not stay up or a library it may later need is missing.
+Before drafting, `build/clean-check.sh` runs each download on a bare system: the `.tar.gz` on Ubuntu with only the
+packages this README lists, the `.deb` on Ubuntu and the `.rpm` on Fedora with only what they ask for. It stops the
+release if the desktop does not stay up or a library it may later need is missing.

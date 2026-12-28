@@ -14,6 +14,13 @@ namespace Majorsilence.Compositor
         /// <summary>Where Debian and its relations keep the keyboard chosen at installation.</summary>
         public const string SystemKeyboard = "/etc/default/keyboard";
 
+        /// <summary>Where Fedora and others do, in the same form among other things.</summary>
+        public const string ConsoleKeyboard = "/etc/vconsole.conf";
+
+        /// <summary>The lines of whichever of those is there.</summary>
+        public static string[] SystemLines (string debian = SystemKeyboard, string others = ConsoleKeyboard)
+            => File.Exists (debian) ? File.ReadAllLines (debian) : File.Exists (others) ? File.ReadAllLines (others) : [];
+
         /// <summary>
         /// The names to compile a keymap from. What is asked for comes first, then the <c>XKB_DEFAULT_*</c>
         /// variables (which libxkbcommon reads itself, for a name left null), then the system's choice.

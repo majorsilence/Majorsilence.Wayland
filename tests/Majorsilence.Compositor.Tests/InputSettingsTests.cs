@@ -8,6 +8,22 @@ namespace Majorsilence.Compositor.Tests
         private static readonly string[] German = ["# KEYBOARD", "XKBMODEL=\"pc105\"", "XKBLAYOUT=\"de\"", "XKBVARIANT=\"nodeadkeys\"", "XKBOPTIONS=\"\""];
 
         [Fact]
+        public void TheSystemsKeyboardIsReadFromWhereTheDistributionKeepsIt ()
+        {
+            var folder = Directory.CreateTempSubdirectory ("wl-keyboard");
+            try {
+                var (debian, others) = (Path.Combine (folder.FullName, "keyboard"), Path.Combine (folder.FullName, "vconsole.conf"));
+                Assert.Empty (InputSettings.SystemLines (debian, others));
+                File.WriteAllLines (others, ["KEYMAP=de", "XKBLAYOUT=de"]);
+                Assert.Equal ("de", new InputSettings ().Names (InputSettings.SystemLines (debian, others), _ => null).Layout);
+                File.WriteAllLines (debian, ["XKBLAYOUT=\"gb\""]);
+                Assert.Equal ("gb", new InputSettings ().Names (InputSettings.SystemLines (debian, others), _ => null).Layout);
+            } finally {
+                folder.Delete (recursive: true);
+            }
+        }
+
+        [Fact]
         public void TheSystemsKeyboardIsUsedUnlessAnotherIsAskedFor ()
         {
             Assert.Equal (("pc105", "de", "nodeadkeys", null), new InputSettings ().Names (German, _ => null));

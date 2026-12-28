@@ -7,7 +7,9 @@ here="$(dirname "$(readlink -f "$0")")"
 
 # DESTDIR installs under another root, without sudo, to see what would be put where.
 destination="${DESTDIR:-}"
-program="$destination/usr/local/lib/majorsilence"
+# The packages put it under /usr.
+prefix="${PREFIX:-/usr/local}"
+program="$destination$prefix/lib/majorsilence"
 entry="$destination/usr/share/wayland-sessions/majorsilence.desktop"
 target="$destination/usr/lib/systemd/user/majorsilence-session.target"
 portals="$destination/usr/share/xdg-desktop-portal/majorsilence-portals.conf"
@@ -49,7 +51,8 @@ root install -d "$program" "$(dirname "$entry")"
 root install -m 755 "$binary" "$session/majorsilence-session" "$program/"
 # Skia and HarfBuzz are inside the program now; earlier installs had them beside it.
 root rm -f "$program/libSkiaSharp.so" "$program/libHarfBuzzSharp.so"
-root install -m 644 "$session"/majorsilence.desktop "$entry"
+sed "s|/usr/local/|$prefix/|g" "$session"/majorsilence.desktop | root tee "$entry" >/dev/null
+root chmod 644 "$entry"
 root install -D -m 644 "$session"/majorsilence-session.target "$target"
 root install -D -m 644 "$session"/majorsilence-portals.conf "$portals"
 root install -D -m 644 "$session"/xdg-desktop-portal-wlr.conf "$sharing"

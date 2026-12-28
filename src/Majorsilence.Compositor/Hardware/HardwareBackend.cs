@@ -51,7 +51,7 @@ namespace Majorsilence.Compositor.Hardware
                 var seat = Compositor.Seat;
                 seat.DrawsPointer = true;
                 settings ??= new InputSettings ();
-                var usual = File.Exists (InputSettings.SystemKeyboard) ? File.ReadAllLines (InputSettings.SystemKeyboard) : [];
+                var usual = InputSettings.SystemLines ();
                 var keymap = DefaultKeymap.Load (settings.Names (usual, Environment.GetEnvironmentVariable));
                 seat.SetKeymap (keymap);
                 var keyboard = new Keyboard (seat, keymap);
