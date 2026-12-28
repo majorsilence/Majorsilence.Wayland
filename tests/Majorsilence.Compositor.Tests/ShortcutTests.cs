@@ -106,6 +106,45 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheOverviewShowsEveryWorkspaceAndWindowsCanBeDraggedBetweenThem ()
+        {
+            const uint W = 17;
+            var one = Show ("one", SKColors.Red);
+            var two = Show ("two", SKColors.Blue);
+
+            void Drag (Func<Overview, SKPoint> from, Func<Overview, SKPoint> to) => _host.Do (compositor => {
+                var overview = compositor.Overview!;
+                var (start, end) = (from (overview), to (overview));
+                compositor.Seat.PointerMoved (start.X, start.Y);
+                compositor.Seat.PointerButton (0x110, true);
+                compositor.Seat.PointerMoved (end.X, end.Y);
+                compositor.Seat.PointerButton (0x110, false);
+            });
+            SKPoint Middle (SKRect rect) => new (rect.MidX, rect.MidY);
+            Majorsilence.Compositor.Toplevel[] On (int workspace) => _host.Invoke (() => _host.Compositor.WindowsOn (workspace).ToArray ());
+
+            Shortcut (W);
+            // The one in use, and an empty one.
+            Assert.Equal ([0, 1], _host.Invoke (() => _host.Compositor.Overview!.Workspaces));
+            Drag (o => Middle (o.Small (0, _host.Compositor.Toplevels[^1])), o => Middle (o.Screen (1)));
+            Assert.Single (On (0));
+            Assert.Equal ("two", _host.Invoke (() => _host.Compositor.WindowsOn (1)[0].Title));
+            Until (() => one.HasFocus && !two.HasFocus);
+            // Still up, for more of the same; a click on the window now over there goes to it.
+            Drag (o => Middle (o.Small (1, _host.Compositor.WindowsOn (1)[0])), o => Middle (o.Small (1, _host.Compositor.WindowsOn (1)[0])));
+            Assert.Null (_host.Invoke (() => _host.Compositor.Overview));
+            Assert.Equal (1, _host.Invoke (() => _host.Compositor.Workspace));
+            Until (() => two.HasFocus);
+
+            // Escape takes it away and changes nothing.
+            Shortcut (W);
+            Press (1);
+            Assert.Null (_host.Invoke (() => _host.Compositor.Overview));
+            Assert.Equal (1, _host.Invoke (() => _host.Compositor.Workspace));
+            Assert.Empty (_keys);
+        }
+
+        [Fact]
         public void TabGoesRoundTheWindowsAndBack ()
         {
             var one = Show ("one", SKColors.Red);

@@ -26,6 +26,7 @@ namespace Majorsilence.Compositor
                 return;
 
             Seat.CancelDrag ();
+            CloseOverview ();
             CloseAssist ();
             DismissPopups ();
             var leaving = Toplevels;
@@ -47,16 +48,26 @@ namespace Majorsilence.Compositor
         /// <summary>Sends the active window to another workspace, staying on this one.</summary>
         public void MoveToWorkspace (int workspace)
         {
-            if (workspace == Workspace || workspace is < 0 or >= WorkspaceCount || Active is not { } window)
+            if (Active is { } window)
+                MoveToWorkspace (window, workspace);
+        }
+
+        /// <summary>Sends any window to another workspace, staying on this one.</summary>
+        public void MoveToWorkspace (Toplevel window, int workspace)
+        {
+            var source = Array.FindIndex (_workspaces, w => w.Contains (window));
+            if (source < 0 || source == workspace || workspace is < 0 or >= WorkspaceCount)
                 return;
 
             Seat.CancelDrag ();
             CloseAssist ();
             DismissPopups ();
-            Toplevels.RemoveAt (Toplevels.Count - 1);
-            var target = _workspaces[workspace];
-            target.Add (window);
-            window.Surface.LeaveOutput ();
+            _workspaces[source].Remove (window);
+            _workspaces[workspace].Add (window);
+            if (source == Workspace)
+                window.Surface.LeaveOutput ();
+            else if (workspace == Workspace && !window.Minimized)
+                window.Surface.EnterOutput ();
             window.Configure ();
             Active?.Configure ();
             Seat.Refresh ();

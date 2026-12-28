@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Majorsilence.Shell
 {
     /// <summary>What a shortcut key can be set to do.</summary>
-    internal enum Shortcut { Terminal, Launcher, Settings, Calendar, Lock, Close, Maximize, Minimize, NextWindow, ScreenReader, ZoomIn, ZoomOut }
+    internal enum Shortcut { Terminal, Launcher, Settings, Calendar, Lock, Close, Maximize, Minimize, NextWindow, ScreenReader, ZoomIn, ZoomOut, Overview }
 
     /// <summary>A key and what is held with it. Written as "Super+Shift+L".</summary>
     /// <param name="Modifiers">As XKB numbers them; "Super" stands for whatever the compositor's shortcuts use.</param>
@@ -67,6 +67,7 @@ namespace Majorsilence.Shell
             (Shortcut.Calendar, "Open the calendar", "Super+C"),
             (Shortcut.Lock, "Lock the screen", "Super+L"),
             (Shortcut.NextWindow, "Next window", "Super+Tab"),
+            (Shortcut.Overview, "Show all workspaces", "Super+W"),
             (Shortcut.Close, "Close the window", "Super+Q"),
             (Shortcut.Maximize, "Maximize or restore", "Super+F"),
             (Shortcut.Minimize, "Minimize", "Super+H"),

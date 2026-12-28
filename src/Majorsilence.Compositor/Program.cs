@@ -53,6 +53,7 @@ const string usage = """
       H      minimize                 A      the launcher              ,  settings
       C      the calendar             L      lock the screen
       Tab    choose a window (Shift: the other way); Alt+Tab does the same
+      W      show all workspaces, to choose one or drag windows between them
       1-9    show a workspace (Shift: send the window there)
       Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window;
                                         with Shift, of a part you drag out
