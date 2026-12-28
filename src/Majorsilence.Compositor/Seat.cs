@@ -215,6 +215,14 @@ namespace Majorsilence.Compositor
             if (pressed && _heldButtons.Count == 1) {
                 _compositor.XDrag?.Pressed ();
                 (_pressX, _pressY) = (_x, _y);
+                if (_compositor.Switcher is { } switcher) {
+                    // A click on a card chooses it, and one elsewhere only takes them away.
+                    var picked = switcher.At (_x, _y);
+                    _compositor.CloseSwitcher (picked);
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Assist is { } assist) {
                     // A click on one of the windows offered puts it there; one elsewhere in the offer, or
                     // outside it, only takes the offer away. The latter still does what it does.
@@ -405,6 +413,13 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
+                if (_compositor.Switcher is not null && code == escape) {
+                    _shortcutKeys.Add (code);
+                    _compositor.Bindings.Release ();
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Assist is not null) {
                     _compositor.CloseAssist ();
                     if (code == escape) {
@@ -591,7 +606,7 @@ namespace Majorsilence.Compositor
             if (!dropping && _heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
                 return;
 
-            var offered = _compositor.Assist?.Covers (_x, _y) ?? false;
+            var offered = _compositor.Switcher is not null || (_compositor.Assist?.Covers (_x, _y) ?? false);
             var target = _pointerPresent && _drag is null && !offered && !_compositor.SelectingArea ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;

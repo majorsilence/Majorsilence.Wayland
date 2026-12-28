@@ -42,7 +42,7 @@ namespace Majorsilence.Compositor
             if (_compositor.Activity () || _fingers.ContainsKey (id))
                 return;
 
-            var surface = _compositor.Assist?.Covers (x, y) == true ? null : _compositor.SurfaceAt (x, y);
+            var surface = _compositor.Switcher is not null || _compositor.Assist?.Covers (x, y) == true ? null : _compositor.SurfaceAt (x, y);
             var listens = surface is not null && !_compositor.Clipboard.Dragging && !_compositor.SelectingArea && _drag is null
                 && TouchesOf (surface.Resource.Client).Any ();
             if (!listens) {

@@ -89,6 +89,8 @@ namespace Majorsilence.Compositor
 
         public void CloseAssist ()
         {
+            // Whatever takes the offer away changes the windows the switcher shows too.
+            CloseSwitcher ();
             if (Assist is null)
                 return;
 
@@ -135,11 +137,10 @@ namespace Majorsilence.Compositor
 
         private void DrawSnapping (SKCanvas canvas)
         {
-            if (Assist is { } assist) {
-                DrawingSmall = true;
-                assist.Draw (canvas);
-                DrawingSmall = false;
-            }
+            DrawingSmall = true;
+            Assist?.Draw (canvas);
+            Switcher?.Draw (canvas);
+            DrawingSmall = false;
 
             if (_preview == SnapZone.None)
                 return;
@@ -156,9 +157,7 @@ namespace Majorsilence.Compositor
     /// <summary>The other windows, shown small in the empty part of the screen: a click puts one there.</summary>
     internal sealed class SnapAssist (Compositor compositor, SnapZone zone, IReadOnlyList<Toplevel> windows)
     {
-        private const int Gap = 16, Caption = 24;
-
-        private static readonly SKTypeface typeface = SKFontManager.Default.MatchCharacter ('a') ?? SKTypeface.Default;
+        private const int Gap = 16, Caption = WindowCard.Caption;
 
         public SnapZone Zone => zone;
 
@@ -191,29 +190,8 @@ namespace Majorsilence.Compositor
             var tile = compositor.TileOf (zone);
             using var paint = new SKPaint { Color = Palette.Current.Ink.ToSk ().WithAlpha (0xd0), IsAntialias = true };
             canvas.DrawRect (tile.Left, tile.Top, tile.Width, tile.Height, paint);
-            for (var i = 0; i < windows.Count; i++) {
-                var card = Card (i);
-                var window = windows[i];
-                paint.Color = Palette.Current.Bar.ToSk ();
-                canvas.DrawRoundRect (card.Left, card.Top, card.Width, card.Height, 10, 10, paint);
-
-                canvas.Save ();
-                canvas.ClipRect (SKRect.Create (card.Left, card.Top, card.Width, card.Height));
-                paint.Color = Palette.Current.Words.ToSk ();
-                FallbackText.Draw (canvas, window.Title.Length > 0 ? window.Title : window.AppId, card.Left + 8, card.Top + 16, typeface, 13, paint);
-
-                var geometry = window.Geometry;
-                var (width, height) = (card.Width - 12, card.Height - Caption - 6);
-                if (geometry.Width > 0 && geometry.Height > 0 && width > 0 && height > 0) {
-                    var scale = Math.Min (1f, Math.Min ((float) width / geometry.Width, (float) height / geometry.Height));
-                    canvas.Translate (card.Left + 6 + (width - geometry.Width * scale) / 2, card.Top + Caption + (height - geometry.Height * scale) / 2);
-                    canvas.Scale (scale);
-                    canvas.ClipRect (SKRect.Create (geometry.Width, geometry.Height));
-                    window.Surface.Draw (canvas, -geometry.Left, -geometry.Top);
-                }
-
-                canvas.Restore ();
-            }
+            for (var i = 0; i < windows.Count; i++)
+                WindowCard.Draw (canvas, windows[i], Card (i));
         }
     }
 }

@@ -52,7 +52,7 @@ const string usage = """
       Enter  open a terminal          Q      close the window          F  maximize or restore
       H      minimize                 A      the launcher              ,  settings
       C      the calendar             L      lock the screen
-      Tab    next window (Shift: the one before)
+      Tab    choose a window (Shift: the other way); Alt+Tab does the same
       1-9    show a workspace (Shift: send the window there)
       Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window;
                                         with Shift, of a part you drag out

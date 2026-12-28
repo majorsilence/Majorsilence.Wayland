@@ -49,6 +49,7 @@ namespace Majorsilence.Compositor.Tests
         private Toplevel Show (string name, SKColor color)
         {
             var window = _system.CreateToplevel ();
+            window.Title = name;
             window.Decorations = DecorationMode.None;
             window.Size = new Size (100, 80);
             window.Render += frame => Fill (frame, color);
@@ -111,18 +112,43 @@ namespace Majorsilence.Compositor.Tests
             var two = Show ("two", SKColors.Blue);
             var three = Show ("three", SKColors.Lime);
 
-            // With Super held throughout, each press goes one window further down.
+            // With Super held, each press moves the choice on; nothing changes until it is let go.
             _host.Do (compositor => compositor.Seat.Modifiers (KeyBindings.Super, 0, 0, 0));
             Press (Tab);
-            Until (() => two.HasFocus);
             Press (Tab);
-            Until (() => one.HasFocus);
+            Assert.Equal ("one", _host.Invoke (() => _host.Compositor.Switcher!.Selected.Title));
+            Assert.True (three.HasFocus);
             _host.Do (compositor => compositor.Seat.Modifiers (0, 0, 0, 0));
+            Until (() => one.HasFocus);
+            Assert.Null (_host.Invoke (() => _host.Compositor.Switcher));
 
-            // Let go and pressed again, it is back to the one just left.
-            Shortcut (Tab);
+            // Pressed again it is back to the one just left, and Alt does what Super does.
+            _host.Do (compositor => compositor.Seat.Modifiers (KeyBindings.Alt, 0, 0, 0));
+            Press (Tab);
+            _host.Do (compositor => compositor.Seat.Modifiers (0, 0, 0, 0));
+            Until (() => three.HasFocus);
+
+            // Escape leaves things as they were.
+            _host.Do (compositor => compositor.Seat.Modifiers (KeyBindings.Alt, 0, 0, 0));
+            Press (Tab);
+            Press (1);
+            _host.Do (compositor => compositor.Seat.Modifiers (0, 0, 0, 0));
+            Assert.Null (_host.Invoke (() => _host.Compositor.Switcher));
+            Assert.Equal ("three", _host.Invoke (() => _host.Compositor.Active!.Title));
+
+            // And a click on a card chooses that one: the last is the one used longest ago.
+            _host.Do (compositor => {
+                compositor.Seat.Modifiers (KeyBindings.Alt, 0, 0, 0);
+                compositor.Seat.Key (Tab, true);
+                compositor.Seat.Key (Tab, false);
+                var at = compositor.Switcher!.Card (2);
+                compositor.Seat.PointerMoved (at.MidX, at.MidY);
+                compositor.Seat.PointerButton (0x110, true);
+                compositor.Seat.PointerButton (0x110, false);
+                compositor.Seat.Modifiers (0, 0, 0, 0);
+            });
             Until (() => two.HasFocus);
-            Assert.False (three.HasFocus);
+            Assert.False (one.HasFocus);
             Assert.Empty (_keys);
         }
 
