@@ -25,7 +25,7 @@ dotnet run --project src/Majorsilence.Compositor -- --nested --socket inner    #
 WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        # an application inside it
 
 # On the machine itself: from a text console (Ctrl+Alt+F3, say) after logging in. Ctrl+Alt+Backspace
-# leaves it. Early days: tried only in virtual machines so far.
+# leaves it.
 # It drives one monitor at a time: an external one takes over when plugged in.
 # Super+Enter opens a terminal, Super+1 to 9 switch workspaces; --help lists the rest.
 dotnet run --project src/Majorsilence.Compositor -c Release -- --hardware --run foot
@@ -235,8 +235,9 @@ xwayland`). The compositor takes a display number when it starts, sets `DISPLAY`
 `Xwayland` when the first program connects. Their windows are managed like any other, with the same title bars,
 snapping and workspaces, and the clipboard and middle-click paste are shared with them.
 
-Not yet done: dragging and dropping between an X11 program and another, and copying more than a few megabytes
-*into* an X11 program. X11 programs are not scaled by `--scale`, so at a fraction they look soft.
+What is dragged in an X11 program can be dropped on the others, and the other way round.
+
+X11 programs are not scaled by `--scale`, so at a fraction they look soft.
 
 ## Majorsilence.Forms
 

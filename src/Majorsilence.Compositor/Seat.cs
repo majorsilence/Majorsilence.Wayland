@@ -116,6 +116,7 @@ namespace Majorsilence.Compositor
                     }
             }
 
+            _compositor.XDrag?.PointerMoved ();
             Hover ();
             Done ();
             if (_compositor.KeyMonitor.Listening)
@@ -196,6 +197,7 @@ namespace Majorsilence.Compositor
             }
 
             if (pressed && _heldButtons.Count == 1) {
+                _compositor.XDrag?.Pressed ();
                 (_pressX, _pressY) = (_x, _y);
                 if (_compositor.Assist is { } assist) {
                     // A click on one of the windows offered puts it there; one elsewhere in the offer, or
@@ -257,6 +259,8 @@ namespace Majorsilence.Compositor
             if (!pressed) {
                 ReleaseFrame ();
                 Refresh ();
+                if (_heldButtons.Count == 0)
+                    _compositor.XDrag?.Released ();
             }
 
             Done ();
@@ -608,6 +612,9 @@ namespace Majorsilence.Compositor
         /// <summary>True while a button pressed on a surface of <paramref name="client"/> is held, and it was that press.</summary>
         public bool HoldsPress (WaylandClient client, uint serial)
             => serial == _buttonSerial && _heldButtons.Count > 0 && _pointerFocus?.Resource.Client == client;
+
+        /// <summary>The surface a button was pressed on, while it is still held.</summary>
+        public Surface? Held => _heldButtons.Count > 0 ? _pointerFocus : null;
 
         /// <summary>The pointer's shape while it is dragging something.</summary>
         public void ShowDrag (string shape)
