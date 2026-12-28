@@ -398,6 +398,15 @@ namespace Majorsilence.Shell
                     (p, way) => p with { LockAfter = Next (p.LockAfter ?? _machine.LockAfter ?? 0, way) });
             }
 
+            if (_machine.SuspendPluggedIn is not null) {
+                // A machine without a battery has only the one.
+                if (_machine.SuspendOnBattery is not null)
+                    Steps ("suspend-battery", "Sleep on battery", p => Wait (p.SuspendOnBattery),
+                        (p, way) => p with { SuspendOnBattery = Next (p.SuspendOnBattery ?? _machine.SuspendOnBattery ?? 0, way) });
+                Steps ("suspend", _machine.SuspendOnBattery is null ? "Sleep after" : "Sleep plugged in", p => Wait (p.SuspendPluggedIn),
+                    (p, way) => p with { SuspendPluggedIn = Next (p.SuspendPluggedIn ?? _machine.SuspendPluggedIn ?? 0, way) });
+            }
+
             _showMachine = chosen => {
                 foreach (var show in shows)
                     show (chosen.Over (_machine));

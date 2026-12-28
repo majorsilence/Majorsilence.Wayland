@@ -85,6 +85,26 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void LeftAloneLongEnoughTheMachineSleepsByWhereItsPowerComesFrom ()
+        {
+            var (asked, unplugged) = (0, false);
+            _host.Do (compositor => {
+                compositor.SuspendWhenIdle = () => asked++;
+                compositor.SetSuspend (Soon, TimeSpan.Zero, () => unplugged);
+            });
+            // Plugged in, never.
+            Wait (500);
+            Assert.Equal (0, asked);
+
+            unplugged = true;
+            _host.Do (compositor => compositor.SetSuspend (Soon, TimeSpan.Zero, () => unplugged));
+            Until (() => _host.Invoke (() => asked) == 1);
+            // Once, not over and over while it is on its way.
+            Wait (500);
+            Assert.Equal (1, asked);
+        }
+
+        [Fact]
         public void LeftAloneForLongerTheScreenLocksOnce ()
         {
             _host.Do (compositor => compositor.SetIdle (TimeSpan.Zero, Soon));

@@ -77,7 +77,9 @@ namespace Majorsilence.Shell.Tests
                 using var one = first;
                 using var two = second;
 
+                Assert.False (await players.IsPlayingAsync ().WaitAsync (cancel));
                 song.Status = "Playing";
+                Assert.True (await players.IsPlayingAsync ().WaitAsync (cancel));
                 await players.Send (PlayerCommand.PlayPause).WaitAsync (cancel);
                 // Paused now, it is still the one meant, though another was never started.
                 song.Status = "Paused";

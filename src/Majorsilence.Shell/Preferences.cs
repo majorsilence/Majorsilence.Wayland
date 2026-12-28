@@ -31,6 +31,12 @@ namespace Majorsilence.Shell
         /// <summary>Minutes left alone before the screen locks; 0 for never.</summary>
         public int? LockAfter { get; init; }
 
+        /// <summary>Minutes left alone, running on the battery, before the machine sleeps; 0 for never.</summary>
+        public int? SuspendOnBattery { get; init; }
+
+        /// <summary>The same when plugged in.</summary>
+        public int? SuspendPluggedIn { get; init; }
+
         /// <summary>Modifier keys may be pressed one after another.</summary>
         public bool? StickyKeys { get; init; }
 
@@ -44,6 +50,8 @@ namespace Majorsilence.Shell
             SharpX11 = SharpX11 ?? otherwise.SharpX11,
             BlankAfter = BlankAfter ?? otherwise.BlankAfter,
             LockAfter = LockAfter ?? otherwise.LockAfter,
+            SuspendOnBattery = SuspendOnBattery ?? otherwise.SuspendOnBattery,
+            SuspendPluggedIn = SuspendPluggedIn ?? otherwise.SuspendPluggedIn,
             StickyKeys = StickyKeys ?? otherwise.StickyKeys
         };
     }

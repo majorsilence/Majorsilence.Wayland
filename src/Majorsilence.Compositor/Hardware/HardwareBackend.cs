@@ -173,6 +173,25 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>The keyboard, pointer and screen as they were started with.</summary>
         public Preferences Machine { get; private set; } = new ();
 
+        /// <summary>
+        /// Puts the machine to sleep for being left alone, unless music or a video is playing: heard is not
+        /// left alone, though nothing on screen says so.
+        /// </summary>
+        public void Suspend ()
+        {
+            var playing = _players?.IsPlayingAsync () ?? Task.FromResult (false);
+            _ = playing.ContinueWith (found => {
+                if (found.Result)
+                    return;
+
+                try {
+                    Process.Start (new ProcessStartInfo ("systemctl", ["suspend"]))?.Dispose ();
+                } catch (System.ComponentModel.Win32Exception ex) {
+                    Console.Error.WriteLine ($"The machine could not be put to sleep: {ex.Message}");
+                }
+            }, TaskScheduler.Default);
+        }
+
         /// <summary>Changes them; a null leaves that one be. On the compositor's thread.</summary>
         public void Apply (Preferences wanted) => _apply?.Invoke (wanted);
 
