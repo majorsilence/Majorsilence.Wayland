@@ -160,6 +160,22 @@ namespace Majorsilence.Shell
         /// <summary>The settings window, while it is open.</summary>
         public SettingsWindow? SettingsOpen { get; private set; }
 
+        public WelcomeWindow? WelcomeOpen { get; private set; }
+
+        /// <summary>Greets somebody who has not been greeted before, and notes that it has.</summary>
+        public void Welcome ()
+        {
+            if (Settings.Welcomed || _save is null)
+                return;
+
+            Settings = Settings with { Welcomed = true };
+            _save (Settings);
+            var window = new WelcomeWindow (Settings, Change);
+            window.FormClosed += (_, _) => WelcomeOpen = null;
+            WelcomeOpen = window;
+            window.Show ();
+        }
+
         private bool Sideways => Settings.Position is PanelPosition.Left or PanelPosition.Right;
 
         /// <summary>The panel's thickness.</summary>
@@ -521,7 +537,7 @@ namespace Majorsilence.Shell
         {
             var before = Settings;
             // What the settings window does not offer stays as it is here.
-            settings = Publish (before, settings with { SystemScheme = before.SystemScheme, DoNotDisturb = before.DoNotDisturb });
+            settings = Publish (before, settings with { SystemScheme = before.SystemScheme, DoNotDisturb = before.DoNotDisturb, Welcomed = before.Welcomed });
             Settings = settings;
             _save!.Invoke (settings);
             _windows?.Bind (settings.Keys);
@@ -630,6 +646,7 @@ namespace Majorsilence.Shell
             _windows?.Restyle ();
             Wallpaper?.Invalidate (true);
             SettingsOpen?.Recolour ();
+            WelcomeOpen?.Recolour ();
             return true;
         }
 
@@ -936,6 +953,7 @@ namespace Majorsilence.Shell
             Level?.Dispose ();
             Tip?.Dispose ();
             SettingsOpen?.Dispose ();
+            WelcomeOpen?.Dispose ();
             TrayMenu?.Dispose ();
             WindowMenu?.Dispose ();
             StatusOpen?.Dispose ();
