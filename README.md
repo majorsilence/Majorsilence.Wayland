@@ -1,15 +1,45 @@
 # Majorsilence.Wayland
 
-A Wayland stack written in C# for Native AOT: client bindings, a windowing layer, a
-[Majorsilence.Forms](https://forms.majorsilence.com) backend, and later a compositor and desktop shell. It runs on the
-system's libwayland-client and libwayland-server; everything above that is C#, with no C code of our own.
+Majorsilence Desktop is a Wayland desktop for Linux, written in C#: compositor, panel, application launcher and lock
+screen in one Native AOT program. Underneath it are libraries you can use on their own to write Wayland clients and
+compositors in .NET.
 
-**Status: phase 5, started.** On the client side there are generated bindings, a windowing layer and a Forms backend with the desktop
-integration an application expects: clipboard, drag and drop in, input methods, file dialogs, modal dialogs,
-activation and window icons. On the server side there is a library to build a compositor on, and a
-first compositor that works headless, in a window on another desktop, or (early days) on the hardware itself:
-windows, popups, pointer and
-keyboard, resizing, subsurfaces and the clipboard. `foot`, `weston-terminal` and GNOME Text Editor run in it.
+![The desktop: a panel along the top, the launcher open, and the Settings window](docs/desktop.png)
+
+## Try it
+
+Download the [latest release](https://github.com/majorsilence/Majorsilence.Wayland/releases/latest), built for x86-64
+Ubuntu 26.04, and follow [Starting it from the login screen](#starting-it-from-the-login-screen).
+
+It is an early release. It has:
+
+- windows with title bars, snapping to halves and quarters, and workspaces;
+- a panel with a dock of open windows, tray icons, sound, Wi-Fi, Bluetooth and battery;
+- notifications, screenshots, a lock screen, and light, dark and accent colours;
+- X11 programs through Xwayland, and screen sharing through `xdg-desktop-portal-wlr`;
+- screen reader support, high contrast, sticky keys and an on-screen keyboard.
+
+What to know first:
+
+- **One monitor at a time.** An external one takes over when plugged in.
+- **Touch screens** are supported, but have only been tried with simulated touches.
+
+## The libraries
+
+A Wayland stack written for Native AOT. It runs on the system's libwayland-client and libwayland-server; everything
+above that is C#, with no C code of our own. The client side has generated bindings, a windowing layer and a
+[Majorsilence.Forms](https://forms.majorsilence.com) backend; the server side has a library to build a compositor on.
+
+| Project | What it is |
+|---|---|
+| `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
+| `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
+| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
+| `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
+| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), pointer capture and gestures, dialogs that stay over their windows (`xdg-dialog`, `xdg-foreign`), presentation times, idle notification and screen power, colour ramps for night lights, clipboard tools (`ext-data-control`), shortcut inhibiting, GPU buffers (`linux-dmabuf`), X11 programs through `Xwayland` and `xdg-shell` |
+| `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
+
+## Building from source
 
 Requires 64-bit Linux, the .NET 10 SDK, `libwayland-client.so.0`, for the server library
 `libwayland-server.so.0` and, for keyboards, `libxkbcommon.so.0`.
@@ -36,15 +66,6 @@ build/vm/run.sh publish/compositor/Majorsilence.Compositor publish/vm           
 build/vm/run.sh --logind publish/compositor/Majorsilence.Compositor publish/vm    # with a logind session
 build/vm/run.sh --gpu publish/compositor/Majorsilence.Compositor publish/vm       # with a GPU, through virgl
 ```
-
-| Project | What it is |
-|---|---|
-| `Majorsilence.Wayland` | Connection and typed protocol classes over libwayland-client |
-| `Majorsilence.Wayland.Generator` | Source generator: protocol XML to C# |
-| `Majorsilence.Wayland.Windowing` | Event loop, windows, popups, input, input methods, clipboard, drag and drop, cursors, scaling |
-| `Majorsilence.Forms.Wayland` | Majorsilence.Forms backend |
-| `Majorsilence.Compositor` | Compositor, headless, nested or on hardware (DRM/KMS, libinput and logind): `wl_compositor`, `wl_shm`, `wl_output`, `wl_seat`, subsurfaces, the clipboard and primary selection, drag and drop, idle inhibiting, cursor shapes, window activation and icons, fractional scaling, text input and input methods, title bars (`xdg-decoration`), panels and wallpapers (`layer-shell`), screen capture (`wlr-screencopy`, open to any client), pointer capture and gestures, dialogs that stay over their windows (`xdg-dialog`, `xdg-foreign`), presentation times, idle notification and screen power, colour ramps for night lights, clipboard tools (`ext-data-control`), shortcut inhibiting, GPU buffers (`linux-dmabuf`), X11 programs through `Xwayland` and `xdg-shell` |
-| `Majorsilence.Wayland.Server` | The compositor's end of the protocol over libwayland-server: clients, globals, resources, shared memory, timers and descriptors |
 
 ## The desktop
 
@@ -341,3 +362,6 @@ These are client classes. For the ones a compositor uses, add `WaylandRole="Serv
 A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desktop and drafts a release with
 the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
 commit, which GitHub has signed, so that it shows as verified.
+
+Before drafting, `build/clean-check.sh` runs the download on a bare Ubuntu with only the packages this README
+lists for it, and stops the release if the desktop does not stay up or a library it may later need is missing.
