@@ -17,6 +17,8 @@ namespace Majorsilence.Compositor.Hardware
         private readonly DrmDisplay _display;
         private readonly List<IDisposable> _owned = new ();
         private readonly Backlight _backlight = new ();
+        // Who the play and skip keys are for.
+        private MediaPlayers? _players;
         private Action? _woken;
         private Action<Preferences>? _apply;
         private double _scale;
@@ -121,6 +123,9 @@ namespace Majorsilence.Compositor.Hardware
                         changed = true;
                 };
 
+                _players = MediaPlayers.TryStart (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"));
+                if (_players is not null)
+                    _owned.Add (_players);
                 Compositor.Bindings.Media = Media;
                 // The monitors may have changed while the machine slept.
                 _woken = () => {
@@ -212,6 +217,9 @@ namespace Majorsilence.Compositor.Hardware
                     break;
                 case MediaKey.MicrophoneMute:
                     Sound (LevelKind.Microphone, "set-mute", microphone, "toggle");
+                    break;
+                case MediaKey.PlayPause or MediaKey.Play or MediaKey.Pause or MediaKey.Stop or MediaKey.Next or MediaKey.Previous:
+                    _players?.Send (Enum.Parse<PlayerCommand> (key.ToString ()));
                     break;
                 default:
                     if (_backlight.Step (key == MediaKey.BrightnessUp ? 1 : -1) is var (device, value, percent)) {

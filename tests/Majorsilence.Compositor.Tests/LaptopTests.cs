@@ -44,14 +44,17 @@ namespace Majorsilence.Compositor.Tests
             _host.Do (compositor => compositor.Bindings.Media = pressed.Add);
             Tap (VolumeUp);
             Tap (BrightnessDown);
+            // Play/pause and next, as the kernel numbers them.
+            Tap (164);
+            Tap (163);
             _host.Do (_ => { });
-            Assert.Equal ([MediaKey.VolumeUp, MediaKey.BrightnessDown], pressed);
+            Assert.Equal ([MediaKey.VolumeUp, MediaKey.BrightnessDown, MediaKey.PlayPause, MediaKey.Next], pressed);
 
             var session = system.LockSession ();
             Until (system, () => _host.Invoke (() => _host.Compositor.IsLocked));
             Tap (VolumeUp);
             _host.Do (_ => { });
-            Assert.Equal (3, pressed.Count);
+            Assert.Equal (5, pressed.Count);
             Assert.Single (received);
             GC.KeepAlive (session);
         }
