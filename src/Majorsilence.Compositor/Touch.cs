@@ -43,7 +43,7 @@ namespace Majorsilence.Compositor
                 return;
 
             var surface = _compositor.Assist?.Covers (x, y) == true ? null : _compositor.SurfaceAt (x, y);
-            var listens = surface is not null && !_compositor.Clipboard.Dragging && _drag is null
+            var listens = surface is not null && !_compositor.Clipboard.Dragging && !_compositor.SelectingArea && _drag is null
                 && TouchesOf (surface.Resource.Client).Any ();
             if (!listens) {
                 // One finger can be the mouse, not two.

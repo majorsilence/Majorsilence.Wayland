@@ -70,6 +70,69 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public unsafe void ShiftAndPrintTakeThePartDraggedOverAndCopyIt ()
+        {
+            var system = _host.ConnectWindows ();
+            var window = system.CreateToplevel ();
+            window.Decorations = DecorationMode.None;
+            window.Size = new Size (100, 80);
+            var clicked = 0;
+            window.PointerButton += _ => clicked++;
+            window.Render += frame => {
+                for (var y = 0; y < frame.Height; y++)
+                    new Span<uint> ((void*) (frame.Pixels + y * frame.Stride), frame.Width).Fill ((uint) SKColors.Red);
+            };
+            window.Show ();
+            var clock = Stopwatch.StartNew ();
+            while (_host.Pixel (50, 50) != SKColors.Red) {
+                Assert.True (clock.Elapsed < TimeSpan.FromSeconds (5), "Timed out.");
+                system.Loop.RunOnce (10);
+            }
+
+            var taken = new List<(int Width, int Height, SKColor Corner)> ();
+            void Press () => _host.Do (compositor => {
+                compositor.Seat.Modifiers (KeyBindings.Shift, 0, 0, 0);
+                compositor.Seat.Key (Print, true);
+                compositor.Seat.Key (Print, false);
+                compositor.Seat.Modifiers (0, 0, 0, 0);
+            });
+            _host.Do (compositor => compositor.Bindings.AreaScreenshot = () => compositor.SelectArea (picture => {
+                using (picture)
+                    taken.Add ((picture.Width, picture.Height, picture.GetPixel (0, 0)));
+            }));
+
+            Press ();
+            _host.Do (compositor => {
+                compositor.Seat.PointerMoved (90, 70);
+                compositor.Seat.PointerButton (0x110, true);
+                // Dragged back towards the corner, which is as good as away from it.
+                compositor.Seat.PointerMoved (30, 40);
+                compositor.Seat.PointerButton (0x110, false);
+            });
+            Assert.Equal ([(60, 30, SKColors.Red)], taken);
+            Assert.Equal (["image/png"], _host.Invoke (() => _host.Compositor.Clipboard.Selection!.Types));
+
+            // Escape gives it up, and so does a click that goes nowhere.
+            Press ();
+            _host.Do (compositor => {
+                compositor.Seat.Key (1, true);
+                compositor.Seat.Key (1, false);
+            });
+            Assert.False (_host.Invoke (() => _host.Compositor.SelectingArea));
+            Press ();
+            _host.Do (compositor => {
+                compositor.Seat.PointerButton (0x110, true);
+                compositor.Seat.PointerButton (0x110, false);
+            });
+            Assert.False (_host.Invoke (() => _host.Compositor.SelectingArea));
+            Assert.Single (taken);
+
+            // None of it was the window's to hear of.
+            system.Loop.RunOnce (50);
+            Assert.Equal (0, clicked);
+        }
+
+        [Fact]
         public async Task PicturesGoWhereThePersonKeepsThemWithoutOverwritingEachOther ()
         {
             Assert.Equal ("/home/a/Bilder/Screenshots", Screenshots.Folder ("/home/a", ["# x", "XDG_PICTURES_DIR=\"$HOME/Bilder\""]));

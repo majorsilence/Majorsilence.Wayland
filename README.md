@@ -161,7 +161,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   workspace.
 - **Helpers from elsewhere:** `swayidle`, night lights such as `wlsunset` and `gammastep`, and clipboard history
   tools that speak `ext-data-control` work with it.
-- **Print Screen** saves the screen to `Pictures/Screenshots`; with Alt, only the active window.
+- **Print Screen** saves the screen to `Pictures/Screenshots`; with Alt, only the active window. With Shift the screen
+  holds still while you drag out the part to keep, which is saved and copied too (Escape gives up).
 - **Keyboard and touchpad:** the layout is the system's (`/etc/default/keyboard`) unless `--keyboard-layout`
   names others, such as `us,de`, switched with Super+Space. Also `--keyboard-variant`, `--keyboard-options`,
   `--natural-scroll`, `--no-tap` and `--pointer-speed`. These apply on hardware.
