@@ -8,8 +8,9 @@ request that finishes the work.
 Aimed at v0.2.0. Everything else planned for it is merged: daily-use gaps, window handling, setup from the
 desktop, `.deb` and `.rpm` packages, and the first-run welcome. The latest published release is v0.1.0.
 
-**A second monitor does not light up yet.** The only preparation done is that the compositor keeps its screens in a
-list (with one in it) and places windows by the screen they are on.
+**A second monitor does not light up yet.** Step 1 below is done: `Compositor.AddOutput` and `RemoveOutput` work,
+clients are told of every screen and of which ones their windows are on, and windows follow their screen or come
+back from one that goes. Only tests add a second one, and only the first is drawn.
 
 Today, with an external monitor plugged in, `DrmDisplay.Choose` shows the desktop on the external one only and
 switches the laptop's own screen off. Unplugged, it moves back.
@@ -40,13 +41,14 @@ anything.
 
 One pull request each, so that the desktop keeps working on one screen after every step.
 
-1. **Model and protocol.** Add and remove `Output`s in `Compositor`, one `wl_output` global for each, their
+1. **Model and protocol.** Done, but for X11 and which screen a frame was shown on (`Presentation.cs`). Add and remove `Output`s in `Compositor`, one `wl_output` global for each, their
    `Location`s side by side, surfaces entering and leaving them. Test with a headless compositor given two.
 2. **Drawing.** A picture per screen, each at its own scale, in `Compositor.cs`, the wallpaper and nested mode.
    The pointer must cross between screens.
 3. **Hardware.** `DrmDisplay` drives one connector and one CRTC; it needs one of each per monitor, page flips
    handled for each, and hotplug adding and removing them (`HardwareBackend.Rescan`). Input devices are sized to
-   the single output (`InputDevices.Resize`).
+   the single output (`InputDevices.Resize`). Not before the lock screen of step 4: the shell's locker makes a lock
+   surface for every output, and the compositor ends a client that makes a second one.
 4. **Shell surfaces.** Layer surfaces ignore which output they ask for (`Layers.cs` arranges everything on the
    first); the lock screen needs a surface on every output before anything is shown unlocked; the panel.
 5. **Everything else on the first screen only:** screen capture and screenshots, the switcher and overview, area

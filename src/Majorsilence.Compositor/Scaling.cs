@@ -63,7 +63,7 @@ namespace Majorsilence.Compositor
                 }
 
                 surface.FractionalScale = scaling;
-                scaling.PreferredScale ((uint) Math.Round (PrimaryOutput.Scale * 120));
+                scaling.PreferredScale ((uint) Math.Round (surface.Scale * 120));
             };
         }
     }
