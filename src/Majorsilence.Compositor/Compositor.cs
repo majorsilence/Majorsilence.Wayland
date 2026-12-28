@@ -478,8 +478,10 @@ namespace Majorsilence.Compositor
             canvas.Scale ((float) Output.Scale);
             foreach (var item in Scene ())
                 item.Draw (canvas);
-            if (!IsLocked)
+            if (!IsLocked) {
                 DrawSnapping (canvas);
+                DrawArea (canvas);
+            }
             if (cursor)
                 Seat?.DrawCursor (canvas);
             canvas.Restore ();

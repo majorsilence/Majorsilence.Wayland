@@ -54,7 +54,8 @@ const string usage = """
       C      the calendar             L      lock the screen
       Tab    next window (Shift: the one before)
       1-9    show a workspace (Shift: send the window there)
-      Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window
+      Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window;
+                                        with Shift, of a part you drag out
       arrows snap the window to a half or quarter of the screen, or maximize it
       drag with the left button to move a window, with the right one to resize it
     """;
@@ -284,13 +285,16 @@ try {
         var home = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
         var directories = Path.Combine (home, ".config", "user-dirs.dirs");
         var folder = Screenshots.Folder (home, File.Exists (directories) ? File.ReadAllLines (directories) : []);
+        void Keep (SKBitmap picture)
+            => Screenshots.Save (picture, folder, DateTime.Now).ContinueWith (saved => {
+                if (saved.Result is { } path)
+                    Screenshots.Announce (path);
+            }, TaskScheduler.Default);
         compositor.Bindings.Screenshot = window => {
             if (compositor.Snapshot (window) is { } picture)
-                Screenshots.Save (picture, folder, DateTime.Now).ContinueWith (saved => {
-                    if (saved.Result is { } path)
-                        Screenshots.Announce (path);
-                }, TaskScheduler.Default);
+                Keep (picture);
         };
+        compositor.Bindings.AreaScreenshot = () => compositor.SelectArea (Keep);
     }
 
     // For the screen reader, which can hear the keyboard only through us. On another desktop it is that one's.

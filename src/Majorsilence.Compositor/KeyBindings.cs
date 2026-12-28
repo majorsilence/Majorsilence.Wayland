@@ -51,6 +51,9 @@ namespace Majorsilence.Compositor
         /// </summary>
         public Action<bool>? Screenshot { get; set; }
 
+        /// <summary>A picture of part of the screen, asked for with Shift and Print Screen.</summary>
+        public Action? AreaScreenshot { get; set; }
+
         /// <summary>Acts on a media key, which needs no modifier and works on a locked screen too.</summary>
         public bool PressMedia (uint key)
         {
@@ -81,6 +84,11 @@ namespace Majorsilence.Compositor
         public bool Press (uint key, uint modifiers)
         {
             var held = modifiers & (Shift | Control | Alt | Super);
+            if (key == Print && AreaScreenshot is not null && held == Shift) {
+                AreaScreenshot ();
+                return true;
+            }
+
             if (key == Print && Screenshot is not null && held is 0 or Alt) {
                 Screenshot (held == Alt);
                 return true;

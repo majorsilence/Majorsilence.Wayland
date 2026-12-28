@@ -97,7 +97,10 @@ namespace Majorsilence.Compositor
             // The magnified part follows.
             if (_compositor.Zoom > 1)
                 _compositor.ScheduleFrame ();
-            if (_compositor.Clipboard.Dragging) {
+            if (_compositor.SelectingArea) {
+                _compositor.AreaMove (_x, _y);
+                _compositor.ScheduleFrame ();
+            } else if (_compositor.Clipboard.Dragging) {
                 Refresh ();
                 _compositor.Clipboard.DragMoved (Time);
                 _compositor.ScheduleFrame ();
@@ -173,6 +176,18 @@ namespace Majorsilence.Compositor
             // A click on a dark screen only lights it: nothing that could not be seen is clicked.
             if (_compositor.Activity () && pressed || button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
+
+            if (_compositor.SelectingArea) {
+                // Dragged out with the left button; any other gives it up, once let go.
+                if (button == FirstButton && pressed)
+                    _compositor.AreaBegin (_x, _y);
+                else if (button == FirstButton)
+                    _compositor.AreaEnd ();
+                else if (!pressed)
+                    _compositor.AreaCancel ();
+                Done ();
+                return;
+            }
 
             if (_compositor.Clipboard.Dragging) {
                 if (_heldButtons.Count == 0) {
@@ -375,6 +390,13 @@ namespace Majorsilence.Compositor
                 // Escape takes the offer of another window away and no more; any other key does that and
                 // then whatever it would have.
                 const uint escape = 1;
+                if (code == escape && _compositor.SelectingArea) {
+                    _shortcutKeys.Add (code);
+                    _compositor.AreaCancel ();
+                    Done ();
+                    return;
+                }
+
                 if (code == escape && _compositor.Clipboard.Dragging) {
                     _shortcutKeys.Add (code);
                     _compositor.Clipboard.CancelDrop ();
@@ -537,6 +559,7 @@ namespace Majorsilence.Compositor
             _framePress = null;
             EndDrag ();
             _compositor.Clipboard.CancelDrop ();
+            _compositor.AreaCancel ();
             _compositor.CloseAssist ();
             _compositor.Bindings.Release ();
             Refresh ();
@@ -569,7 +592,7 @@ namespace Majorsilence.Compositor
                 return;
 
             var offered = _compositor.Assist?.Covers (_x, _y) ?? false;
-            var target = _pointerPresent && _drag is null && !offered ? _compositor.SurfaceAt (_x, _y) : null;
+            var target = _pointerPresent && _drag is null && !offered && !_compositor.SelectingArea ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;
             // A drag keeps the pointer from the clients: the one under it hears of the data instead.
@@ -623,6 +646,9 @@ namespace Majorsilence.Compositor
             (_cursor, _cursorSet, _shape) = (null, true, shape);
             _compositor.ScheduleFrame ();
         }
+
+        /// <summary>The pointer goes back to whatever is under it, and looks as that would have it.</summary>
+        public void EndShape () => EndDrop ();
 
         // The pointer goes back to whatever is under it.
         private void EndDrop ()
