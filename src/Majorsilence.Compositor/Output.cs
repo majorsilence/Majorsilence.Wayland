@@ -16,8 +16,11 @@ namespace Majorsilence.Compositor
         // Those listening through xdg-output, with the wl_output each asked about.
         private readonly List<(ZxdgOutputV1 Extended, WlOutput Output)> _extended = new ();
 
-        /// <summary>Where its top left corner lies among the screens. Set before any client asks.</summary>
-        public SKPointI Location { get; set; }
+        /// <summary>Where its top left corner lies among the screens.</summary>
+        public SKPointI Location { get; private set; }
+
+        /// <summary>What offers it to clients, once it is offered.</summary>
+        public WaylandGlobal? Global { get; set; }
 
         /// <summary>The part of the desktop it shows.</summary>
         public SKRectI Bounds => SKRectI.Create (Location.X, Location.Y, _width, _height);
@@ -57,14 +60,23 @@ namespace Majorsilence.Compositor
         public void Resize (int width, int height, SKSizeI pixels)
         {
             (_width, _height, _pixels) = (width, height, pixels);
-            foreach (var (extended, _) in _extended)
-                SendLogicalSize (extended);
-            foreach (var resource in _resources) {
-                SendMode (resource);
-                resource.Scale (ScaleFor (resource.Client));
-                resource.Done ();
-            }
+            Announce ();
         }
+
+        /// <summary>Another place among the screens, which those listening hear of. What is on it is not moved.</summary>
+        public void MoveTo (SKPointI location)
+        {
+            if (location == Location)
+                return;
+
+            var area = WorkArea;
+            area.Offset (location - Location);
+            (Location, WorkArea) = (location, area);
+            Announce ();
+        }
+
+        /// <summary>Whether this is the screen a client's object stands for.</summary>
+        public bool Owns (WlOutput resource) => _resources.Contains (resource);
 
         public IEnumerable<WlOutput> ResourcesOf (WaylandClient client) => _resources.Where (r => r.Client == client);
 
@@ -72,9 +84,7 @@ namespace Majorsilence.Compositor
         {
             _resources.Add (resource);
             resource.Destroyed += () => _resources.Remove (resource);
-            resource.Geometry (Location.X, Location.Y, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
-            SendMode (resource);
-            resource.Scale (ScaleFor (resource.Client));
+            SendState (resource);
             resource.Name (_name);
             resource.Done ();
         }
@@ -86,8 +96,7 @@ namespace Majorsilence.Compositor
         {
             _extended.Add ((extended, resource));
             extended.Destroyed += () => _extended.RemoveAll (e => e.Extended == extended);
-            extended.LogicalPosition (Location.X, Location.Y);
-            SendLogicalSize (extended);
+            SendLogical (extended);
             if (extended.Version >= 2) {
                 extended.Name (_name);
                 extended.Description (_name);
@@ -100,19 +109,36 @@ namespace Majorsilence.Compositor
                 resource.Done ();
         }
 
-        private void SendLogicalSize (ZxdgOutputV1 extended)
+        private void Announce ()
         {
+            foreach (var (extended, _) in _extended) {
+                SendLogical (extended);
+                if (extended.Version < 3)
+                    extended.Done ();
+            }
+
+            foreach (var resource in _resources) {
+                SendState (resource);
+                resource.Done ();
+            }
+        }
+
+        private void SendLogical (ZxdgOutputV1 extended)
+        {
+            extended.LogicalPosition (Location.X, Location.Y);
             if (InPixels (extended.Client))
                 extended.LogicalSize (_pixels.Width, _pixels.Height);
             else
                 extended.LogicalSize (_width, _height);
-            if (extended.Version < 3)
-                extended.Done ();
         }
 
         private int ScaleFor (WaylandClient client) => InPixels (client) ? 1 : WholeScale;
 
-        private void SendMode (WlOutput resource)
-            => resource.Mode (WlOutputMode.Current | WlOutputMode.Preferred, _pixels.Width, _pixels.Height, _refresh * 1000);
+        private void SendState (WlOutput resource)
+        {
+            resource.Geometry (Location.X, Location.Y, 0, 0, WlOutputSubpixel.Unknown, "Majorsilence", _name, WlOutputTransform.Normal);
+            resource.Mode (WlOutputMode.Current | WlOutputMode.Preferred, _pixels.Width, _pixels.Height, _refresh * 1000);
+            resource.Scale (ScaleFor (resource.Client));
+        }
     }
 }

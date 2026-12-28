@@ -146,7 +146,7 @@ namespace Majorsilence.Compositor
             _maximized |= place.Maximized;
             _restore = place.Size;
             var screen = _compositor.OutputAt (place.Position);
-            var reachable = Reachable (place.Position);
+            var reachable = Reachable (place.Position, screen.Bounds);
             MoveTo (new SKPointI (Math.Max (screen.Location.X, reachable.X), Math.Max (screen.Location.Y, reachable.Y)));
         }
 
@@ -312,20 +312,35 @@ namespace Majorsilence.Compositor
             Configure ();
         }
 
-        /// <summary>A maximized window takes the new size; any other stays where enough of it can be reached.</summary>
-        public void OutputResized ()
+        /// <summary>
+        /// Its screen has moved among the others or changed size, or it is given another: it goes along, and stays
+        /// where enough of it can be reached. <see cref="OutputChanged"/> follows, once panels are in place.
+        /// </summary>
+        public void MoveWith (Output screen, SKPointI by)
         {
             _anchorRight = _anchorBottom = null;
-            _position = Reachable (_position);
-            if (IsTiled || _fullscreen)
+            _position = Reachable (_position + by, screen.Bounds);
+        }
+
+        /// <summary>A maximized window takes the size its screen now has.</summary>
+        /// <param name="moved">It came from a screen that has gone: one that floats is brought wholly onto this one.</param>
+        public void OutputChanged (bool moved)
+        {
+            if (moved) {
+                var (area, size) = (Home.WorkArea, FloatingSize);
+                _position = new SKPointI (
+                    Math.Clamp (_position.X, area.Left, Math.Max (area.Left, area.Right - size.Width)),
+                    Math.Clamp (_position.Y, area.Top + BarHeight, Math.Max (area.Top + BarHeight, area.Bottom - size.Height)));
+            }
+
+            if ((IsTiled || _fullscreen) && IsConfigured)
                 Configure ();
         }
 
         // Brought back, if need be, from too far right or down to be got hold of.
-        private SKPointI Reachable (SKPointI position)
+        private static SKPointI Reachable (SKPointI position, SKRectI screen)
         {
             const int reach = 64;
-            var screen = _compositor.OutputAt (position).Bounds;
             return new SKPointI (
                 Math.Min (position.X, Math.Max (screen.Left, screen.Right - reach)),
                 Math.Min (position.Y, Math.Max (screen.Top, screen.Bottom - reach)));

@@ -42,13 +42,12 @@ namespace Majorsilence.Compositor
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (scale);
             _outputs.Add (new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale)));
-            PrimaryOutput.InPixels = client => client == XWaylandClient && XUnits != 1;
             Server = WaylandServer.Create ();
             Server.InitializeSharedMemory ();
             _frame = Server.CreateTimer (Present);
             Server.CreateGlobal<WlCompositor> (6, BindCompositor);
-            Server.CreateGlobal<WlOutput> (4, BindOutput);
-            Server.CreateGlobal<ZxdgOutputManagerV1> (3, manager => manager.GetXdgOutput += PrimaryOutput.Extend);
+            Offer (PrimaryOutput);
+            Server.CreateGlobal<ZxdgOutputManagerV1> (3, BindExtendedOutputs);
             Server.CreateGlobal<XdgWmBase> (6, resource => _ = new Shell (this, resource));
             Server.CreateGlobal<WlSubcompositor> (1, BindSubcompositor);
             Server.CreateGlobal<ZxdgDecorationManagerV1> (1, BindDecorations);
@@ -91,7 +90,7 @@ namespace Majorsilence.Compositor
         /// <summary>Puts preferences in force, where there is something that can.</summary>
         public Action<Majorsilence.Shell.Preferences>? Configure { get; set; }
 
-        /// <summary>Draws everything larger or smaller on the same pixels.</summary>
+        /// <summary>Draws everything on the first screen larger or smaller on the same pixels.</summary>
         public void SetScale (double scale)
         {
             if (scale == PrimaryOutput.Scale)
@@ -100,12 +99,8 @@ namespace Majorsilence.Compositor
             var pixels = PrimaryOutput.Pixels;
             var units = XUnits;
             PrimaryOutput.Scale = scale;
-            foreach (var surface in _surfaces) {
-                if (surface.IsOnOutput)
-                    surface.Resource.PreferredBufferScale (surface.PreferredScale);
-                if (surface.FractionalScale is { IsDestroyed: false } fractional)
-                    fractional.PreferredScale ((uint) Math.Round (scale * 120));
-            }
+            foreach (var surface in _surfaces)
+                surface.TellScale ();
 
             Resize ((int) Math.Round (pixels.Width / scale), (int) Math.Round (pixels.Height / scale), pixels);
             RescaleX11 (units);
@@ -320,27 +315,15 @@ namespace Majorsilence.Compositor
             ScheduleFrame ();
         }
 
-        /// <summary>Gives the output another size, in logical units.</summary>
-        public void Resize (int width, int height, SKSizeI? pixels = null)
-        {
-            var size = pixels ?? PixelsFor (width, height, PrimaryOutput.Scale);
-            if (width == PrimaryOutput.Width && height == PrimaryOutput.Height && size == PrimaryOutput.Pixels)
-                return;
+        /// <summary>Gives the first screen another size, in logical units.</summary>
+        public void Resize (int width, int height, SKSizeI? pixels = null) => Resize (PrimaryOutput, width, height, pixels);
 
-            _picture?.Dispose ();
-            (_picture, _stale) = (null, true);
-            PrimaryOutput.Resize (width, height, size);
-            foreach (var surface in _lock?.Surfaces ?? [])
-                surface.Configure ();
-            Arrange ();
-            // Menus were placed for the old size; windows are brought back within reach.
-            DismissPopups ();
-            foreach (var window in AllToplevels)
-                window.OutputResized ();
-            // Now, so that there is a picture of the new size to show.
-            _frame.Stop ();
-            Present ();
-            Server.Flush ();
+        /// <summary>Gives a screen another size, in logical units.</summary>
+        public void Resize (Output output, int width, int height, SKSizeI? pixels = null)
+        {
+            var size = pixels ?? PixelsFor (width, height, output.Scale);
+            if (width != output.Width || height != output.Height || size != output.Pixels)
+                ChangeOutputs (() => output.Resize (width, height, size));
         }
 
         public void Dispose ()
@@ -423,14 +406,6 @@ namespace Majorsilence.Compositor
             };
         }
 
-        private void BindOutput (WlOutput resource)
-        {
-            PrimaryOutput.Bind (resource);
-            foreach (var surface in _surfaces)
-                if (surface.IsOnOutput && surface.Resource.Client == resource.Client)
-                    surface.Resource.Enter (resource);
-        }
-
         /// <summary>Draws the output into a bitmap of its size.</summary>
         private void Render (SKBitmap target, bool cursor)
         {
@@ -501,6 +476,9 @@ namespace Majorsilence.Compositor
         {
             _frameScheduled = false;
             _frames++;
+            // Whatever moved has asked for this frame.
+            foreach (var surface in _surfaces)
+                surface.FollowOutputs ();
             ShownAtOnce ();
             _stale = true;
             if (Renderer is null)

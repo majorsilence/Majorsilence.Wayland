@@ -92,8 +92,23 @@ namespace Majorsilence.Compositor
         /// <summary>How many of the surface's own units make a logical one: 1, but for a sharp X11 program's.</summary>
         public double Units => Resource.Client == _compositor.XWaylandClient ? _compositor.XUnits : 1;
 
+        /// <summary>
+        /// Pixels to a logical unit, for what it draws: the finest of the screens it is on. Before it is on any,
+        /// that of the one new windows open on.
+        /// </summary>
+        public double Scale => _outputs.Count > 0 ? _outputs.Max (o => o.Scale) : _compositor.OutputAt (_compositor.Seat.PointerPosition).Scale;
+
         /// <summary>The whole buffer scale to ask of it.</summary>
-        public int PreferredScale => Units == 1 ? _compositor.PrimaryOutput.WholeScale : 1;
+        public int PreferredScale => Units == 1 ? (int) Math.Ceiling (Scale) : 1;
+
+        /// <summary>Tells the client the scale to draw at.</summary>
+        public void TellScale ()
+        {
+            if (IsOnOutput)
+                Resource.PreferredBufferScale (PreferredScale);
+            if (FractionalScale is { IsDestroyed: false } fractional)
+                fractional.PreferredScale ((uint) Math.Round (Scale * 120));
+        }
 
         /// <summary>The size in logical units.</summary>
         public SKSizeI Size {
@@ -122,6 +137,11 @@ namespace Majorsilence.Compositor
         public void SetDestination (SKSizeI? destination) => _pendingDestination = destination;
 
         public bool HasBuffer => Content is not null || (_pendingAttach && _pendingBuffer is not null);
+
+        private List<Output> _outputs = new ();
+
+        /// <summary>The screens it is on, as the client has been told.</summary>
+        public IReadOnlyList<Output> Outputs => _outputs;
 
         public bool IsOnOutput { get; private set; }
 
@@ -160,17 +180,45 @@ namespace Majorsilence.Compositor
         public void EnterOutput ()
         {
             IsOnOutput = true;
-            foreach (var output in _compositor.PrimaryOutput.ResourcesOf (Resource.Client)) {
-                Resource.Enter (output);
-                Resource.PreferredBufferScale (PreferredScale);
-            }
-
+            FollowOutputs ();
             EnterChildren ();
+        }
+
+        /// <summary>Tells the client which screens it has come onto and gone off since it was last told.</summary>
+        public void FollowOutputs ()
+        {
+            if (!IsOnOutput)
+                return;
+
+            var now = _compositor.OutputsUnder (this);
+            if (now.SequenceEqual (_outputs))
+                return;
+
+            var before = _outputs;
+            _outputs = now;
+            foreach (var output in now.Except (before))
+                foreach (var resource in output.ResourcesOf (Resource.Client))
+                    Resource.Enter (resource);
+            // After entering the next, so that it is never on none in between.
+            Leave (before.Except (now));
+            TellScale ();
+        }
+
+        private void Leave (IEnumerable<Output> outputs)
+        {
+            if (Resource.IsDestroyed || Resource.Client.IsDisconnected)
+                return;
+
+            foreach (var output in outputs)
+                foreach (var resource in output.ResourcesOf (Resource.Client))
+                    Resource.Leave (resource);
         }
 
         public void LeaveOutput ()
         {
             IsOnOutput = false;
+            Leave (_outputs);
+            _outputs = new ();
             foreach (var surface in Stack)
                 if (surface != this)
                     surface.LeaveOutput ();
