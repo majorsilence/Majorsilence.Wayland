@@ -1,0 +1,54 @@
+# A tag such as v0.1.0 drafts a release; a person publishes it. Changes to how it is packaged are tried
+# on their pull request, without releasing anything.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - build/package.sh
+      - build/install-session.sh
+      - build/session/**
+      - .github/workflows/release.yml
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  MajorsilenceFormsRoot: ${{ github.workspace }}/forms
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: build/checkout-forms.sh "$MajorsilenceFormsRoot"
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev libfontconfig-dev libfreetype-dev
+      - name: Package
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            *) version="0.0.0-pr" ;;
+          esac
+          build/package.sh "$version" publish/release
+      # The download installs on its own, with no checkout around it.
+      - name: Install it under an empty root
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/root"
+          tar -C "$RUNNER_TEMP/unpacked" -xf publish/release/*.tar.gz
+          cd "$RUNNER_TEMP"
+          DESTDIR="$RUNNER_TEMP/root" unpacked/*/install-session.sh
+          test -x root/usr/local/lib/majorsilence/Majorsilence.Compositor
+          test -f root/usr/share/wayland-sessions/majorsilence.desktop
+      - name: Draft the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" publish/release/* --draft --verify-tag --generate-notes
+          --title "Majorsilence Desktop ${GITHUB_REF_NAME#v}"

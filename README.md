@@ -120,7 +120,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Power mode** chooses between power saver, balanced and performance, where `power-profiles-daemon` runs.
 - **High contrast** is black and white with every control outlined, and tells GNOME applications the same.
 - **On-screen keyboard:** turn its button on in Settings. It types into whichever window you were in, in your
-  keyboard layout; Shift, Ctrl, Alt and Super hold for the next key.
+  keyboard layout; Shift, Ctrl, Alt and Super hold for the next key. The lock screen has one too, behind the
+  keyboard button under the password box. Both are clicked: the compositor has no touch screen support yet.
 - **Shortcuts** include Super+A for the launcher, Super+L to lock and Super+C for the calendar.
 - **The clock** opens your calendar application: the one set for `text/calendar`
   (`xdg-mime default org.gnome.Calendar.desktop text/calendar`), or the command you give in Settings. With
@@ -172,6 +173,18 @@ The screen reader Orca can use its keyboard commands: the compositor offers it t
 is locked.
 
 ## Starting it from the login screen
+
+From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), which is built for x86-64 on
+Ubuntu 26.04, nothing needs building. Install what it uses, unpack the download and run its script:
+
+```sh
+sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
+    libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 xwayland dbus
+tar xf majorsilence-desktop-*-linux-x64.tar.gz
+./majorsilence-desktop-*-linux-x64/install-session.sh
+```
+
+From a source checkout:
 
 ```sh
 ./build/install-session.sh              # builds, then asks for sudo to copy
@@ -314,3 +327,9 @@ Generated types are in `Majorsilence.Wayland.Protocols`.
 These are client classes. For the ones a compositor uses, add `WaylandRole="Server"` (or `"Both"`) to the
 `WaylandProtocol` item and reference `Majorsilence.Wayland.Server`. They are in
 `Majorsilence.Wayland.Server.Protocols`.
+
+## Releasing
+
+A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desktop and drafts a release with
+the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
+commit, which GitHub has signed, so that it shows as verified.

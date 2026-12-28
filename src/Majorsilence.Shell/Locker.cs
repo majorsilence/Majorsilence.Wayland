@@ -18,7 +18,7 @@ namespace Majorsilence.Shell
 
             var screens = new List<LockScreen> ();
             foreach (var output in WaylandApplication.Outputs) {
-                var screen = new LockScreen (check);
+                var screen = new LockScreen (check, WaylandApplication.KeyLabel);
                 WaylandApplication.ShowAsLock (screen, session, output);
                 screen.Unlocked += () => {
                     // Unlocking any one of them lets them all close.

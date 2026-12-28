@@ -13,6 +13,7 @@ namespace Majorsilence.Wayland.Windowing.Input
         private readonly nint _compose;
         private nint _keymap;
         private nint _state;
+        private uint _group;
         private bool _disposed;
 
         /// <summary>Creates a layout with no keymap yet.</summary>
@@ -83,8 +84,25 @@ namespace Majorsilence.Wayland.Windowing.Input
         /// <inheritdoc/>
         public void UpdateModifiers (uint depressed, uint latched, uint locked, uint group)
         {
+            _group = group;
             if (_state != 0)
                 _ = XkbNative.xkb_state_update_mask (_state, depressed, latched, locked, 0, 0, group);
+        }
+
+        /// <inheritdoc/>
+        public string? Label (uint keyCode, bool shift)
+        {
+            if (_keymap == 0)
+                return null;
+
+            // A state of its own, so that asking changes nothing about what is being typed.
+            var state = XkbNative.xkb_state_new (_keymap);
+            // Shift is the first of the modifiers in every keymap.
+            _ = XkbNative.xkb_state_update_mask (state, shift ? 1u : 0, 0, 0, 0, 0, _group);
+            var text = stackalloc byte[64];
+            var length = XkbNative.xkb_state_key_get_utf8 (state, keyCode + Offset, text, 64);
+            XkbNative.xkb_state_unref (state);
+            return Printable (text, Math.Min (length, 63));
         }
 
         /// <inheritdoc/>

@@ -120,6 +120,9 @@ namespace Majorsilence.Wayland.Windowing
 
         internal IReadOnlyList<Seat> Seats => _seats;
 
+        /// <summary>What a key types on the keyboard in use; see <see cref="IKeyboardLayout.Label"/>.</summary>
+        public string? KeyLabel (uint keyCode, bool shift) => (InputSeat ?? _seats.FirstOrDefault ())?.KeyLabel (keyCode, shift);
+
         // The keyboard as the compositor describes it, for passing on: the last keymap, and each change to
         // the modifiers.
         internal byte[]? Keymap { get; private set; }

@@ -125,7 +125,7 @@ namespace Majorsilence.Shell.Tests
                 desktop.ToggleKeyboard ();
                 var keys = desktop.Keyboard!;
                 // The windows make room above it.
-                Until (() => host.Invoke (() => host.Compositor.WorkArea.Height) == 700 - 36 - OnScreenKeyboard.Height_);
+                Until (() => host.Invoke (() => host.Compositor.WorkArea.Height) == 700 - 36 - KeyBoard.Height_);
                 Until (() => keys.KeyButtons[30].Text == "a");
 
                 void Tap (uint code)

@@ -25,6 +25,11 @@ namespace Majorsilence.Forms.Wayland
                 Platform.Backend = new WaylandPlatformBackend (display);
         }
 
+        /// <summary>
+        /// What the key with this evdev code types in the layout in use, with or without Shift, or null if nothing.
+        /// </summary>
+        public static string? KeyLabel (uint keyCode, bool shift) => Backend ().System.KeyLabel (keyCode, shift);
+
         /// <summary>Whether the compositor can lock the session.</summary>
         public static bool CanLock => Backend ().System.SupportsSessionLock;
 

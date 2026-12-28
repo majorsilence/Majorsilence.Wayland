@@ -8,7 +8,7 @@ namespace Majorsilence.Shell.Tests
 {
     public sealed class LockScreenTests
     {
-        private const uint Escape = 1, Q = 16, Enter = 28, A = 30, F4 = 62, Alt = 8;
+        private const uint Escape = 1, Backspace = 14, Q = 16, Enter = 28, A = 30, F4 = 62, Alt = 8;
 
         [Fact]
         public void OnlyTheRightPasswordUnlocksTheScreen ()
@@ -29,6 +29,24 @@ namespace Majorsilence.Shell.Tests
                     compositor.Seat.Key (key, false);
                 }
             });
+
+            static void Click (Majorsilence.Forms.Button button) => button.PerformClick ();
+
+            void Picture ()
+            {
+                if (Environment.GetEnvironmentVariable ("PANEL_PICTURES") is not { } folder)
+                    return;
+
+                for (var i = 0; i < 60; i++) {
+                    backend.DoEvents ();
+                    Thread.Sleep (10);
+                }
+
+                host.Do (compositor => {
+                    using var picture = File.Create (Path.Combine (folder, "lock-keyboard.png"));
+                    compositor.Picture.Encode (picture, SkiaSharp.SKEncodedImageFormat.Png, 100);
+                });
+            }
 
             bool IsLocked () => host.Invoke (() => host.Compositor.IsLocked);
 
@@ -60,8 +78,18 @@ namespace Majorsilence.Shell.Tests
                     step = 1;
                 } else if (step == 1 && screen.Message.StartsWith ("That is not it", StringComparison.Ordinal)) {
                     Assert.True (IsLocked ());
-                    Type (A, A, Enter);
+                    // Said first: taking the picture runs the loop, and this timer with it.
                     step = 2;
+                    // With the pointer alone: a wrong key taken back, then the password.
+                    Click (screen.KeyboardToggle!);
+                    var keys = screen.Keyboard!;
+                    Assert.True (keys.Visible);
+                    Assert.Equal ("a", keys.KeyButtons[A].Text);
+                    foreach (var code in new uint[] { A, Q, Backspace, A })
+                        Click (keys.KeyButtons[code]);
+                    Assert.Equal ("aa", screen.Password.Text);
+                    Picture ();
+                    Click (keys.KeyButtons[Enter]);
                 }
             };
             timer.Start ();
