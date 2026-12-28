@@ -15,6 +15,7 @@ namespace Majorsilence.Compositor.Hardware
         private nint _udev;
         private nint _context;
         private double _x, _y;
+        private int _touchScreens;
 
         /// <param name="session">Opens the devices.</param>
         /// <param name="seat">Hears of the pointer.</param>
@@ -112,8 +113,35 @@ namespace Majorsilence.Compositor.Hardware
         {
             var type = LibInput.libinput_event_get_type (input);
             switch (type) {
-                case LibInput.DeviceAdded:
-                    Configure (LibInput.libinput_event_get_device (input));
+                case LibInput.DeviceAdded: {
+                    var device = LibInput.libinput_event_get_device (input);
+                    Configure (device);
+                    if (LibInput.libinput_device_has_capability (device, LibInput.CapabilityTouch) != 0)
+                        _seat.HasTouch = ++_touchScreens > 0;
+                    break;
+                }
+                case LibInput.DeviceRemoved:
+                    if (LibInput.libinput_device_has_capability (LibInput.libinput_event_get_device (input), LibInput.CapabilityTouch) != 0)
+                        _seat.HasTouch = --_touchScreens > 0;
+                    break;
+                // A screen is taken to be this output's, the only one there is.
+                case LibInput.TouchDown:
+                case LibInput.TouchMotion: {
+                    var touch = LibInput.libinput_event_get_touch_event (input);
+                    var slot = LibInput.libinput_event_touch_get_seat_slot (touch);
+                    var x = LibInput.libinput_event_touch_get_x_transformed (touch, (uint) _width);
+                    var y = LibInput.libinput_event_touch_get_y_transformed (touch, (uint) _height);
+                    if (type == LibInput.TouchDown)
+                        _seat.TouchDown (slot, x, y);
+                    else
+                        _seat.TouchMotion (slot, x, y);
+                    break;
+                }
+                case LibInput.TouchUp:
+                    _seat.TouchUp (LibInput.libinput_event_touch_get_seat_slot (LibInput.libinput_event_get_touch_event (input)));
+                    break;
+                case LibInput.TouchCancel:
+                    _seat.TouchCancel ();
                     break;
                 case LibInput.KeyboardKey: {
                     var key = LibInput.libinput_event_get_keyboard_event (input);

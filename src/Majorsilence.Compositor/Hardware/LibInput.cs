@@ -9,7 +9,8 @@ namespace Majorsilence.Compositor.Hardware
         private const string Library = "libinput.so.10";
         private const string Udev = "libudev.so.1";
 
-        public const int DeviceAdded = 1, KeyboardKey = 300, PointerMotion = 400, PointerMotionAbsolute = 401,
+        public const int TouchDown = 500, TouchUp = 501, TouchMotion = 502, TouchCancel = 503, CapabilityTouch = 2;
+        public const int DeviceAdded = 1, DeviceRemoved = 2, KeyboardKey = 300, PointerMotion = 400, PointerMotionAbsolute = 401,
             PointerButton = 402, ScrollWheel = 404, ScrollFinger = 405, ScrollContinuous = 406;
         public const int SwipeBegin = 800, SwipeUpdate = 801, SwipeEnd = 802, PinchBegin = 803, PinchUpdate = 804, PinchEnd = 805,
             HoldBegin = 806, HoldEnd = 807;
@@ -82,6 +83,21 @@ namespace Majorsilence.Compositor.Hardware
 
         [LibraryImport (Library)]
         public static partial nint libinput_event_get_gesture_event (nint input);
+
+        [LibraryImport (Library)]
+        public static partial nint libinput_event_get_touch_event (nint input);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_event_touch_get_seat_slot (nint touch);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_touch_get_x_transformed (nint touch, uint width);
+
+        [LibraryImport (Library)]
+        public static partial double libinput_event_touch_get_y_transformed (nint touch, uint height);
+
+        [LibraryImport (Library)]
+        public static partial int libinput_device_has_capability (nint device, int capability);
 
         [LibraryImport (Library)]
         public static partial double libinput_event_pointer_get_dx_unaccelerated (nint input);

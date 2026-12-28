@@ -46,6 +46,7 @@ namespace Majorsilence.Shell.Tests
             var screen = new Screen ();
             host.Do (compositor => {
                 compositor.Gamma = screen;
+                compositor.Seat.HasTouch = true;
                 link = new PanelLink (compositor);
             });
             using var backend = new WaylandPlatformBackend (host.ConnectWindows);
@@ -128,13 +129,19 @@ namespace Majorsilence.Shell.Tests
                 Until (() => host.Invoke (() => host.Compositor.WorkArea.Height) == 700 - 36 - KeyBoard.Height_);
                 Until (() => keys.KeyButtons[30].Text == "a");
 
-                void Tap (uint code)
+                void Tap (uint code, bool finger = false)
                 {
                     var button = keys.KeyButtons[code];
                     var at = button.PointToScreen (new System.Drawing.Point (button.Width / 2, button.Height / 2));
                     var from = keys.PointToScreen (System.Drawing.Point.Empty);
                     var (left, top) = ((1000 - keys.Width) / 2, 700 - keys.Height);
                     host.Do (compositor => {
+                        if (finger) {
+                            compositor.Seat.TouchDown (0, left + at.X - from.X, top + at.Y - from.Y);
+                            compositor.Seat.TouchUp (0);
+                            return;
+                        }
+
                         compositor.Seat.PointerMoved (left + at.X - from.X, top + at.Y - from.Y);
                         compositor.Seat.PointerButton (0x110, true);
                         compositor.Seat.PointerButton (0x110, false);
@@ -147,7 +154,8 @@ namespace Majorsilence.Shell.Tests
                 Until (() => keys.KeyButtons[30].Text == "A");
                 Tap (30);
                 Until (() => box.Text == "A");
-                Tap (48);
+                // A finger does as well, and leaves the typing where it was too.
+                Tap (48, finger: true);
                 Until (() => box.Text == "Ab");
                 Picture ("on-screen-keyboard");
                 Tap (0);

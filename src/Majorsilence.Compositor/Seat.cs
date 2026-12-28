@@ -638,6 +638,12 @@ namespace Majorsilence.Compositor
 
         private void Begin (Toplevel window, XdgToplevelResizeEdge edges, uint serial)
         {
+            // A finger on the window becomes the mouse, and is then as any press on it.
+            if (TakeFinger (window, serial)) {
+                StartDrag (window, edges);
+                return;
+            }
+
             if (serial == _buttonSerial && _heldButtons.Count > 0)
                 StartDrag (window, edges);
         }
@@ -807,8 +813,14 @@ namespace Majorsilence.Compositor
                 if (_keyboardFocus is { } focus && focus.Resource.Client == keyboard.Client)
                     Enter (keyboard, focus);
             };
-            seat.GetTouch += _ => seat.PostError ((uint) WlSeatError.MissingCapability, "There is no touch screen.");
-            seat.Capabilities (WlSeatCapability.Pointer | WlSeatCapability.Keyboard);
+            // Given even with no touch screen, or one just unplugged would end whoever was still asking.
+            seat.GetTouch += touch => {
+                _touches.Add (touch);
+                touch.Destroyed += () => _touches.Remove (touch);
+            };
+            _seats.Add (seat);
+            seat.Destroyed += () => _seats.Remove (seat);
+            seat.Capabilities (Capabilities);
             seat.Name ("seat0");
         }
 
