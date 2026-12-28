@@ -570,13 +570,13 @@ namespace Majorsilence.Shell
                 Layer = Layer.Overlay,
                 Anchor = Edges.Bottom,
                 // Windows make room for it, so that what is typed into stays in sight.
-                ExclusiveZone = OnScreenKeyboard.Height_
+                ExclusiveZone = KeyBoard.Height_
             });
             keyboard.FormClosed += (_, _) => Keyboard = null;
             Keyboard = keyboard;
             keyboard.Show ();
             var here = Platform.Backend;
-            windows.ReadKeys (OnScreenKeyboard.Characters, letters => here.Post (() => {
+            windows.ReadKeys (KeyBoard.Characters, letters => here.Post (() => {
                 if (!keyboard.IsDisposed)
                     keyboard.Label (letters);
             }));

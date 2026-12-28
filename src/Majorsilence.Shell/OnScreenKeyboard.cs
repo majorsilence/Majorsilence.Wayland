@@ -3,11 +3,8 @@ using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
 {
-    /// <summary>
-    /// A keyboard to click or touch. Its keys go wherever a real keyboard's would, as it never takes the
-    /// keyboard from the window being typed in.
-    /// </summary>
-    internal sealed class OnScreenKeyboard : Form
+    /// <summary>The keys themselves, which say what is pressed and leave the typing to whoever holds them.</summary>
+    internal sealed class KeyBoard : Panel
     {
         public const int Height_ = 252;
         private const int Key = 46, Gap = 4, Pad = 8, Unit = 52;
@@ -29,22 +26,13 @@ namespace Majorsilence.Shell
         // Held for the next key only, as sticky keys are: there is one pointer, and no holding two.
         private static readonly Dictionary<uint, uint> Modifiers = new () { [42] = 1, [29] = 4, [56] = 8, [125] = 64 };
 
-        private readonly Action<uint, uint> _type;
         private IReadOnlyDictionary<uint, (string Plain, string Shifted)> _letters = new Dictionary<uint, (string, string)> ();
         private uint _held;
 
-        /// <param name="type">Presses a key with some modifiers held: its number, then their mask.</param>
-        public OnScreenKeyboard (Action<uint, uint> type)
+        public KeyBoard ()
         {
-            _type = type;
-            Text = "On-screen keyboard";
-            var width = (int) (Rows.Max (r => r.Sum (k => k.Wide)) * Unit) + 2 * Pad;
-            Size = new Size (width, Height_);
-            var card = new Panel ();
-            card.StyleClasses.Add ("card");
-            card.SetBounds (0, 0, width, Height_);
-            Controls.Add (card);
-
+            StyleClasses.Add ("card");
+            Size = new Size ((int) (Rows.Max (r => r.Sum (k => k.Wide)) * Unit) + 2 * Pad, Height_);
             var top = Pad;
             foreach (var row in Rows) {
                 double left = Pad;
@@ -53,7 +41,7 @@ namespace Majorsilence.Shell
                     button.StyleClasses.Add ("chip");
                     button.SetBounds ((int) left, top, (int) (wide * Unit) - Gap, Key - Gap);
                     button.Click += (_, _) => Press (code);
-                    card.Controls.Add (button);
+                    Controls.Add (button);
                     KeyButtons[code] = button;
                     left += wide * Unit;
                 }
@@ -61,6 +49,12 @@ namespace Majorsilence.Shell
                 top += Key;
             }
         }
+
+        /// <summary>A key was pressed: the kernel's number for it, and the mask of the modifiers held for it.</summary>
+        public event Action<uint, uint>? Typed;
+
+        /// <summary>The key that puts the keyboard away was pressed.</summary>
+        public event Action? Hidden;
 
         public Dictionary<uint, Button> KeyButtons { get; } = new ();
 
@@ -77,7 +71,7 @@ namespace Majorsilence.Shell
         private void Press (uint code)
         {
             if (code == 0) {
-                Close ();
+                Hidden?.Invoke ();
                 return;
             }
 
@@ -87,7 +81,7 @@ namespace Majorsilence.Shell
                 return;
             }
 
-            _type (code, _held);
+            Typed?.Invoke (code, _held);
             if (_held != 0) {
                 _held = 0;
                 Relabel ();
@@ -109,5 +103,29 @@ namespace Majorsilence.Shell
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A keyboard to click. Its keys go wherever a real keyboard's would, as it never takes the keyboard from the
+    /// window being typed in.
+    /// </summary>
+    internal sealed class OnScreenKeyboard : Form
+    {
+        /// <param name="type">Presses a key with some modifiers held: its number, then their mask.</param>
+        public OnScreenKeyboard (Action<uint, uint> type)
+        {
+            Text = "On-screen keyboard";
+            Board = new KeyBoard ();
+            Board.Typed += type;
+            Board.Hidden += Close;
+            Size = Board.Size;
+            Controls.Add (Board);
+        }
+
+        public KeyBoard Board { get; }
+
+        public Dictionary<uint, Button> KeyButtons => Board.KeyButtons;
+
+        public void Label (IReadOnlyDictionary<uint, (string Plain, string Shifted)> letters) => Board.Label (letters);
     }
 }

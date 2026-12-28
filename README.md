@@ -120,7 +120,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Power mode** chooses between power saver, balanced and performance, where `power-profiles-daemon` runs.
 - **High contrast** is black and white with every control outlined, and tells GNOME applications the same.
 - **On-screen keyboard:** turn its button on in Settings. It types into whichever window you were in, in your
-  keyboard layout; Shift, Ctrl, Alt and Super hold for the next key.
+  keyboard layout; Shift, Ctrl, Alt and Super hold for the next key. The lock screen has one too, behind the
+  keyboard button under the password box. Both are clicked: the compositor has no touch screen support yet.
 - **Shortcuts** include Super+A for the launcher, Super+L to lock and Super+C for the calendar.
 - **The clock** opens your calendar application: the one set for `text/calendar`
   (`xdg-mime default org.gnome.Calendar.desktop text/calendar`), or the command you give in Settings. With

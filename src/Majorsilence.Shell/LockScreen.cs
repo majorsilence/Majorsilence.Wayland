@@ -9,14 +9,20 @@ namespace Majorsilence.Shell
     /// <summary>What covers a screen while the session is locked: a box for the password.</summary>
     internal sealed class LockScreen : Form
     {
+        private const int Gap = 8;
         private readonly Func<string, Task<bool>> _check;
         private readonly Label _message, _time, _date;
+        private readonly Func<uint, bool, string?>? _label;
         private bool _checking;
 
         /// <param name="check">Says whether a password is right.</param>
-        public LockScreen (Func<string, Task<bool>> check)
+        /// <param name="label">
+        /// What a key types, with or without Shift. Without it there is no on-screen keyboard.
+        /// </param>
+        public LockScreen (Func<string, Task<bool>> check, Func<uint, bool, string?>? label = null)
         {
             _check = check;
+            _label = label;
             Text = "Locked";
             Look.Apply ();
             KeyPreview = true;
@@ -36,6 +42,16 @@ namespace Majorsilence.Shell
             }
 
             Password.ResetBackColor ();
+            if (label is not null) {
+                KeyboardToggle = new GlyphButton (Glyph.Keyboard) { AccessibleName = "On-screen keyboard", Size = new Size (44, 34) };
+                KeyboardToggle.Click += (_, _) => ToggleKeyboard ();
+                sky.Controls.Add (KeyboardToggle);
+                Keyboard = new KeyBoard { Visible = false };
+                Keyboard.Typed += Typed;
+                Keyboard.Hidden += ToggleKeyboard;
+                sky.Controls.Add (Keyboard);
+            }
+
             Controls.Add (sky);
 
             var clock = new Majorsilence.Forms.Timer { Interval = 1000 };
@@ -56,6 +72,11 @@ namespace Majorsilence.Shell
 
         public TextBox Password { get; }
 
+        /// <summary>Shows and hides the on-screen keyboard.</summary>
+        public Button? KeyboardToggle { get; }
+
+        public KeyBoard? Keyboard { get; }
+
         /// <summary>What it is telling the user.</summary>
         public string Message => _message.Text;
 
@@ -73,11 +94,46 @@ namespace Majorsilence.Shell
 
         private void Centre ()
         {
-            var (x, y) = (ClientSize.Width / 2, ClientSize.Height / 2);
+            // Everything moves up to stay clear of the keyboard.
+            var below = Keyboard is { Visible: true } ? KeyBoard.Height_ + 2 * Gap : 0;
+            // But the clock is never pushed off the top.
+            var (x, y) = (ClientSize.Width / 2, Math.Max (190, (ClientSize.Height - below) / 2));
             _time.Location = new Point (x - _time.Width / 2, y - 190);
             _date.Location = new Point (x - _date.Width / 2, y - 84);
             Password.Location = new Point (x - Password.Width / 2, y + 20);
             _message.Location = new Point (x - _message.Width / 2, y + 66);
+            if (KeyboardToggle is { } toggle)
+                toggle.Location = new Point (x - toggle.Width / 2, y + 104);
+            if (Keyboard is { } keyboard)
+                keyboard.Location = new Point (x - keyboard.Width / 2, ClientSize.Height - KeyBoard.Height_ - Gap);
+        }
+
+        private void ToggleKeyboard ()
+        {
+            var keyboard = Keyboard!;
+            // Read when asked for: the layout may have been changed since the screen locked.
+            keyboard.Label (KeyBoard.Characters.ToDictionary (code => code,
+                code => (_label! (code, false) ?? string.Empty, _label (code, true) ?? string.Empty)));
+            keyboard.Visible = !keyboard.Visible;
+            Centre ();
+            Password.Focus ();
+        }
+
+        // Straight into the box: there is nothing else here to type into.
+        private async void Typed (uint code, uint modifiers)
+        {
+            const uint Escape = 1, Backspace = 14, Enter = 28, Space = 57, Shift = 1;
+            Password.Focus ();
+            if (code == Escape)
+                Password.Text = string.Empty;
+            else if (code == Backspace)
+                Password.Text = Password.Text.Length > 0 ? Password.Text[..^1] : string.Empty;
+            else if (code == Enter)
+                await Try ();
+            else if (code == Space)
+                Password.Text += " ";
+            else if (KeyBoard.Characters.Contains (code))
+                Password.Text += _label! (code, (modifiers & Shift) != 0);
         }
 
         private async void OnKey (object? sender, KeyEventArgs e)

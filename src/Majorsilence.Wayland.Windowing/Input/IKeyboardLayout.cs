@@ -27,6 +27,12 @@ namespace Majorsilence.Wayland.Windowing.Input
         /// <summary>Whether holding the key repeats it.</summary>
         bool Repeats (uint keyCode);
 
+        /// <summary>
+        /// What a key types, with or without Shift, in the layout in use, for labelling a keyboard on screen.
+        /// Null where it types nothing, or the layout cannot say.
+        /// </summary>
+        string? Label (uint keyCode, bool shift) => null;
+
         /// <summary>Abandons a compose sequence, as when focus moves.</summary>
         void ResetCompose ();
     }

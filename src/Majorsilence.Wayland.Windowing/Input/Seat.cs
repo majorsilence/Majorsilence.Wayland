@@ -71,6 +71,8 @@ namespace Majorsilence.Wayland.Windowing.Input
 
         private Modifiers Modifiers => _layout?.Modifiers ?? Modifiers.None;
 
+        public string? KeyLabel (uint keyCode, bool shift) => _layout?.Label (keyCode, shift);
+
         public void Forget (Window window)
         {
             DataDevice?.Forget (window);
