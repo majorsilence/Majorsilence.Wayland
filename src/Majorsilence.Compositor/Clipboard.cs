@@ -34,18 +34,25 @@ namespace Majorsilence.Compositor
         {
             if (Selection is { } old && old.Source != offering?.Source)
                 old.Cancel ();
-            Selection = offering;
-            Offer (_devices.Where (d => d.Client == _focus));
-            Changed?.Invoke ();
+            Put (offering);
+            Keep (offering);
+            _compositor.Server.Flush ();
         }
 
-        /// <summary>Its source has gone: if it was what there was to paste, there is nothing now.</summary>
+        /// <summary>Its source has gone: if it was what there was to paste, what was kept of it takes its place.</summary>
         public void Withdraw (object source)
         {
             if (Selection?.Source != source)
                 return;
 
-            Selection = null;
+            var remains = Remains ();
+            Forget ();
+            Put (remains);
+        }
+
+        private void Put (Offering? offering)
+        {
+            Selection = offering;
             Offer (_devices.Where (d => d.Client == _focus));
             Changed?.Invoke ();
         }
