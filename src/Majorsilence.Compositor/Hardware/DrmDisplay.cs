@@ -1,3 +1,4 @@
+using Majorsilence.Shell;
 using SkiaSharp;
 
 namespace Majorsilence.Compositor.Hardware
@@ -7,7 +8,7 @@ namespace Majorsilence.Compositor.Hardware
     /// or, without a GPU, a pair in memory that the picture is copied into. Which monitor, of those connected
     /// to the card, changes as they come and go.
     /// </summary>
-    internal sealed unsafe class DrmDisplay : IGamma, IDisposable
+    internal sealed unsafe class DrmDisplay : IGamma, IScreenModes, IDisposable
     {
         private readonly ISession _session;
         private readonly int _card;
@@ -44,6 +45,36 @@ namespace Majorsilence.Compositor.Hardware
         public int Height => _monitor.Mode.Height;
 
         public int Refresh => (int) _monitor.Mode.Refresh;
+
+        public DisplayMode Mode => Describe (_monitor.Mode);
+
+        public IReadOnlyList<DisplayMode> Modes => _monitor.Modes.Select (Describe).Distinct ()
+            .OrderByDescending (m => m.Width).ThenByDescending (m => m.Height).ThenByDescending (m => m.Refresh).ToArray ();
+
+        private static DisplayMode Describe (Drm.Mode mode) => new (mode.Width, mode.Height, (int) mode.Refresh);
+
+        /// <summary>
+        /// Drives the monitor another way from the next <see cref="Apply"/>, which wants a picture of the new size
+        /// to be there. False if it has no such mode.
+        /// </summary>
+        public bool Use (DisplayMode wanted)
+        {
+            if (_disconnected)
+                return false;
+            if (wanted == Mode)
+                return true;
+
+            var found = _monitor.Modes.Where (m => Describe (m) == wanted).Take (1).ToArray ();
+            if (found.Length == 0)
+                return false;
+
+            var resized = found[0].Width != Width || found[0].Height != Height;
+            _monitor = _monitor with { Mode = found[0] };
+            (_flipping, _waiting) = (false, false);
+            if (resized)
+                Reallocate ();
+            return true;
+        }
 
         /// <summary>True while there is no monitor to show anything on.</summary>
         public bool Disconnected => _disconnected;
@@ -332,9 +363,13 @@ namespace Majorsilence.Compositor.Hardware
             _disconnected = false;
             _flipping = false;
             _waiting = false;
-            if (!resized)
-                return;
+            if (resized)
+                Reallocate ();
+        }
 
+        // Buffers of the mode's size.
+        private void Reallocate ()
+        {
             for (var i = 0; i < _buffers.Length; i++) {
                 Release (_buffers[i]);
                 _buffers[i] = Create ();
@@ -533,7 +568,7 @@ namespace Majorsilence.Compositor.Hardware
                 // LVDS, eDP and DSI are how a laptop's or tablet's own screen is wired.
                 var built_in = connector.Type is 7 or 14 or 16;
                 if (FindCrtc (card, connector.EncoderId, encoders, crtcs) is { } crtc)
-                    monitors.Add (new Monitor (id, crtc, mode, ConnectorName (connector.Type, connector.TypeId), built_in));
+                    monitors.Add (new Monitor (id, crtc, mode, ConnectorName (connector.Type, connector.TypeId), built_in) { Modes = modes });
             }
 
             return monitors;
@@ -613,7 +648,11 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         /// <summary>A connected monitor and how it would be driven.</summary>
-        internal readonly record struct Monitor (uint Connector, uint Crtc, Drm.Mode Mode, string Name, bool BuiltIn);
+        internal readonly record struct Monitor (uint Connector, uint Crtc, Drm.Mode Mode, string Name, bool BuiltIn)
+        {
+            /// <summary>All it says it can be driven at.</summary>
+            public Drm.Mode[] Modes { get; init; } = [];
+        }
 
         private struct Buffer
         {
