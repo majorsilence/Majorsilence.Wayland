@@ -97,7 +97,9 @@ namespace Majorsilence.Compositor
             // The magnified part follows.
             if (_compositor.Zoom > 1)
                 _compositor.ScheduleFrame ();
-            if (_compositor.SelectingArea) {
+            if (_compositor.Overview is { } overview) {
+                overview.Move (_x, _y);
+            } else if (_compositor.SelectingArea) {
                 _compositor.AreaMove (_x, _y);
                 _compositor.ScheduleFrame ();
             } else if (_compositor.Clipboard.Dragging) {
@@ -176,6 +178,18 @@ namespace Majorsilence.Compositor
             // A click on a dark screen only lights it: nothing that could not be seen is clicked.
             if (_compositor.Activity () && pressed || button < FirstButton || (pressed ? !_heldButtons.Add (button) : !_heldButtons.Remove (button)))
                 return;
+
+            if (_compositor.Overview is { } laidOut) {
+                if (button == FirstButton && pressed) {
+                    laidOut.Move (_x, _y);
+                    laidOut.Press (_x, _y);
+                } else if (button == FirstButton) {
+                    laidOut.Release ();
+                }
+
+                Done ();
+                return;
+            }
 
             if (_compositor.SelectingArea) {
                 // Dragged out with the left button; any other gives it up, once let go.
@@ -413,6 +427,13 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
+                if (_compositor.Overview is not null && code == escape) {
+                    _shortcutKeys.Add (code);
+                    _compositor.CloseOverview ();
+                    Done ();
+                    return;
+                }
+
                 if (_compositor.Switcher is not null && code == escape) {
                     _shortcutKeys.Add (code);
                     _compositor.Bindings.Release ();
@@ -577,6 +598,7 @@ namespace Majorsilence.Compositor
             _compositor.AreaCancel ();
             _compositor.CloseAssist ();
             _compositor.Bindings.Release ();
+            _compositor.CloseOverview ();
             Refresh ();
         }
 
@@ -606,7 +628,7 @@ namespace Majorsilence.Compositor
             if (!dropping && _heldButtons.Count > 0 && _pointerFocus is { IsOnOutput: true, Resource.IsDestroyed: false })
                 return;
 
-            var offered = _compositor.Switcher is not null || (_compositor.Assist?.Covers (_x, _y) ?? false);
+            var offered = _compositor.Switcher is not null || _compositor.Overview is not null || (_compositor.Assist?.Covers (_x, _y) ?? false);
             var target = _pointerPresent && _drag is null && !offered && !_compositor.SelectingArea ? _compositor.SurfaceAt (_x, _y) : null;
             if (target is not null && _compositor.Grab is { } grab && target.Resource.Client != grab.Surface.Resource.Client)
                 target = null;

@@ -154,6 +154,9 @@ namespace Majorsilence.Compositor
                     _cycleHeld = held & ~Shift;
                     compositor.StepSwitcher (back ? -1 : 1);
                     return true;
+                case Shortcut.Overview:
+                    compositor.ToggleOverview ();
+                    return true;
                 case Shortcut.Terminal:
                     OpenTerminal?.Invoke ();
                     return true;

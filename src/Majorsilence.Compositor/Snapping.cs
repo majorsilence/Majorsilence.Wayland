@@ -140,6 +140,7 @@ namespace Majorsilence.Compositor
             DrawingSmall = true;
             Assist?.Draw (canvas);
             Switcher?.Draw (canvas);
+            Overview?.Draw (canvas);
             DrawingSmall = false;
 
             if (_preview == SnapZone.None)
