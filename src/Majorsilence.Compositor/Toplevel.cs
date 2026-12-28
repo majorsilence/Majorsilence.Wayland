@@ -123,6 +123,55 @@ namespace Majorsilence.Compositor
             }
         }
 
+        // Set once it has been put where its application was, or found to have no such place.
+        private bool _recalled;
+
+        /// <summary>
+        /// Puts the first window of an application where the last one was, and for one not yet shown asks for
+        /// the size it had. A second window, and a dialog, go where new windows go.
+        /// </summary>
+        public void Recall ()
+        {
+            if (_recalled || AppId.Length == 0)
+                return;
+
+            _recalled = true;
+            if (Parent is not null || _compositor.Memory?.Find (AppId) is not { } place
+                || _compositor.AllToplevels.Any (w => w != this && w.AppId == AppId))
+                return;
+
+            _maximized |= place.Maximized;
+            _restore = place.Size;
+            var (width, height) = (_compositor.Output.Width, _compositor.Output.Height);
+            const int reach = 64;
+            MoveTo (new SKPointI (Math.Clamp (place.Position.X, 0, Math.Max (0, width - reach)), Math.Clamp (place.Position.Y, 0, Math.Max (0, height - reach))));
+        }
+
+        /// <summary>From now on the size is the application's own affair again.</summary>
+        public void Settle ()
+        {
+            if (_zone == SnapZone.None && !_maximized)
+                _restore = null;
+        }
+
+        /// <summary>Notes where it is, for the next window of its application.</summary>
+        public void RememberPlace ()
+        {
+            if (Parent is not null || AppId.Length == 0 || _compositor.Memory is not { } memory)
+                return;
+
+            var before = memory.Find (AppId);
+            if (IsTiled || _fullscreen) {
+                // Where it floats is what it was before; only that it was maximized is new.
+                if (before is { } floating && _zone == SnapZone.None && !_fullscreen)
+                    memory.Keep (AppId, floating with { Maximized = _maximized });
+                return;
+            }
+
+            if (Geometry.Width > 0 && Geometry.Height > 0)
+                memory.Keep (AppId, new WindowPlace (Position, new SKSizeI (Geometry.Width, Geometry.Height), false));
+        }
+
         /// <summary>Where it is on the output, title bar and all.</summary>
         public SKRectI Bounds {
             get {

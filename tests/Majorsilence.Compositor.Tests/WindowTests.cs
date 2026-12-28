@@ -55,6 +55,48 @@ namespace Majorsilence.Compositor.Tests
             => Until (system, () => _host.Pixel (x, y) == color);
 
         [Fact]
+        public void AnApplicationsFirstWindowComesBackWhereAndAsItWasClosed ()
+        {
+            var file = Path.GetTempFileName ();
+            try {
+                _host.Do (compositor => compositor.Memory = new WindowMemory (file));
+                var system = _host.ConnectWindows ();
+                Toplevel Open (string app, SKColor color)
+                {
+                    var window = system.CreateToplevel ();
+                    window.AppId = app;
+                    window.Decorations = DecorationMode.None;
+                    window.Size = new Size (100, 80);
+                    window.Render += frame => Fill (frame, color);
+                    window.Show ();
+                    return window;
+                }
+
+                var first = Open ("org.example.notes", SKColors.Red);
+                Shows (system, 0, 0, SKColors.Red);
+                _host.Do (compositor => {
+                    var shown = compositor.Toplevels[0];
+                    shown.MoveTo (new SKPointI (150, 120));
+                });
+                first.Dispose ();
+                Until (system, () => _host.Invoke (() => _host.Compositor.Toplevels.Count == 0));
+
+                // Kept in the file, for the next session too.
+                Assert.Equal (new WindowPlace (new SKPointI (150, 120), new SKSizeI (100, 80), false),
+                    new WindowMemory (file).Find ("org.example.notes"));
+
+                Open ("org.example.notes", SKColors.Blue);
+                Shows (system, 150, 120, SKColors.Blue);
+                // A second of the same is placed like any new window.
+                Open ("org.example.notes", SKColors.Lime);
+                Until (system, () => _host.Invoke (() => _host.Compositor.Toplevels.Count == 2));
+                Assert.NotEqual (new SKPointI (150, 120), _host.Invoke (() => _host.Compositor.Toplevels[1].Position));
+            } finally {
+                File.Delete (file);
+            }
+        }
+
+        [Fact]
         public void AWindowIsPutOnTheOutput ()
         {
             var system = _host.ConnectWindows ();

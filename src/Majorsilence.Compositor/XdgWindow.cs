@@ -51,6 +51,9 @@ namespace Majorsilence.Compositor
 
         public override void Configure ()
         {
+            // Before the first, so that the size asked for is the one it had.
+            if (!IsConfigured)
+                Recall ();
             base.Configure ();
             _shell.SendConfigure ();
         }
