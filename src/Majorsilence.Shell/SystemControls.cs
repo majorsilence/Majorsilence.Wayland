@@ -7,6 +7,9 @@ namespace Majorsilence.Shell
 {
     internal sealed record VolumeState (int Percent, bool Muted);
 
+    /// <summary>Somewhere sound can come out of, or with <paramref name="Input"/> be taken in by.</summary>
+    internal sealed record SoundDevice (int Id, string Name, bool Input, bool InUse);
+
     internal sealed record WifiNetwork (string Name, int Signal, bool Secured, bool Connected, bool Known);
 
     internal sealed record WifiState (bool Enabled, IReadOnlyList<WifiNetwork> Networks)
@@ -28,6 +31,11 @@ namespace Majorsilence.Shell
         VolumeState? Volume ();
 
         VolumeState? Microphone () => null;
+
+        IReadOnlyList<SoundDevice> SoundDevices () => [];
+
+        /// <summary>Plays, or listens, through this one from now on.</summary>
+        void UseSoundDevice (int id) { }
 
         WifiState? Wifi ();
 
@@ -55,6 +63,10 @@ namespace Majorsilence.Shell
         public VolumeState? Volume () => ParseVolume (Run ("wpctl", ["get-volume", Sink]));
 
         public VolumeState? Microphone () => ParseVolume (Run ("wpctl", ["get-volume", "@DEFAULT_AUDIO_SOURCE@"]));
+
+        public IReadOnlyList<SoundDevice> SoundDevices () => ParseSoundDevices (Run ("wpctl", ["status"]) ?? string.Empty);
+
+        public void UseSoundDevice (int id) => Run ("wpctl", ["set-default", id.ToString (CultureInfo.InvariantCulture)]);
 
         public WifiState? Wifi ()
         {
@@ -112,6 +124,43 @@ namespace Majorsilence.Shell
             var words = (text ?? string.Empty).Split ((char[]?) null, StringSplitOptions.RemoveEmptyEntries);
             return words.Length >= 2 && words[0] == "Volume:" && double.TryParse (words[1], CultureInfo.InvariantCulture, out var level)
                 ? new VolumeState ((int) Math.Round (level * 100), words.Contains ("[MUTED]")) : null;
+        }
+
+        /// <summary>The outputs and then the microphones, from the tree <c>wpctl status</c> draws.</summary>
+        internal static IReadOnlyList<SoundDevice> ParseSoundDevices (string status)
+        {
+            var devices = new List<SoundDevice> ();
+            var audio = false;
+            bool? input = null;
+            foreach (var line in status.Split ('\n')) {
+                // The headings of the parts, at the left edge.
+                if (line.Length > 0 && char.IsLetter (line[0])) {
+                    audio = line.TrimEnd () == "Audio";
+                    continue;
+                }
+
+                var words = line.TrimStart (' ', '│', '├', '└', '─').TrimEnd ();
+                if (words.EndsWith (':')) {
+                    input = words == "Sinks:" ? false : words == "Sources:" ? true : null;
+                    continue;
+                }
+
+                if (!audio || input is not { } listens)
+                    continue;
+
+                // "*   78. Built-in Audio Analog Stereo        [vol: 0.39]"
+                var inUse = words.StartsWith ('*');
+                words = words.TrimStart ('*', ' ');
+                var dot = words.IndexOf ('.');
+                if (dot <= 0 || !int.TryParse (words.AsSpan (0, dot), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                    continue;
+
+                var name = words[(dot + 1)..];
+                var level = name.LastIndexOf ("[vol:", StringComparison.Ordinal);
+                devices.Add (new SoundDevice (id, (level < 0 ? name : name[..level]).Trim (), listens, inUse));
+            }
+
+            return devices;
         }
 
         /// <summary>Each network once, the one in use first and then the strongest.</summary>

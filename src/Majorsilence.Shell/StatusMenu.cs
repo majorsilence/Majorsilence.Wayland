@@ -17,6 +17,7 @@ namespace Majorsilence.Shell
         private readonly Action? _more;
         private string? _asking, _trouble;
         private int _top;
+        private IReadOnlyList<SoundDevice> _shown = [];
 
         /// <param name="more">Opens the full settings for this, if there is a program for that.</param>
         public StatusMenu (StatusKind kind, StatusMonitor status, Action? more)
@@ -52,7 +53,7 @@ namespace Majorsilence.Shell
             if (IsDisposed || _asking is not null)
                 return;
 
-            if (Kind == StatusKind.Sound && Slider is { } slider && _status.Volume is { } volume) {
+            if (Kind == StatusKind.Sound && Slider is { } slider && _status.Volume is { } volume && _shown.SequenceEqual (_status.SoundDevices)) {
                 if (!slider.Dragging)
                     slider.Value = volume.Percent;
                 Items[0].Text = volume.Muted ? "Unmute" : "Mute";
@@ -111,6 +112,20 @@ namespace Majorsilence.Shell
             Slider = slider;
             _top += 32;
             Line (volume.Muted ? "Unmute" : "Mute", () => _status.SetMuted (_status.Volume?.Muted != true));
+            // Only where there is a choice to be made.
+            _shown = _status.SoundDevices;
+            foreach (var input in (ReadOnlySpan<bool>) [false, true]) {
+                var devices = _shown.Where (d => d.Input == input).ToArray ();
+                if (devices.Length < 2)
+                    continue;
+
+                Say (input ? "Microphone" : "Output", "heading");
+                foreach (var device in devices)
+                    Line ((device.InUse ? "✓ " : string.Empty) + device.Name, () => {
+                        if (!device.InUse)
+                            _status.UseSoundDevice (device.Id);
+                    });
+            }
 
             static string Percent (int value) => string.Create (CultureInfo.CurrentCulture, $"Volume {value}%");
         }
