@@ -19,7 +19,7 @@ namespace Majorsilence.Shell
             _applied = Palette.Current = palette;
             using var built = typeof (Look).Assembly.GetManifestResourceStream ("Theme.css")!;
             using var reader = new StreamReader (built);
-            Load (palette.Css () + reader.ReadToEnd ());
+            Load (palette.Css (reader.ReadToEnd ()));
 
             var home = Environment.GetEnvironmentVariable ("XDG_CONFIG_HOME") is { Length: > 0 } configured
                 ? configured : Path.Combine (Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), ".config");

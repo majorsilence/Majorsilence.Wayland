@@ -57,6 +57,18 @@ namespace Majorsilence.Shell
         /// <summary>Draws again in the colours now in <see cref="Palette.Current"/>.</summary>
         void Restyle ();
 
+        /// <summary>True where the screen's colours can be made warmer.</summary>
+        bool CanWarm { get; }
+
+        /// <summary>Warms the screen's colours to a temperature in kelvin, or with 0 leaves them.</summary>
+        void Warm (int kelvin);
+
+        /// <summary>Presses a key, by the kernel's number for it, with these modifiers held.</summary>
+        void Type (uint code, uint modifiers);
+
+        /// <summary>Tells <paramref name="heard"/>, on the compositor's thread, what the keys type.</summary>
+        void ReadKeys (IReadOnlyList<uint> codes, Action<IReadOnlyDictionary<uint, (string Plain, string Shifted)>> heard);
+
         /// <summary>Sets what keys do what.</summary>
         void Bind (IReadOnlyDictionary<Shortcut, Chord> keys);
 

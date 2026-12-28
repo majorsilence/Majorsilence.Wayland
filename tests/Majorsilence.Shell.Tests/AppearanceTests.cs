@@ -27,6 +27,10 @@ namespace Majorsilence.Shell.Tests
 
             public void SetAccent (string name) => Accents.Add (name);
 
+            public bool HighContrast { get; private set; }
+
+            public void SetHighContrast (bool on) => HighContrast = on;
+
             public event Action? Changed;
         }
 

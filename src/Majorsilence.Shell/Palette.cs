@@ -29,7 +29,7 @@ namespace Majorsilence.Shell
     /// The colours everything the desktop draws is drawn in: the stylesheet's, what the panel and launcher paint,
     /// and the compositor's title bars and wallpaper.
     /// </summary>
-    internal sealed record Palette (bool Dark, Accent Accent)
+    internal sealed record Palette (bool Dark, Accent Accent, bool High = false)
     {
         /// <summary>What is in use. Replaced whole, so that any thread may read it.</summary>
         public static Palette Current { get; set; } = new (true, Accent.All[0]);
@@ -41,26 +41,30 @@ namespace Majorsilence.Shell
         /// <summary>Words on <see cref="Mark"/>.</summary>
         public Color OnMark => Pick (0x0c141a, 0xffffff);
 
-        public Color Ink => Pick (0x141922, 0xf3f5f9);
+        // In high contrast: black or white behind, the other in front, and edges that can be seen.
+        private Color Pick (int dark, int light, int highDark, int highLight)
+            => High ? Pick (highDark, highLight) : Pick (dark, light);
 
-        public Color Slate => Pick (0x1c2330, 0xffffff);
+        public Color Ink => Pick (0x141922, 0xf3f5f9, 0x000000, 0xffffff);
 
-        public Color Raised => Pick (0x2a3345, 0xdde3ed);
+        public Color Slate => Pick (0x1c2330, 0xffffff, 0x000000, 0xffffff);
 
-        public Color Line => Pick (0x323d53, 0xd0d7e3);
+        public Color Raised => Pick (0x2a3345, 0xdde3ed, 0x333333, 0xd6d6d6);
 
-        public Color Words => Pick (0xeef2f8, 0x1a2030);
+        public Color Line => Pick (0x323d53, 0xd0d7e3, 0xffffff, 0x000000);
 
-        public Color Faint => Pick (0x9aa6ba, 0x566176);
+        public Color Words => Pick (0xeef2f8, 0x1a2030, 0xffffff, 0x000000);
+
+        public Color Faint => Pick (0x9aa6ba, 0x566176, 0xe6e6e6, 0x1a1a1a);
 
         /// <summary>The bar of the window in use, and of the others.</summary>
-        public Color Bar => Pick (0x232b3b, 0xe3e8f1);
+        public Color Bar => Pick (0x232b3b, 0xe3e8f1, 0x262626, 0xe0e0e0);
 
-        public Color BarAway => Pick (0x171c27, 0xf0f2f7);
+        public Color BarAway => Pick (0x171c27, 0xf0f2f7, 0x000000, 0xffffff);
 
-        public Color Zenith => Pick (0x121726, 0xc9daf0);
+        public Color Zenith => Pick (0x121726, 0xc9daf0, 0x000000, 0xffffff);
 
-        public Color Horizon => Pick (0x1f4a57, 0xeef4f4);
+        public Color Horizon => Pick (0x1f4a57, 0xeef4f4, 0x000000, 0xffffff);
 
         /// <summary>The colours <paramref name="settings"/> ask for.</summary>
         public static Palette For (Settings settings, ISystemAppearance? system)
@@ -70,11 +74,11 @@ namespace Majorsilence.Shell
                 Appearance.System => system?.ColorScheme == "prefer-dark",
                 _ => true
             };
-            return new Palette (dark, Accent.Named (settings.Accent ?? Accent.Own));
+            return new Palette (dark, Accent.Named (settings.Accent ?? Accent.Own), settings.HighContrast);
         }
 
         /// <summary>The head of the stylesheet: what <c>Theme.css</c> is written in terms of.</summary>
-        public string Css ()
+        public string Css (string rules)
         {
             static string Hex (Color c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";
             // Laid over a surface, to show that the pointer is on it: light on dark, and dark on light.
@@ -102,7 +106,13 @@ namespace Majorsilence.Shell
                   --pressed: rgb({{over}} / {{(Dark ? "18%" : "14%")}});
                 }
 
-                """;
+                """ + rules + (High ? """
+
+                /* Every control is outlined, not only shaded. */
+                Button { border: 1px solid var(--line); }
+                TextBox { border: 2px solid var(--line); }
+
+                """ : string.Empty);
         }
     }
 }

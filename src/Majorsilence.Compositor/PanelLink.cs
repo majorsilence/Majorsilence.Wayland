@@ -50,6 +50,19 @@ namespace Majorsilence.Compositor
 
         public void Restyle () => Ask (_compositor.ScheduleFrame);
 
+        public bool CanWarm => _compositor.CanWarm;
+
+        public void Warm (int kelvin) => Ask (() => _compositor.Warm (kelvin));
+
+        public void Type (uint code, uint modifiers) => Ask (() => {
+            // The lock screen is typed at with the keyboard.
+            if (!_compositor.IsLocked)
+                _compositor.Seat.Type (code, modifiers);
+        });
+
+        public void ReadKeys (IReadOnlyList<uint> codes, Action<IReadOnlyDictionary<uint, (string Plain, string Shifted)>> heard)
+            => Ask (() => heard (codes.ToDictionary (c => c, _compositor.Seat.Characters)));
+
         public void Bind (IReadOnlyDictionary<Shortcut, Chord> keys)
         {
             var copy = keys.ToDictionary ();

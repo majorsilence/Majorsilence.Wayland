@@ -41,6 +41,8 @@ namespace Majorsilence.Shell
         private Action _tick = () => { };
         private System.Drawing.Color _ink;
         private readonly ISystemAppearance? _appearance;
+        private readonly IPowerProfiles? _power;
+        private readonly Func<DateTime> _now;
         private NotificationPopups? _notices;
         private Action? _onAppearance;
 
@@ -58,7 +60,7 @@ namespace Majorsilence.Shell
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
-            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null)
+            ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null)
         {
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
@@ -69,6 +71,10 @@ namespace Majorsilence.Shell
             _calendar = calendar;
             Settings = settings ?? new Settings ();
             _appearance = appearance;
+            _power = power;
+            _now = now ?? (() => DateTime.Now);
+            if (Settings.HighContrast)
+                _appearance?.SetHighContrast (true);
             // What was chosen is said again: another desktop may have said otherwise since.
             if (Settings.Appearance is Appearance.Light or Appearance.Dark && _appearance is not null)
                 _appearance.ColorScheme = Scheme (Settings.Appearance.Value);
@@ -498,7 +504,8 @@ namespace Majorsilence.Shell
                 return;
             }
 
-            var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine);
+            var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine,
+                _windows?.CanWarm == true, _power);
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();
@@ -514,9 +521,12 @@ namespace Majorsilence.Shell
             _windows?.Bind (settings.Keys);
             if (settings.Preferences != before.Preferences)
                 _windows?.Configure (settings.Preferences);
-            var recoloured = (before.Appearance, before.Accent) != (settings.Appearance, settings.Accent) && Recolour ();
-            if (!recoloured && (before.Position, before.Size, before.Opacity, before.Floating)
-                == (settings.Position, settings.Size, settings.Opacity, settings.Floating))
+            if ((before.NightLight, before.Warmth) != (settings.NightLight, settings.Warmth))
+                Warm ();
+            var recoloured = (before.Appearance, before.Accent, before.HighContrast)
+                != (settings.Appearance, settings.Accent, settings.HighContrast) && Recolour ();
+            if (!recoloured && (before.Position, before.Size, before.Opacity, before.Floating, before.KeyboardButton)
+                == (settings.Position, settings.Size, settings.Opacity, settings.Floating, settings.KeyboardButton))
                 return;
 
             Rebuild ();
@@ -534,6 +544,44 @@ namespace Majorsilence.Shell
             Panel.Show ();
         }
 
+        // The night light follows the settings and the time of day.
+        private void Warm () => _windows?.Warm (Settings.Kelvin (_now ()));
+
+        /// <summary>The on-screen keyboard, while it is up.</summary>
+        public OnScreenKeyboard? Keyboard { get; private set; }
+
+        /// <summary>The panel's button for it, where it is wanted.</summary>
+        public Button? KeyboardToggle { get; private set; }
+
+        public void ToggleKeyboard ()
+        {
+            Tip?.Close ();
+            if (Keyboard is { } open) {
+                open.Close ();
+                return;
+            }
+
+            if (_windows is not { } windows)
+                return;
+
+            var keyboard = new OnScreenKeyboard (windows.Type);
+            WaylandApplication.ShowAsLayer (keyboard, new LayerOptions {
+                Name = "keyboard",
+                Layer = Layer.Overlay,
+                Anchor = Edges.Bottom,
+                // Windows make room for it, so that what is typed into stays in sight.
+                ExclusiveZone = OnScreenKeyboard.Height_
+            });
+            keyboard.FormClosed += (_, _) => Keyboard = null;
+            Keyboard = keyboard;
+            keyboard.Show ();
+            var here = Platform.Backend;
+            windows.ReadKeys (OnScreenKeyboard.Characters, letters => here.Post (() => {
+                if (!keyboard.IsDisposed)
+                    keyboard.Label (letters);
+            }));
+        }
+
         private static string Scheme (Appearance chosen) => chosen == Appearance.Light ? "prefer-light" : "prefer-dark";
 
         // Tells the system, and so other programs, what was chosen here.
@@ -542,6 +590,8 @@ namespace Majorsilence.Shell
             if (_appearance is null)
                 return settings;
 
+            if (settings.HighContrast != before.HighContrast)
+                _appearance.SetHighContrast (settings.HighContrast);
             if (settings.Accent != before.Accent && settings.Accent is { } accent)
                 _appearance.SetAccent (GnomeName (accent));
             if (settings.Appearance == before.Appearance)
@@ -692,6 +742,7 @@ namespace Majorsilence.Shell
             void Tick ()
             {
                 _status?.Tick ();
+                Warm ();
                 clock.Text = DateTime.Now.ToString (sideways ? "HH\nmm" : "ddd d MMM   HH:mm", CultureInfo.CurrentCulture);
                 // Often enough to notice the charger, not so often as to matter.
                 if (charge is not null && ++ticks % 5 == 0)
@@ -730,6 +781,13 @@ namespace Majorsilence.Shell
             }
             if (charge is not null)
                 surface.Controls.Add (charge);
+            KeyboardToggle = null;
+            if (Settings.KeyboardButton && _windows is not null) {
+                KeyboardToggle = new GlyphButton (Glyph.Keyboard) { AccessibleName = "On-screen keyboard" };
+                KeyboardToggle.Click += (_, _) => ToggleKeyboard ();
+                surface.Controls.Add (KeyboardToggle);
+            }
+
             PowerButton = null;
             if (_session.Any) {
                 var power = new GlyphButton (Glyph.Power) { AccessibleName = "Power" };
@@ -758,6 +816,12 @@ namespace Majorsilence.Shell
                     var extent = sideways ? item : 36;
                     Place (power, end - extent, extent, item);
                     end -= extent + Edge;
+                }
+
+                if (KeyboardToggle is { } keys) {
+                    var extent = sideways ? item : 30;
+                    Place (keys, end - extent, extent, item);
+                    end -= extent + 2;
                 }
 
                 if (sideways) {
@@ -867,6 +931,7 @@ namespace Majorsilence.Shell
             WindowMenu?.Dispose ();
             StatusOpen?.Dispose ();
             NoticesOpen?.Dispose ();
+            Keyboard?.Dispose ();
             if (_notices is not null)
                 _notices.Changed -= ShowBell;
             Menu?.Dispose ();

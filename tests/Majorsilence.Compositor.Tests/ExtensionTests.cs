@@ -232,6 +232,36 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheDesktopsNightLightMakesWayForAProgramsAndComesBack ()
+        {
+            var screen = new Ramps ();
+            _host.Do (compositor => {
+                compositor.Gamma = screen;
+                compositor.Warm (3500);
+            });
+            // Red is left, and blue is taken down the most.
+            var warm = _host.Invoke (() => screen.Set)!;
+            Assert.Equal (ushort.MaxValue, warm[3]);
+            Assert.True (warm[11] < warm[7] && warm[7] < warm[3]);
+
+            var output = _registry.Bind<WlOutput> (_names["wl_output"], 4);
+            var control = _registry.Bind<ZwlrGammaControlManagerV1> (_names["zwlr_gamma_control_manager_v1"], 1).GetGammaControl (output);
+            uint size = 0;
+            control.GammaSize += value => size = value;
+            Until (() => size == 4);
+            _host.Do (compositor => {
+                screen.Set = null;
+                compositor.Warm (4000);
+            });
+            Assert.Null (_host.Invoke (() => screen.Set));
+
+            control.Destroy ();
+            Until (() => _host.Invoke (() => screen.Set) is not null);
+            _host.Do (compositor => compositor.Warm (0));
+            Assert.Equal (2, _host.Invoke (() => screen.Resets));
+        }
+
+        [Fact]
         public void AClipboardToolReadsAndSetsTheSelectionWithoutAWindow ()
         {
             var manager = _registry.Bind<ExtDataControlManagerV1> (_names["ext_data_control_manager_v1"], 1);

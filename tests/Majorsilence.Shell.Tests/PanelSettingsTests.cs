@@ -85,6 +85,7 @@ namespace Majorsilence.Shell.Tests
             Picture ("settings");
 
             // New keys are taken from what is pressed, and then do what they were given to.
+            window.ShowPage (SettingsPage.Shortcuts);
             window.Bindings[Shortcut.Calendar].PerformClick ();
             // Asking crosses to the compositor's thread.
             Settle ();
@@ -96,6 +97,7 @@ namespace Majorsilence.Shell.Tests
             Until (() => asked.Count == 2);
             Assert.Equal (Shortcut.Calendar, asked[1]);
 
+            window.ShowPage (SettingsPage.General);
             window.Positions[PanelPosition.Bottom].PerformClick ();
             Until (() => Work () == new SkiaSharp.SKRectI (0, 0, 800, 564));
             Picture ("bottom");

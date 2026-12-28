@@ -4,6 +4,9 @@ namespace Majorsilence.Shell
 {
     internal enum PanelPosition { Top, Bottom, Left, Right }
 
+    /// <summary>When the screen's colours are warmed.</summary>
+    internal enum NightLight { Off, On, Evenings }
+
     /// <summary>
     /// What the person has chosen for the desktop, kept as "name = value" lines in
     /// <c>~/.config/majorsilence/settings</c>.
@@ -11,6 +14,7 @@ namespace Majorsilence.Shell
     internal sealed record Settings
     {
         public const int SmallestPanel = 28, LargestPanel = 64, FaintestPanel = 30;
+        public const int WarmestNight = 6, EveningBegins = 20, EveningEnds = 7;
 
         public PanelPosition Position { get; init; } = PanelPosition.Top;
 
@@ -34,6 +38,21 @@ namespace Majorsilence.Shell
 
         /// <summary>Only urgent notifications are shown.</summary>
         public bool DoNotDisturb { get; init; }
+
+        public NightLight NightLight { get; init; }
+
+        /// <summary>How warm the night light is, from 1 to <see cref="WarmestNight"/>.</summary>
+        public int Warmth { get; init; } = 3;
+
+        public bool HighContrast { get; init; }
+
+        /// <summary>The panel has a button for the on-screen keyboard.</summary>
+        public bool KeyboardButton { get; init; }
+
+        /// <summary>The colour temperature to warm the screen to at a time of day, or 0 not to.</summary>
+        public int Kelvin (DateTime now)
+            => NightLight == NightLight.On || NightLight == NightLight.Evenings && (now.Hour >= EveningBegins || now.Hour < EveningEnds)
+                ? 6000 - 500 * Warmth : 0;
 
         /// <summary>The command the clock runs; empty for the system's calendar application.</summary>
         public string Calendar { get; init; } = string.Empty;
@@ -92,6 +111,14 @@ namespace Majorsilence.Shell
                         settings = settings with { SystemScheme = value };
                     else if (name == "notifications.do-not-disturb" && bool.TryParse (value, out var quiet))
                         settings = settings with { DoNotDisturb = quiet };
+                    else if (name == "night-light" && Enum.TryParse<NightLight> (value, ignoreCase: true, out var night) && Enum.IsDefined (night))
+                        settings = settings with { NightLight = night };
+                    else if (name == "night-light.warmth" && Number (out var warmth))
+                        settings = settings with { Warmth = Math.Clamp (warmth, 1, WarmestNight) };
+                    else if (name == "contrast.high" && bool.TryParse (value, out var contrast))
+                        settings = settings with { HighContrast = contrast };
+                    else if (name == "keyboard.on-screen" && bool.TryParse (value, out var onScreen))
+                        settings = settings with { KeyboardButton = onScreen };
                     else if (name == "keyboard.layout" && value.Length > 0)
                         settings = settings.With (p => p with { Layout = value });
                     else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
@@ -158,6 +185,14 @@ namespace Majorsilence.Shell
                 lines.Add ("appearance.system-was = " + scheme);
             if (DoNotDisturb)
                 lines.Add ("notifications.do-not-disturb = true");
+            if (NightLight != NightLight.Off)
+                lines.Add ("night-light = " + NightLight.ToString ().ToLowerInvariant ());
+            if (Warmth != 3)
+                lines.Add ("night-light.warmth = " + Warmth.ToString (CultureInfo.InvariantCulture));
+            if (HighContrast)
+                lines.Add ("contrast.high = true");
+            if (KeyboardButton)
+                lines.Add ("keyboard.on-screen = true");
             if (Preferences.Layout is { } layout)
                 lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
             Switch ("touchpad.tap", Preferences.Tap);

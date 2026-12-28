@@ -39,6 +39,9 @@ namespace Majorsilence.Compositor
 
                     _gammaControl = null;
                     gamma.ResetGamma ();
+                    // The night light the program had displaced.
+                    if (_warmth != 0)
+                        ApplyWarmth ();
                 };
                 control.SetGamma += descriptor => SetGamma (control, gamma, descriptor);
                 control.GammaSize ((uint) gamma.GammaSize);
