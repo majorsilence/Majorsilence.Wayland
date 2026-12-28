@@ -163,6 +163,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Workspaces:** Super+W shows them all; click a window or a workspace to go there, or drag a window to another.
 - **Window places:** an application's first window opens where, and as large as, its last one was closed (X11
   programs: where).
+- **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
+  backgrounds; click one.
 - **Sound:** the panel's sound menu has the volume and, where there is more than one, which output and microphone to use.
 - **Sleep:** on hardware a laptop left alone on its battery sleeps after 20 minutes; plugged in it does not.
   Settings changes either. Playing music or video holds it off.

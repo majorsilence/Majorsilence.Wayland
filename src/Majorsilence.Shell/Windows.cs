@@ -77,5 +77,8 @@ namespace Majorsilence.Shell
         /// compositor's thread, or null if Escape is. A null <paramref name="heard"/> stops asking.
         /// </summary>
         void CaptureShortcut (Action<Chord?>? heard);
+
+        /// <summary>Puts a picture behind everything; empty for what the session was started with.</summary>
+        void SetWallpaper (string path) { }
     }
 }

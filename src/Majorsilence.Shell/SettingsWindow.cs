@@ -3,7 +3,7 @@ using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
 {
-    internal enum SettingsPage { General, Computer, Shortcuts }
+    internal enum SettingsPage { General, Computer, Shortcuts, Wallpaper }
 
     /// <summary>
     /// The desktop's settings: where the panel is and how it looks, what the clock opens, and the shortcuts.
@@ -29,7 +29,8 @@ namespace Majorsilence.Shell
         /// </param>
         /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
         public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
-            Preferences? machine = null, bool warm = false, IPowerProfiles? power = null)
+            Preferences? machine = null, bool warm = false, IPowerProfiles? power = null,
+            IReadOnlyList<string>? pictureFolders = null)
         {
             _machine = machine ?? new Preferences ();
             Current = settings;
@@ -105,6 +106,14 @@ namespace Majorsilence.Shell
             var reset = Choice ("Restore the shortcuts", Label_, 200);
             reset.Click += (_, _) => Change (Current with { Keys = Shortcuts.Defaults () });
             _top += Row;
+
+            tallest = Math.Max (tallest, _top);
+            _page = Sheets[SettingsPage.Wallpaper];
+            _top = Pad;
+            if (pictureFolders is not null)
+                Pictures (Majorsilence.Shell.Wallpapers.Find (pictureFolders));
+            else
+                Pages[SettingsPage.Wallpaper].Visible = false;
 
             var height = Math.Max (tallest, _top) + Pad;
             foreach (var sheet in Sheets.Values)
@@ -199,6 +208,84 @@ namespace Majorsilence.Shell
             _top += 2 * Row;
             Caption ("High contrast");
             Switch ("contrast", "High contrast", s => s.HighContrast, (s, on) => s with { HighContrast = on });
+        }
+
+        /// <summary>The pictures offered, the desktop's own first.</summary>
+        public List<Button> Tiles { get; } = new ();
+
+        // A page of pictures at a time, each read when it is first shown.
+        private void Pictures (IReadOnlyList<string> found)
+        {
+            const int columns = 3, rows = 3, width = 152, height = 96;
+            var all = found.Prepend (string.Empty).ToArray ();
+            var first = 0;
+            var tiles = new List<WallpaperTile> ();
+            Heading ("Wallpaper");
+            for (var i = 0; i < columns * rows; i++) {
+                var tile = new WallpaperTile ();
+                tile.SetBounds (Pad + i % columns * (width + 12), _top + i / columns * (height + 8), width, height);
+                tile.Click += (_, _) => Change (Current with { Wallpaper = tile.Path });
+                _page.Controls.Add (tile);
+                tiles.Add (tile);
+                Tiles.Add (tile);
+            }
+
+            _top += rows * (height + 8);
+            var here = Majorsilence.Forms.Backends.Platform.Backend;
+            var shown = 0;
+            void Turn (int to)
+            {
+                first = to;
+                var turn = ++shown;
+                for (var i = 0; i < tiles.Count; i++) {
+                    var (tile, at) = (tiles[i], first + i);
+                    tile.Visible = at < all.Length;
+                    if (at >= all.Length)
+                        continue;
+
+                    var path = all[at];
+                    tile.Path = path;
+                    tile.Text = path.Length == 0 ? "Default" : string.Empty;
+                    tile.AccessibleName = path.Length == 0 ? "The default wallpaper" : System.IO.Path.GetFileNameWithoutExtension (path);
+                    tile.Show (null);
+                    if (path.Length > 0)
+                        // Photographs take a moment each, which the window does not wait for.
+                        _ = Task.Run (() => {
+                            var small = Majorsilence.Shell.Wallpapers.Thumbnail (path, width * 2, height * 2);
+                            here.Post (() => {
+                                // Unless the page has been turned since.
+                                if (!IsDisposed && turn == shown)
+                                    tile.Show (small);
+                            });
+                        });
+                }
+
+                Show (Current);
+            }
+
+            _shows.Add (settings => {
+                foreach (var tile in tiles) {
+                    tile.Chosen = tile.Path == settings.Wallpaper;
+                    tile.Invalidate ();
+                }
+            });
+            if (all.Length > tiles.Count) {
+                var back = Choice ("Earlier", Pad, 96);
+                back.Click += (_, _) => Turn (Math.Max (0, first - tiles.Count));
+                var on = Choice ("More", Pad + 104, 96);
+                on.Click += (_, _) => Turn (first + tiles.Count < all.Length ? first + tiles.Count : first);
+                _top += Row;
+            }
+
+            if (found.Count == 0) {
+                var hint = new Label { Text = "Pictures put in Pictures/Wallpapers are offered here." };
+                hint.StyleClasses.Add ("muted");
+                hint.SetBounds (Pad, _top, Width_ - 2 * Pad, 20);
+                _page.Controls.Add (hint);
+                _top += 24;
+            }
+
+            Turn (0);
         }
 
         // What is on or off in the settings themselves.

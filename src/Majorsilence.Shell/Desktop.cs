@@ -505,7 +505,8 @@ namespace Majorsilence.Shell
             }
 
             var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine,
-                _windows?.CanWarm == true, _power);
+                _windows?.CanWarm == true, _power,
+                _windows is null ? null : Wallpapers.Folders ());
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();
@@ -521,6 +522,8 @@ namespace Majorsilence.Shell
             _windows?.Bind (settings.Keys);
             if (settings.Preferences != before.Preferences)
                 _windows?.Configure (settings.Preferences);
+            if (settings.Wallpaper != before.Wallpaper)
+                _windows?.SetWallpaper (settings.Wallpaper);
             if ((before.NightLight, before.Warmth) != (settings.NightLight, settings.Warmth))
                 Warm ();
             var recoloured = (before.Appearance, before.Accent, before.HighContrast)
@@ -686,6 +689,7 @@ namespace Majorsilence.Shell
 
             _windows?.Bind (Settings.Keys);
             _windows?.Configure (Settings.Preferences);
+            _windows?.SetWallpaper (Settings.Wallpaper);
             Fill (form);
             return form;
         }

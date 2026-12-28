@@ -50,6 +50,8 @@ namespace Majorsilence.Compositor
 
         public void Restyle () => Ask (_compositor.ScheduleFrame);
 
+        public void SetWallpaper (string path) => Ask (() => _compositor.ChooseWallpaper?.Invoke (path));
+
         public bool CanWarm => _compositor.CanWarm;
 
         public void Warm (int kelvin) => Ask (() => _compositor.Warm (kelvin));
