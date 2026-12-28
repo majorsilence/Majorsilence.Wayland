@@ -8,12 +8,19 @@ request that finishes the work.
 Aimed at v0.2.0. Everything else planned for it is merged: daily-use gaps, window handling, setup from the
 desktop, `.deb` and `.rpm` packages, and the first-run welcome. The latest published release is v0.1.0.
 
-**A second monitor does not light up yet.** Step 1 below is done: `Compositor.AddOutput` and `RemoveOutput` work,
-clients are told of every screen and of which ones their windows are on, and windows follow their screen or come
-back from one that goes. Only tests add a second one, and only the first is drawn.
+**Every connected monitor is on.** Steps 1 to 4 below are done, and checked in the virtual machine: each monitor has
+its own picture, the pointer and windows cross between them, monitors come and go, and all of them are locked. The
+panel and overlays are on the main screen, which is the leftmost.
 
-Today, with an external monitor plugged in, `DrmDisplay.Choose` shows the desktop on the external one only and
-switches the laptop's own screen off. Unplugged, it moves back.
+Still to do:
+
+- Which monitor is on the left, and which has the panel, cannot be chosen: external ones come first, then in the
+  order the kernel lists them (`DrmCard.Scan`). Scale is the same on all.
+- A laptop's own screen stays on with the lid closed.
+- The switcher and overview show on the main screen only, the overview without other screens' windows. The settings'
+  resolution is the main screen's.
+- X11 programs with screens of different scales. Nested mode shows the first screen only.
+- Every screen is drawn again when anything changes on any.
 
 ## What to build
 

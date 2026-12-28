@@ -18,12 +18,14 @@ namespace Majorsilence.Compositor
         /// <summary>Raised when <see cref="IsSecured"/> becomes true.</summary>
         public event Action? SessionLocked;
 
-        private Surface? LockTarget => _lock?.Surfaces.LastOrDefault (s => s.IsMapped)?.Surface;
+        // That of the screen the pointer is on, if it has one.
+        private Surface? LockTarget
+            => _lock?.Surfaces.Where (s => s.IsMapped).OrderBy (s => s.Output == OutputAt (Seat.PointerPosition)).LastOrDefault ()?.Surface;
 
         private void BindSessionLock (ExtSessionLockManagerV1 manager)
             => manager.Lock += resource => {
                 var requested = new SessionLock (resource);
-                resource.GetLockSurface += (created, wlSurface, _) => AddLockSurface (requested, created, wlSurface);
+                resource.GetLockSurface += (created, wlSurface, wlOutput) => AddLockSurface (requested, created, wlSurface, wlOutput);
                 resource.UnlockAndDestroy += () => Unlock (requested);
                 resource.DestroyRequest += () => {
                     if (_lock != requested)
@@ -75,7 +77,7 @@ namespace Majorsilence.Compositor
             ScheduleFrame ();
         }
 
-        private void AddLockSurface (SessionLock owner, ExtSessionLockSurfaceV1 resource, WlSurface wlSurface)
+        private void AddLockSurface (SessionLock owner, ExtSessionLockSurfaceV1 resource, WlSurface wlSurface, WlOutput wlOutput)
         {
             var surface = Find (wlSurface)!;
             if (surface.Role is not null) {
@@ -88,13 +90,16 @@ namespace Majorsilence.Compositor
                 return;
             }
 
-            // There is one output.
-            if (owner.Surfaces.Count > 0) {
+            // For a screen that has just gone: it is never configured, so never shown.
+            if (Find (wlOutput) is not { } output)
+                return;
+
+            if (owner.Surfaces.Any (s => s.Output == output)) {
                 owner.Resource.PostError ((uint) ExtSessionLockV1Error.DuplicateOutput, "The output already has a lock surface.");
                 return;
             }
 
-            var created = new LockSurface (this, owner, resource, surface);
+            var created = new LockSurface (this, owner, resource, surface, output);
             surface.Role = created;
             owner.Surfaces.Add (created);
             created.Configure ();

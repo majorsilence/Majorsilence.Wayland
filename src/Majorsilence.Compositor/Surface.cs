@@ -244,19 +244,22 @@ namespace Majorsilence.Compositor
             var from = _source is { } source
                 ? new SKRect (source.Left * BufferScale, source.Top * BufferScale, source.Right * BufferScale, source.Bottom * BufferScale)
                 : SKRect.Create (Content!.Width, Content.Height);
-            var scale = (float) _compositor.PrimaryOutput.Scale;
+            var output = _compositor.Drawn;
+            var scale = (float) output.Scale;
             var to = SKRect.Create (x, y, size.Width, size.Height);
             var (across, down) = (size.Width * scale / from.Width, size.Height * scale / from.Height);
             // A buffer made for this scale goes onto the screen pixel for pixel: a fraction of a pixel out,
             // and all its text would be blurred.
             // A sharp X11 program's buffer is made of the screen's pixels, whatever its logical size rounds to.
-            var exact = Units == _compositor.PrimaryOutput.Scale && Units != 1 && _destination is null
+            var exact = Units == output.Scale && Units != 1 && _destination is null
                 || MathF.Abs (size.Width * scale - from.Width) <= 1 && MathF.Abs (size.Height * scale - from.Height) <= 1;
             if (exact)
-                to = SKRect.Create (MathF.Round (x * scale, MidpointRounding.AwayFromZero) / scale, MathF.Round (y * scale, MidpointRounding.AwayFromZero) / scale,
-                    from.Width / scale, from.Height / scale);
+                to = SKRect.Create (Whole (x, output.Location.X), Whole (y, output.Location.Y), from.Width / scale, from.Height / scale);
             var sharp = !_compositor.DrawingSmall && (exact || (across == MathF.Floor (across) && down == MathF.Floor (down)));
             Content!.Draw (canvas, from, to, sharp ? SKSamplingOptions.Default : new SKSamplingOptions (SKFilterMode.Linear), _compositor.Renderer);
+
+            // Where the nearest whole pixel begins, counted from the screen's own edge.
+            float Whole (int at, int edge) => MathF.Round ((at - edge) * scale, MidpointRounding.AwayFromZero) / scale + edge;
         }
 
         /// <summary>The client wants to hear when what it commits next is on the screen.</summary>

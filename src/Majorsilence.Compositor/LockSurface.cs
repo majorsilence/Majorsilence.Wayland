@@ -12,12 +12,13 @@ namespace Majorsilence.Compositor
         private readonly Queue<(uint Serial, SKSizeI Size)> _sent = new ();
         private SKSizeI? _acknowledged;
 
-        public LockSurface (Compositor compositor, Compositor.SessionLock owner, ExtSessionLockSurfaceV1 resource, Surface surface)
+        public LockSurface (Compositor compositor, Compositor.SessionLock owner, ExtSessionLockSurfaceV1 resource, Surface surface, Output output)
         {
             _compositor = compositor;
             _owner = owner;
             _resource = resource;
             Surface = surface;
+            Output = output;
 
             resource.AckConfigure += serial => {
                 if (_sent.All (s => s.Serial != serial)) {
@@ -39,27 +40,34 @@ namespace Majorsilence.Compositor
 
         public Surface Surface { get; }
 
+        /// <summary>The screen it covers.</summary>
+        public Output Output { get; }
+
         public bool IsMapped { get; private set; }
 
-        public SKPointI Position => default;
+        public SKPointI Position => Output.Location;
 
-        public SKPointI Origin => default;
+        public SKPointI Origin => Position;
 
         public List<Popup> Children { get; } = new ();
 
-        public void Draw (SKCanvas canvas) => Surface.Draw (canvas, 0, 0);
+        public void Draw (SKCanvas canvas) => Surface.Draw (canvas, Origin.X, Origin.Y);
 
         /// <summary>Tells the client the size to be: the output's.</summary>
         public void Configure ()
         {
             var serial = _compositor.Server.NextSerial ();
-            var size = new SKSizeI (_compositor.PrimaryOutput.Width, _compositor.PrimaryOutput.Height);
+            var size = new SKSizeI (Output.Width, Output.Height);
             _sent.Enqueue ((serial, size));
             _resource.Configure (serial, (uint) size.Width, (uint) size.Height);
         }
 
         public void Committed (bool attached)
         {
+            // Its screen has gone, and it with it.
+            if (!_owner.Surfaces.Contains (this))
+                return;
+
             if (_acknowledged is not { } size) {
                 _resource.PostError ((uint) ExtSessionLockSurfaceV1Error.CommitBeforeFirstAck, "Committed before a configure was acknowledged.");
             } else if (Surface.Content is null) {

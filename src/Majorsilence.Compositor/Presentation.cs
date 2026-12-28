@@ -7,8 +7,6 @@ namespace Majorsilence.Compositor
     // kept in step with its sound.
     internal sealed partial class Compositor
     {
-        // Sent to the screen, and waiting to hear that it is on it.
-        private readonly List<WpPresentationFeedback> _inFlight = new ();
         private uint _framesShown;
 
         /// <summary>
@@ -25,36 +23,38 @@ namespace Majorsilence.Compositor
             presentation.ClockId (monotonic);
         }
 
-        /// <summary>The picture as it now stands is on its way to the screen.</summary>
-        public void FrameSent ()
+        /// <summary>The picture as it now stands is on its way to a screen.</summary>
+        public void FrameSent (Output output)
         {
+            // What is on several goes by the first of them.
             foreach (var surface in _surfaces)
-                if (!IsHidden (surface))
-                    surface.TakeFeedback (_inFlight);
+                if (!IsHidden (surface) && (surface.Outputs.Count > 0 ? surface.Outputs[0] : PrimaryOutput) == output)
+                    surface.TakeFeedback (output.InFlight);
         }
 
         /// <summary>What was last sent is on the screen.</summary>
+        /// <param name="output">Which screen.</param>
         /// <param name="seconds">When, by the monotonic clock.</param>
         /// <param name="nanoseconds">The rest of that.</param>
         /// <param name="sequence">The screen's own count of its frames.</param>
         /// <param name="flags">How the time is known.</param>
-        public void FrameShown (ulong seconds, uint nanoseconds, ulong sequence, WpPresentationFeedbackKind flags)
+        public void FrameShown (Output output, ulong seconds, uint nanoseconds, ulong sequence, WpPresentationFeedbackKind flags)
         {
-            if (_inFlight.Count == 0)
+            if (output.InFlight.Count == 0)
                 return;
 
-            var refresh = (uint) (1_000_000_000 / Math.Max (1, PrimaryOutput.Refresh));
-            foreach (var feedback in _inFlight) {
+            var refresh = (uint) (1_000_000_000 / Math.Max (1, output.Refresh));
+            foreach (var feedback in output.InFlight) {
                 if (feedback.IsDestroyed || feedback.Client.IsDisconnected)
                     continue;
 
-                foreach (var output in PrimaryOutput.ResourcesOf (feedback.Client))
-                    feedback.SyncOutput (output);
+                foreach (var resource in output.ResourcesOf (feedback.Client))
+                    feedback.SyncOutput (resource);
                 feedback.Presented ((uint) (seconds >> 32), (uint) seconds, nanoseconds, refresh,
                     (uint) (sequence >> 32), (uint) sequence, flags);
             }
 
-            _inFlight.Clear ();
+            output.InFlight.Clear ();
             Server.Flush ();
         }
 
@@ -64,10 +64,13 @@ namespace Majorsilence.Compositor
             if (ReportsFrames)
                 return;
 
-            FrameSent ();
             var now = Stopwatch.GetTimestamp ();
-            FrameShown ((ulong) (now / Stopwatch.Frequency), (uint) (now % Stopwatch.Frequency * 1_000_000_000 / Stopwatch.Frequency),
-                ++_framesShown, default);
+            _framesShown++;
+            foreach (var output in _outputs) {
+                FrameSent (output);
+                FrameShown (output, (ulong) (now / Stopwatch.Frequency), (uint) (now % Stopwatch.Frequency * 1_000_000_000 / Stopwatch.Frequency),
+                    _framesShown, default);
+            }
         }
     }
 }

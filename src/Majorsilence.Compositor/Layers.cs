@@ -28,13 +28,20 @@ namespace Majorsilence.Compositor
             Seat.Refresh ();
         }
 
-        /// <summary>Places every layer surface and works out what room is left.</summary>
+        /// <summary>Places every layer surface and works out what room is left on each screen.</summary>
         public void Arrange ()
         {
-            var output = PrimaryOutput.Bounds;
+            foreach (var screen in _outputs)
+                Arrange (screen);
+            ScheduleFrame ();
+        }
+
+        private void Arrange (Output screen)
+        {
+            var output = screen.Bounds;
             var area = output;
             // Those that reserve room first, from the top layer down; the rest fit into what remains.
-            var ordered = _layers.OrderByDescending (l => l.Current.ExclusiveZone > 0).ThenByDescending (l => l.Current.Layer).ToList ();
+            var ordered = _layers.Where (l => l.Output == screen).OrderByDescending (l => l.Current.ExclusiveZone > 0).ThenByDescending (l => l.Current.Layer).ToList ();
             foreach (var layer in ordered) {
                 var state = layer.Current;
                 var box = Fit (state, state.ExclusiveZone < 0 ? output : area);
@@ -43,13 +50,12 @@ namespace Majorsilence.Compositor
                     area = Reserve (state, area);
             }
 
-            if (area != WorkArea) {
-                PrimaryOutput.WorkArea = area;
-                foreach (var window in AllToplevels)
-                    window.WorkAreaChanged ();
-            }
+            if (area == screen.WorkArea)
+                return;
 
-            ScheduleFrame ();
+            screen.WorkArea = area;
+            foreach (var window in AllToplevels.Where (w => w.Home == screen))
+                window.WorkAreaChanged ();
         }
 
         /// <summary>A popup made without a parent is given a layer surface as one.</summary>
@@ -114,7 +120,7 @@ namespace Majorsilence.Compositor
 
         private void BindLayerShell (ZwlrLayerShellV1 shell)
         {
-            shell.GetLayerSurface += (resource, wlSurface, _, layer, name) => {
+            shell.GetLayerSurface += (resource, wlSurface, wlOutput, layer, name) => {
                 var surface = Find (wlSurface)!;
                 if (surface.Role is not null) {
                     shell.PostError ((uint) ZwlrLayerShellV1Error.Role, "The surface already has a role.");
@@ -131,9 +137,12 @@ namespace Majorsilence.Compositor
                     return;
                 }
 
-                var created = new LayerSurface (this, resource, surface, layer) { Name = name };
+                var created = new LayerSurface (this, resource, surface, layer) { Name = name, Asked = Find (wlOutput) };
                 surface.Role = created;
                 _layers.Add (created);
+                // Asked for on a screen that has just gone.
+                if (wlOutput is not null && created.Asked is null)
+                    created.Close ();
             };
         }
 
@@ -153,9 +162,9 @@ namespace Majorsilence.Compositor
             foreach (var window in Stacked ())
                 if (!window.Minimized)
                     yield return window;
-            // A window that fills the screen covers the panels.
-            if (Active is not { IsFullscreen: true })
-                foreach (var item in At (ZwlrLayerShellV1Layer.Top))
+            // A window that fills a screen covers its panels, while it is in front there.
+            foreach (var item in At (ZwlrLayerShellV1Layer.Top))
+                if (Toplevels.LastOrDefault (w => !w.Minimized && w.Home == ((LayerSurface) item).Output) is not { IsFullscreen: true })
                     yield return item;
             foreach (var popup in Popups)
                 yield return popup;

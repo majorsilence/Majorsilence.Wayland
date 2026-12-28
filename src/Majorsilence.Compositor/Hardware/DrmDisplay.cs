@@ -4,16 +4,14 @@ using SkiaSharp;
 namespace Majorsilence.Compositor.Hardware
 {
     /// <summary>
-    /// One monitor at its preferred mode, flipping between buffers from frame to frame: ones the GPU draws on,
-    /// or, without a GPU, a pair in memory that the picture is copied into. Which monitor, of those connected
-    /// to the card, changes as they come and go.
+    /// One monitor of a <see cref="DrmCard"/>, flipping between buffers from frame to frame: ones the GPU draws on,
+    /// or, without a GPU, a pair in memory that the picture is copied into.
     /// </summary>
     internal sealed unsafe class DrmDisplay : IGamma, IScreenModes, IDisposable
     {
-        private readonly ISession _session;
         private readonly int _card;
         private Monitor _monitor;
-        // What the first monitor showed before, to be put back.
+        // What the monitor showed before, to be put back.
         private Drm.Crtc _previous;
         private uint _previousConnector;
         // True while there is no monitor to show anything on.
@@ -32,13 +30,24 @@ namespace Majorsilence.Compositor.Hardware
         // The GPU buffer on the monitor, and the one on its way there.
         private nint _shown, _sent;
 
-        private DrmDisplay (ISession session, int card, string cardPath, Monitor monitor)
+        /// <summary>Takes the monitor, black until there is a picture.</summary>
+        public DrmDisplay (int card, Monitor monitor)
         {
-            CardPath = cardPath;
-            _session = session;
             _card = card;
             _monitor = monitor;
+            try {
+                Start ();
+            } catch {
+                Dispose ();
+                throw;
+            }
         }
+
+        /// <summary>Which connector it is on, as the kernel numbers them.</summary>
+        public uint Connector => _monitor.Connector;
+
+        /// <summary>The controller that drives it.</summary>
+        public uint Crtc => _monitor.Crtc;
 
         public int Width => _monitor.Mode.Width;
 
@@ -82,12 +91,6 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>The connector, such as <c>eDP-1</c>.</summary>
         public string Name => _monitor.Name;
 
-        /// <summary>Readable when <see cref="Dispatch"/> has something to do.</summary>
-        public int Descriptor => _card;
-
-        /// <summary>The card's device node, such as <c>/dev/dri/card0</c>.</summary>
-        public string CardPath { get; }
-
         /// <summary>The picture to show, when it is drawn in memory.</summary>
         public Func<SKBitmap>? Picture { get; set; }
 
@@ -99,33 +102,6 @@ namespace Majorsilence.Compositor.Hardware
 
         /// <summary>Draws the next frame, when the GPU does.</summary>
         public Action<SKCanvas>? Paint { get; set; }
-
-        /// <summary>The first connected monitor on any graphics card.</summary>
-        public static DrmDisplay Open (ISession session)
-        {
-            var cards = Directory.Exists ("/dev/dri") ? Directory.GetFiles ("/dev/dri", "card*") : [];
-            Array.Sort (cards, StringComparer.Ordinal);
-            foreach (var path in cards) {
-                var card = session.Open (path);
-                if (card < 0)
-                    continue;
-
-                if (Choose (Monitors (card), current: 0) is { } monitor) {
-                    var display = new DrmDisplay (session, card, path, monitor);
-                    try {
-                        display.Start ();
-                        return display;
-                    } catch {
-                        display.Dispose ();
-                        throw;
-                    }
-                }
-
-                session.Close (card);
-            }
-
-            throw new IOException (cards.Length == 0 ? "There is no graphics card in /dev/dri." : "No graphics card with a connected monitor could be opened.");
-        }
 
         /// <summary>
         /// Has the GPU draw what the monitor shows from now on. False if its buffers cannot be shown, leaving
@@ -182,7 +158,7 @@ namespace Majorsilence.Compositor.Hardware
         // Refused while the console is elsewhere; the next frame tries again.
         private bool Flip (uint framebuffer)
         {
-            var flip = new Drm.Flip { CrtcId = _monitor.Crtc, FramebufferId = framebuffer, Flags = Drm.PageFlipEvent };
+            var flip = new Drm.Flip { CrtcId = _monitor.Crtc, FramebufferId = framebuffer, Flags = Drm.PageFlipEvent, UserData = _monitor.Crtc };
             return _flipping = Native.TryControl (_card, Drm.PageFlip, &flip);
         }
 
@@ -261,7 +237,7 @@ namespace Majorsilence.Compositor.Hardware
 
         private void Restore ()
         {
-            if (_previous.ModeValid == 0)
+            if (_previous.ModeValid == 0 || _disconnected)
                 return;
 
             var connector = _previousConnector;
@@ -343,28 +319,33 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         /// <summary>
-        /// Looks again at what is connected, after a change. An external monitor is preferred to a built-in one,
-        /// and otherwise the one in use is kept. With none connected, nothing is shown until one is.
+        /// The monitor as it was found on looking again. It keeps the mode it was in, if it still has that.
         /// <see cref="Apply"/> then shows the picture, once there is one of the monitor's size.
         /// </summary>
-        public void Rescan ()
+        public void Take (Monitor monitor)
         {
-            if (Choose (Monitors (_card), _monitor.Connector) is not { } monitor) {
-                _disconnected = true;
-                return;
-            }
-
-            // The one left behind is switched off.
-            if (monitor.Connector != _monitor.Connector)
+            var mode = Mode;
+            if (monitor.Crtc != _monitor.Crtc)
                 Disable ();
-
-            var resized = monitor.Mode.Width != _monitor.Mode.Width || monitor.Mode.Height != _monitor.Mode.Height;
+            var kept = monitor.Modes.Where (m => Describe (m) == mode).Take (1).ToArray ();
+            if (kept.Length > 0)
+                monitor = monitor with { Mode = kept[0] };
+            var resized = monitor.Mode.Width != Width || monitor.Mode.Height != Height;
             _monitor = monitor;
-            _disconnected = false;
-            _flipping = false;
-            _waiting = false;
+            (_disconnected, _flipping, _waiting) = (false, false, false);
             if (resized)
                 Reallocate ();
+        }
+
+        /// <summary>The monitor has gone. Nothing is shown until <see cref="Take"/> says it is back.</summary>
+        public void Unplug ()
+        {
+            if (_disconnected)
+                return;
+
+            _disconnected = true;
+            if (!_suspended)
+                Disable ();
         }
 
         // Buffers of the mode's size.
@@ -383,21 +364,6 @@ namespace Majorsilence.Compositor.Hardware
                 if (_screen is null)
                     Console.Error.WriteLine ($"The GPU cannot draw at {Width}x{Height}.");
             }
-        }
-
-        /// <summary>Of the monitors there are, the one to use.</summary>
-        internal static Monitor? Choose (IReadOnlyList<Monitor> monitors, uint current)
-        {
-            Monitor? Find (Func<Monitor, bool> wanted)
-            {
-                foreach (var monitor in monitors)
-                    if (wanted (monitor))
-                        return monitor;
-                return null;
-            }
-
-            return Find (m => m.Connector == current && !m.BuiltIn) ?? Find (m => !m.BuiltIn)
-                ?? Find (m => m.Connector == current) ?? Find (_ => true);
         }
 
         /// <summary>Sets the mode afresh and shows the picture: the monitor may have been anyone's in the meantime.</summary>
@@ -438,50 +404,40 @@ namespace Majorsilence.Compositor.Hardware
             Native.TryControl (_card, Drm.SetCrtc, &crtc);
         }
 
-        /// <summary>Reads what the card has to say.</summary>
-        public void Dispatch ()
+        /// <summary>The last frame sent is on the monitor: when, and which it was.</summary>
+        public void Flipped (uint seconds, uint microseconds, uint sequence)
         {
-            var events = stackalloc byte[256];
-            var length = (int) Native.Read (_card, events, 256);
-            for (var offset = 0; offset + 8 <= length;) {
-                var type = *(uint*) (events + offset);
-                var size = (int) *(uint*) (events + offset + 4);
-                if (size < 8)
-                    break;
+            if (!_flipping)
+                return;
 
-                if (type == Drm.FlipComplete && _flipping) {
-                    _flipping = false;
-                    // struct drm_event_vblank: after the header, user_data, then when and which.
-                    if (size >= 28)
-                        Shown?.Invoke (*(uint*) (events + offset + 16), *(uint*) (events + offset + 20), *(uint*) (events + offset + 24));
-                    if (_screen is null) {
-                        _front = 1 - _front;
-                    } else {
-                        // The one it replaced can be drawn on again.
-                        if (_shown != 0)
-                            _screen.Release (_shown);
-                        (_shown, _sent) = (_sent, 0);
-                    }
+            _flipping = false;
+            Shown?.Invoke (seconds, microseconds, sequence);
+            if (_screen is null) {
+                _front = 1 - _front;
+            } else {
+                // The one it replaced can be drawn on again.
+                if (_shown != 0)
+                    _screen.Release (_shown);
+                (_shown, _sent) = (_sent, 0);
+            }
 
-                    if (_waiting) {
-                        _waiting = false;
-                        Show ();
-                    }
-                }
-
-                offset += size;
+            if (_waiting) {
+                _waiting = false;
+                Show ();
             }
         }
 
         public void Dispose ()
         {
-            if (_gamma is not null)
-                ResetGamma ();
-            Restore ();
+            // One that was unplugged has nothing to be put back, and its controller may be another's by now.
+            if (!_disconnected) {
+                if (_gamma is not null)
+                    ResetGamma ();
+                Restore ();
+            }
 
             foreach (var buffer in _buffers)
                 Release (buffer);
-            _session.Close (_card);
         }
 
         private void Start ()
@@ -520,87 +476,6 @@ namespace Majorsilence.Compositor.Hardware
             // No buffer to show. A card without such a layer refuses, which is as good.
             var cursor = new Drm.Cursor { Flags = Drm.CursorBuffer, CrtcId = _monitor.Crtc };
             Native.TryControl (_card, Drm.SetCursor, &cursor);
-        }
-
-        // Every connected monitor of a card, each with a controller that can drive it.
-        private static List<Monitor> Monitors (int card)
-        {
-            var monitors = new List<Monitor> ();
-            var resources = new Drm.CardResources ();
-            if (!Native.TryControl (card, Drm.GetResources, &resources))
-                return monitors;
-
-            var crtcs = new uint[resources.CrtcCount];
-            var connectors = new uint[resources.ConnectorCount];
-            fixed (uint* crtcList = crtcs, connectorList = connectors) {
-                resources = new Drm.CardResources {
-                    Crtcs = (ulong) crtcList,
-                    CrtcCount = (uint) crtcs.Length,
-                    Connectors = (ulong) connectorList,
-                    ConnectorCount = (uint) connectors.Length
-                };
-                if (!Native.TryControl (card, Drm.GetResources, &resources))
-                    return monitors;
-            }
-
-            foreach (var id in connectors) {
-                // With no room for modes, the kernel looks at the monitor afresh and says how many there are.
-                var connector = new Drm.Connector { Id = id };
-                if (!Native.TryControl (card, Drm.GetConnector, &connector) || connector.Connection != Drm.Connected || connector.ModeCount == 0)
-                    continue;
-
-                var modes = new Drm.Mode[connector.ModeCount];
-                var encoders = new uint[connector.EncoderCount];
-                fixed (Drm.Mode* modeList = modes)
-                fixed (uint* encoderList = encoders) {
-                    connector = new Drm.Connector {
-                        Id = id,
-                        Modes = (ulong) modeList,
-                        ModeCount = (uint) modes.Length,
-                        Encoders = (ulong) encoderList,
-                        EncoderCount = (uint) encoders.Length
-                    };
-                    if (!Native.TryControl (card, Drm.GetConnector, &connector))
-                        continue;
-                }
-
-                var mode = modes.FirstOrDefault (m => (m.Type & Drm.PreferredMode) != 0, modes[0]);
-                // LVDS, eDP and DSI are how a laptop's or tablet's own screen is wired.
-                var built_in = connector.Type is 7 or 14 or 16;
-                if (FindCrtc (card, connector.EncoderId, encoders, crtcs) is { } crtc)
-                    monitors.Add (new Monitor (id, crtc, mode, ConnectorName (connector.Type, connector.TypeId), built_in) { Modes = modes });
-            }
-
-            return monitors;
-        }
-
-        // The one already driving the connector, or else one that can.
-        private static uint? FindCrtc (int card, uint current, uint[] encoders, uint[] crtcs)
-        {
-            var encoder = new Drm.Encoder { Id = current };
-            if (current != 0 && Native.TryControl (card, Drm.GetEncoder, &encoder) && encoder.CrtcId != 0)
-                return encoder.CrtcId;
-
-            foreach (var id in encoders) {
-                encoder = new Drm.Encoder { Id = id };
-                if (!Native.TryControl (card, Drm.GetEncoder, &encoder))
-                    continue;
-
-                for (var i = 0; i < crtcs.Length; i++)
-                    if ((encoder.PossibleCrtcs & (1u << i)) != 0)
-                        return crtcs[i];
-            }
-
-            return null;
-        }
-
-        private static string ConnectorName (uint type, uint number)
-        {
-            string[] names = [
-                "Unknown", "VGA", "DVI-I", "DVI-D", "DVI-A", "Composite", "SVIDEO", "LVDS", "Component", "DIN", "DP",
-                "HDMI-A", "HDMI-B", "TV", "eDP", "Virtual", "DSI", "DPI", "Writeback", "SPI", "USB"
-            ];
-            return $"{names[type < names.Length ? type : 0]}-{number}";
         }
 
         private Buffer Create ()

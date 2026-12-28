@@ -36,6 +36,12 @@ namespace Majorsilence.Forms.Wayland
         /// <summary>The screens, for covering each with a lock screen.</summary>
         public static IReadOnlyList<Output> Outputs => Backend ().System.Outputs;
 
+        /// <summary>Raised when a screen comes, goes or changes.</summary>
+        public static event Action? OutputsChanged {
+            add => Backend ().System.OutputsChanged += value;
+            remove => Backend ().System.OutputsChanged -= value;
+        }
+
         /// <summary>
         /// Asks to lock the session. Give a form to <see cref="ShowAsLock"/> for every screen and show them.
         /// </summary>

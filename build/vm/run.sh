@@ -57,7 +57,7 @@ add "$compositor"
 rm -rf "${root:?}$(dirname "$compositor")"
 lib=/usr/lib/x86_64-linux-gnu
 # Loaded by name while running, so ldd does not show them.
-for name in libwayland-server.so.0 libwayland-client.so.0 libxkbcommon.so.0 libinput.so.10 libudev.so.1; do add "$lib/$name"; done
+for name in libwayland-server.so.0 libwayland-client.so.0 libxkbcommon.so.0 libinput.so.10 libudev.so.1 libssl.so.3 libcrypto.so.3; do add "$lib/$name"; done
 # For the panel's clock and names, in the person's language.
 for name in "$lib"/libicu{uc,i18n,data}.so.??; do add "$name"; done
 add "$(command -v foot)"
@@ -122,7 +122,7 @@ SYSTEMD_LOG_TARGET=null /usr/lib/systemd/systemd-udevd --daemon
 udevadm trigger --action=add
 udevadm settle
 exec > /dev/ttyS0 2>&1
-setsid -c sh -c '/opt/$(basename "$compositor") --direct --socket test --run "foot -f monospace:size=12" < /dev/tty1; echo "compositor exit \$?"; echo "keyboard mode: \$(kbd_mode -C /dev/tty1)"' < /dev/tty1
+setsid -c sh -c '/opt/$(basename "$compositor") --direct --no-desktop --socket test --run "foot -f monospace:size=12" < /dev/tty1; echo "compositor exit \$?"; echo "keyboard mode: \$(kbd_mode -C /dev/tty1)"' < /dev/tty1
 echo vm-done
 poweroff -f
 INIT
@@ -168,7 +168,7 @@ else
     name="$(basename "$compositor")"
     cat > "$root/opt/session.sh" <<SESSION
 #!/bin/sh
-run() { exec /opt/$name --hardware --socket test --run "foot -f monospace:size=12"; }
+run() { exec /opt/$name --hardware --no-desktop --socket test --run "foot -f monospace:size=12"; }
 (run)
 echo "compositor exit \$?"
 sleep 1
@@ -185,6 +185,8 @@ SESSION
     cat > "$root/opt/root.sh" <<ROOT
 #!/bin/sh
 for module in $order; do insmod /modules/\$module; done
+# Two monitors from the start.
+echo on > /sys/class/drm/card0-Virtual-2/status
 udevadm trigger --action=add
 udevadm settle
 chmod 666 /dev/ttyS0
@@ -197,6 +199,17 @@ ROOT
 # once logind has given the console back.
 last="" mode=""
 while :; do
+    # Asked for by drive.py: the second monitor goes and comes back, which only root can pretend.
+    if [ -e /tmp/replug ]; then
+        rm /tmp/replug
+        sleep 4
+        for state in off on; do
+            echo $state > /sys/class/drm/card0-Virtual-2/status
+            udevadm trigger /sys/class/drm/card0
+            sleep 3
+        done
+        echo replugged > /dev/ttyS0
+    fi
     now="$(cat /sys/class/tty/tty0/active)"
     [ "$now" = "$last" ] || echo "console $now" > /dev/ttyS0
     last="$now"
@@ -257,7 +270,7 @@ fi
 rm -f "$out/qmp" "$out/serial.log"
 card=virtio-gpu-pci
 display=(-display none)
-memory=1024
+memory=2048
 if [ -n "$gpu" ]; then
     card=virtio-gpu-gl-pci
     # Pictures of a screen drawn by the card need a viewer attached, if only a socket nobody opens.

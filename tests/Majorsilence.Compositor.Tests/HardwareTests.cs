@@ -5,26 +5,32 @@ namespace Majorsilence.Compositor.Tests
 {
     public sealed class HardwareTests
     {
-        private static DrmDisplay.Monitor Monitor (uint connector, bool builtIn)
-            => new (connector, 1, default, "monitor", builtIn);
-
         [Theory]
-        // Connectors with the built-in screen marked by a minus, the one in use, and the one to use.
-        [InlineData (new[] { -1 }, 0, 1)]
-        [InlineData (new[] { -1, 2 }, 1, 2)]
-        [InlineData (new[] { -1, 2, 3 }, 3, 3)]
-        [InlineData (new[] { -1 }, 2, 1)]
-        [InlineData (new[] { 2, 3 }, 3, 3)]
-        [InlineData (new[] { 2, 3 }, 4, 2)]
-        public void AnExternalMonitorIsPreferredAndOtherwiseTheOneInUseKept (int[] connected, int current, int expected)
+        // Each keeps the controller it has.
+        [InlineData ("2:1,2 1:1,2", "2 1")]
+        // Neither has one yet, or both were showing the same through one.
+        [InlineData ("0:1,2 0:1,2", "1 2")]
+        [InlineData ("1:1,2 1:1,2", "1 2")]
+        // The first gives way, as the second can do with no other.
+        [InlineData ("1:1,2 0:1", "2 1")]
+        // More monitors than controllers.
+        [InlineData ("0:1 0:1", "1 0")]
+        public void EveryMonitorGetsAControllerOfItsOwn (string monitors, string expected)
         {
-            var monitors = connected.Select (c => Monitor ((uint) Math.Abs (c), builtIn: c < 0)).ToList ();
+            var wanted = monitors.Split (' ').Select (m => m.Split (':'))
+                .Select (m => (uint.Parse (m[0]), (IReadOnlyList<uint>) m[1].Split (',').Select (uint.Parse).ToArray ())).ToArray ();
 
-            Assert.Equal ((uint) expected, DrmDisplay.Choose (monitors, (uint) current)?.Connector);
+            Assert.Equal (expected, string.Join (" ", DrmCard.Share (wanted)));
         }
 
         [Fact]
-        public void WithNoMonitorThereIsNoneToUse () => Assert.Null (DrmDisplay.Choose ([], 1));
+        public void ColourRampsAreFittedToAMonitorWithMoreSteps ()
+        {
+            ushort[] ramps = [0, 100, 0, 50, 0, 10];
+
+            Assert.Same (ramps, HardwareBackend.Fitted (ramps, 2));
+            Assert.Equal ([0, 0, 100, 100, 0, 0, 50, 50, 0, 0, 10, 10], HardwareBackend.Fitted (ramps, 4));
+        }
 
         // The numbers of drm.h carry the size of their structures, so a wrong layout shows here.
         [Fact]

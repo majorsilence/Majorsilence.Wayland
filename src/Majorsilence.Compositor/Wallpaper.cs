@@ -19,10 +19,8 @@ namespace Majorsilence.Compositor
         private readonly SKColor? _color;
         private readonly string? _path;
         private readonly bool _fill;
-        // What was last made, and for what size of screen: the file scaled to fit, or the whole of a drawing.
-        private SKBitmap? _made;
-        private double _scale;
-        private SKSizeI _size;
+        // What was made for each size of screen: the file scaled to fit, or the whole of a drawing; null for neither.
+        private readonly Dictionary<(SKSizeI Pixels, double Scale), SKBitmap?> _all = new ();
 
         /// <param name="color">A plain colour, or what surrounds the picture; null for the desktop's own.</param>
         /// <param name="path">A picture file, in the middle of the screen.</param>
@@ -38,33 +36,39 @@ namespace Majorsilence.Compositor
         // worth its memory where the processor would otherwise redo it every frame.
         public void Draw (SKCanvas canvas, SKSizeI pixels, double scale, bool keep)
         {
-            if (pixels != _size || scale != _scale || _palette != Palette.Current) {
+            if (_palette != Palette.Current) {
                 _palette = Palette.Current;
-                _scale = scale;
-                _made?.Dispose ();
-                _size = pixels;
-                _made = _path is not null ? Load (_path, pixels, _fill) : null;
-                if (_made is null && _color is null && keep)
-                    _made = Drawn (pixels, scale);
+                Dispose ();
             }
 
-            if (_path is not null && _made is not null) {
+            if (!_all.TryGetValue ((pixels, scale), out var made)) {
+                made = _path is not null ? Load (_path, pixels, _fill) : null;
+                if (made is null && _color is null && keep)
+                    made = Drawn (pixels, scale);
+                _all[(pixels, scale)] = made;
+            }
+
+            if (_path is not null && made is not null) {
                 canvas.Clear (_color ?? Palette.Current.Ink.ToSk ());
-                canvas.DrawBitmap (_made, (pixels.Width - _made.Width) / 2, (pixels.Height - _made.Height) / 2, SKSamplingOptions.Default);
+                canvas.DrawBitmap (made, (pixels.Width - made.Width) / 2, (pixels.Height - made.Height) / 2, SKSamplingOptions.Default);
             } else if (_color is { } plain)
                 canvas.Clear (plain);
-            else if (_made is not null)
-                canvas.DrawBitmap (_made, 0, 0, SKSamplingOptions.Default);
+            else if (made is not null)
+                canvas.DrawBitmap (made, 0, 0, SKSamplingOptions.Default);
             else
                 Dusk (canvas, pixels, scale);
         }
 
-        public void Dispose ()
+        /// <summary>Lets go of what was made for sizes that no screen has any more.</summary>
+        public void KeepOnly (IEnumerable<(SKSizeI Pixels, double Scale)> sizes)
         {
-            _made?.Dispose ();
-            _made = null;
-            _size = default;
+            foreach (var size in _all.Keys.Except (sizes).ToArray ()) {
+                _all.Remove (size, out var made);
+                made?.Dispose ();
+            }
         }
+
+        public void Dispose () => KeepOnly ([]);
 
         // Scaled once to the size it is shown at, so that a photograph's own size is not held on to.
         private static SKBitmap? Load (string path, SKSizeI pixels, bool fill)

@@ -21,7 +21,7 @@ It is an early release. It has:
 
 What to know first:
 
-- **One monitor at a time.** An external one takes over when plugged in.
+- **Several monitors** are all on, side by side, but how they are arranged cannot be chosen yet.
 - **Touch screens** are supported, but have only been tried with simulated touches.
 
 ## The libraries
@@ -56,7 +56,7 @@ WAYLAND_DISPLAY=inner dotnet run --project samples/Demo                        #
 
 # On the machine itself: from a text console (Ctrl+Alt+F3, say) after logging in. Ctrl+Alt+Backspace
 # leaves it.
-# It drives one monitor at a time: an external one takes over when plugged in.
+# Every connected monitor is on, side by side; the panel is on the leftmost.
 # Super+Enter opens a terminal, Super+1 to 9 switch workspaces; --help lists the rest.
 dotnet run --project src/Majorsilence.Compositor -c Release -- --hardware --run foot
 
