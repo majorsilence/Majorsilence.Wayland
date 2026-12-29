@@ -339,6 +339,45 @@ namespace Majorsilence.Shell
             }
         }
 
+        // Which monitor is at the left, with the panel. Each press is the next one's turn; the others keep their order.
+        private void MainScreen (IWindowList monitor)
+        {
+            Caption ("Main screen, at the left");
+            var button = Choice (string.Empty, Label_, 140);
+            Devices["main-screen"] = button;
+            _top += Row;
+            button.Click += (_, _) => {
+                if (monitor.Screen is not { Screens: { Count: > 1 } screens })
+                    return;
+
+                // In turn by name, as the order itself changes with every press.
+                var named = screens.Order (StringComparer.Ordinal).ToList ();
+                var next = named[(named.IndexOf (screens[0]) + 1) % named.Count];
+                Change (Current with { Preferences = Current.Preferences with {
+                    Screens = string.Join (' ', screens.Where (s => s != next).Prepend (next))
+                } });
+            };
+
+            void Say ()
+            {
+                if (monitor.Screen is not { } screen)
+                    return;
+
+                button.Text = screen.Screens[0];
+                button.Enabled = screen.Screens.Count > 1;
+                button.AccessibleName = $"Main screen, now {button.Text}; press for another";
+            }
+
+            var here = Majorsilence.Forms.Backends.Platform.Backend;
+            void Heard () => here.Post (() => {
+                if (!IsDisposed)
+                    Say ();
+            });
+            monitor.ScreenChanged += Heard;
+            FormClosed += (_, _) => monitor.ScreenChanged -= Heard;
+            _shows.Add (_ => Say ());
+        }
+
         // Stepped through, then tried, and kept only by saying so from the picture it makes.
         private void Resolution (IWindowList monitor)
         {
@@ -499,6 +538,8 @@ namespace Majorsilence.Shell
 
             if (_machine.Scale is not null) {
                 Title ("Screen");
+                if (monitor?.Screen is { Screens.Count: > 1 })
+                    MainScreen (monitor);
                 if (monitor?.Screen is { Modes.Count: > 1 })
                     Resolution (monitor);
                 Steps ("scale", "Size of everything", p => $"{p.Scale}%", (p, way) => p with {

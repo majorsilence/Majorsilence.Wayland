@@ -117,6 +117,12 @@ namespace Majorsilence.Compositor.Hardware
                         input.ScreensChanged ();
                     }
 
+                    if (wanted.Screens != inForce.Screens) {
+                        Arrange (wanted.Screens);
+                        input.ScreensChanged ();
+                        Compositor.ScreenWasChanged ();
+                    }
+
                     if (wanted.Mode != inForce.Mode)
                         foreach (var display in _displays)
                             if (Chosen (wanted.Mode, display) is { } mode && display.Use (mode))
@@ -130,6 +136,7 @@ namespace Majorsilence.Compositor.Hardware
                 {
                     changed = false;
                     Look (_card.Scan (), inForce.Mode);
+                    Arrange (inForce.Screens);
                     input.ScreensChanged ();
                     foreach (var display in _displays)
                         display.Apply ();
@@ -307,6 +314,26 @@ namespace Majorsilence.Compositor.Hardware
             }
         }
 
+        // Puts the screens in the order chosen, and those it does not name after them as they are.
+        private void Arrange (string? order)
+        {
+            var arranged = InOrder (_displays, d => d.Name, order);
+            if (arranged.SequenceEqual (_displays))
+                return;
+
+            // It was the main one's, which may now be another.
+            Compositor.GiveUpMode ();
+            _displays.Clear ();
+            _displays.AddRange (arranged);
+            Compositor.Reorder (_displays.Select (d => _outputs[d]).ToList ());
+        }
+
+        internal static List<T> InOrder<T> (IEnumerable<T> screens, Func<T, string> name, string? order)
+        {
+            var named = order?.Split (' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+            return screens.OrderBy (s => Array.IndexOf (named, name (s)) is >= 0 and var at ? at : named.Length).ToList ();
+        }
+
         // Colours are bent alike on every monitor, by ramps for the main one.
         public int GammaSize => Main.GammaSize;
 
@@ -339,6 +366,8 @@ namespace Majorsilence.Compositor.Hardware
         }
 
         public string Name => Main.Name;
+
+        public IReadOnlyList<string> Screens => _displays.Select (d => d.Name).ToArray ();
 
         public IReadOnlyList<DisplayMode> Modes => Main.Modes;
 

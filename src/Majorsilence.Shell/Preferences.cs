@@ -28,6 +28,12 @@ namespace Majorsilence.Shell
         /// <summary>A monitor and the mode chosen for it, such as "eDP-1 1280x720@60"; its own choice where null.</summary>
         public string? Mode { get; init; }
 
+        /// <summary>
+        /// The monitors from left to right, such as "DVI-D-1 HDMI-A-1"; the first is the main one. Any not named come
+        /// after these.
+        /// </summary>
+        public string? Screens { get; init; }
+
         /// <summary>Minutes left alone before the screen goes dark; 0 for never.</summary>
         public int? BlankAfter { get; init; }
 
@@ -52,6 +58,7 @@ namespace Majorsilence.Shell
             Scale = Scale ?? otherwise.Scale,
             SharpX11 = SharpX11 ?? otherwise.SharpX11,
             Mode = Mode ?? otherwise.Mode,
+            Screens = Screens ?? otherwise.Screens,
             BlankAfter = BlankAfter ?? otherwise.BlankAfter,
             LockAfter = LockAfter ?? otherwise.LockAfter,
             SuspendOnBattery = SuspendOnBattery ?? otherwise.SuspendOnBattery,

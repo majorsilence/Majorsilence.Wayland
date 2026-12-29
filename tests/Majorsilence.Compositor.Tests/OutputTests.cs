@@ -134,6 +134,22 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheScreensCanChangePlacesWithTheirWindows ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            Show (system);
+            MoveTo (20, 10);
+
+            _host.Do (compositor => compositor.Reorder ([second, compositor.PrimaryOutput]));
+
+            Until (system, () => system.Outputs.Count == 2 && system.Outputs.Single (o => o.Name == "HEADLESS-1").Bounds.X == 200
+                && system.Outputs.Single (o => o.Name == "HEADLESS-2").Bounds.X == 0);
+            Assert.Equal (new SKPointI (220, 10), Place ());
+            Assert.Same (second, _host.Invoke (() => _host.Compositor.PrimaryOutput));
+        }
+
+        [Fact]
         public void TheNextScreenBecomesTheFirstWhenThatGoes ()
         {
             var first = _host.Invoke (() => _host.Compositor.PrimaryOutput);

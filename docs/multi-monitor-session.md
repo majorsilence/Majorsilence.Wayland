@@ -14,8 +14,8 @@ panel and overlays are on the main screen, which is the leftmost.
 
 Still to do:
 
-- Which monitor is on the left, and which has the panel, cannot be chosen: external ones come first, then in the
-  order the kernel lists them (`DrmCard.Scan`). Scale is the same on all.
+- Settings chooses the main monitor (`screen.order`), which is always at the left with the panel. The panel elsewhere,
+  or one above another, cannot be chosen. Scale is the same on all, and one monitor's resolution is remembered.
 - A laptop's own screen stays on with the lid closed.
 - The switcher and overview show on the main screen only, the overview without other screens' windows. The settings'
   resolution is the main screen's.

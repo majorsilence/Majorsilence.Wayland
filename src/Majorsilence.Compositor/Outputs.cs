@@ -71,6 +71,18 @@ namespace Majorsilence.Compositor
             Server.Flush ();
         }
 
+        /// <summary>Puts the screens in another order, from left to right. Windows go with the screen they are on.</summary>
+        public void Reorder (IReadOnlyList<Output> order)
+        {
+            if (order.SequenceEqual (_outputs) || order.Count != _outputs.Count || !order.All (_outputs.Contains))
+                return;
+
+            ChangeOutputs (() => {
+                _outputs.Clear ();
+                _outputs.AddRange (order);
+            });
+        }
+
         // Offers a screen to clients.
         private void Offer (Output output)
         {

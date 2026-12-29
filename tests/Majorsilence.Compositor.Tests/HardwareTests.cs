@@ -23,6 +23,14 @@ namespace Majorsilence.Compositor.Tests
             Assert.Equal (expected, string.Join (" ", DrmCard.Share (wanted)));
         }
 
+        [Theory]
+        [InlineData (null, "A B C")]
+        [InlineData ("C A", "C A B")]
+        // One that is not plugged in is passed over.
+        [InlineData ("D B", "B A C")]
+        public void ScreensLieInTheOrderChosen (string? order, string expected)
+            => Assert.Equal (expected, string.Join (" ", HardwareBackend.InOrder (["A", "B", "C"], s => s, order)));
+
         [Fact]
         public void ColourRampsAreFittedToAMonitorWithMoreSteps ()
         {

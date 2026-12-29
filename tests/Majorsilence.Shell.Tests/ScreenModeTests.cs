@@ -18,6 +18,8 @@ namespace Majorsilence.Shell.Tests
 
             public string Name => "eDP-1";
 
+            public IReadOnlyList<string> Screens => ["eDP-1", "DP-1", "DP-2"];
+
             public IReadOnlyList<DisplayMode> Modes => [Large, Small];
 
             public DisplayMode Mode => (DisplayMode) _mode;
@@ -81,9 +83,15 @@ namespace Majorsilence.Shell.Tests
                 Assert.Equal (Monitor.Small, monitor.Mode);
                 Assert.Equal ("eDP-1 1280x720@60", saved[^1].Preferences.Mode);
 
+                // The next one by name is put first, and the rest stay as they were.
+                Assert.Equal ("eDP-1", window.Devices["main-screen"].Text);
+                Press ("main-screen").PerformClick ();
+                Assert.Equal ("DP-1 eDP-1 DP-2", saved[^1].Preferences.Screens);
+
                 var file = Path.GetTempFileName ();
                 saved[^1].Save (file);
                 Assert.Equal ("eDP-1 1280x720@60", Settings.Load (file).Preferences.Mode);
+                Assert.Equal ("DP-1 eDP-1 DP-2", Settings.Load (file).Preferences.Screens);
                 File.Delete (file);
             } finally {
                 host.Do (_ => link.Dispose ());

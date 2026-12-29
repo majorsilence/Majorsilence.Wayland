@@ -141,6 +141,8 @@ namespace Majorsilence.Shell
                         settings = settings.With (p => p with { Scale = Math.Clamp (scale, Preferences.SmallestScale, Preferences.LargestScale) });
                     else if (name == "screen.mode" && value.Split (' ') is [_, var mode] && DisplayMode.Parse (mode) is not null)
                         settings = settings.With (p => p with { Mode = value });
+                    else if (name == "screen.order" && value.Length > 0)
+                        settings = settings.With (p => p with { Screens = value });
                     else if (name == "x11.sharp" && bool.TryParse (value, out var sharp))
                         settings = settings.With (p => p with { SharpX11 = sharp });
                     else if (name == "screen.blank-after" && Number (out var blank))
@@ -224,6 +226,8 @@ namespace Majorsilence.Shell
             Switch ("x11.sharp", Preferences.SharpX11);
             if (Preferences.Mode is { } monitor)
                 lines.Add ("screen.mode = " + monitor.ReplaceLineEndings (" "));
+            if (Preferences.Screens is { } order)
+                lines.Add ("screen.order = " + order.ReplaceLineEndings (" "));
             Chosen ("screen.blank-after", Preferences.BlankAfter);
             Chosen ("screen.lock-after", Preferences.LockAfter);
             Chosen ("power.suspend-on-battery", Preferences.SuspendOnBattery);
