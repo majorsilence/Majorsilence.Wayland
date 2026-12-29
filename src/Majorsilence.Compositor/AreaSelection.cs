@@ -21,7 +21,7 @@ namespace Majorsilence.Compositor
                 return;
 
             CloseAssist ();
-            _area = new Area (picture, taken);
+            _area = new Area (picture, OutputAt (Seat.PointerPosition), taken);
             Seat.CancelDrag ();
             Seat.Refresh ();
             Seat.ShowDrag ("crosshair");
@@ -48,8 +48,9 @@ namespace Majorsilence.Compositor
             if (_area is not { } area)
                 return;
 
-            var scale = (float) PrimaryOutput.Scale;
+            var scale = (float) area.Output.Scale;
             var chosen = area.Chosen;
+            chosen.Offset (-area.Output.Location.X, -area.Output.Location.Y);
             var pixels = SKRectI.Intersect (SKRectI.Round (new SKRect (chosen.Left * scale, chosen.Top * scale, chosen.Right * scale, chosen.Bottom * scale)),
                 SKRectI.Create (area.Picture.Width, area.Picture.Height));
             SKBitmap? part = null;
@@ -90,7 +91,7 @@ namespace Majorsilence.Compositor
             if (_area is not { } area)
                 return;
 
-            canvas.DrawImage (area.Image, SKRect.Create (PrimaryOutput.Width, PrimaryOutput.Height), SKSamplingOptions.Default);
+            canvas.DrawImage (area.Image, area.Output.Bounds, SKSamplingOptions.Default);
             var chosen = area.Chosen;
             canvas.Save ();
             if (!chosen.IsEmpty)
@@ -104,9 +105,12 @@ namespace Majorsilence.Compositor
             canvas.DrawRect (chosen, edge);
         }
 
-        private sealed class Area (SKBitmap picture, Action<SKBitmap> taken) : IDisposable
+        private sealed class Area (SKBitmap picture, Output output, Action<SKBitmap> taken) : IDisposable
         {
             public SKBitmap Picture { get; } = picture;
+
+            /// <summary>The screen it is of, the one the pointer was on.</summary>
+            public Output Output { get; } = output;
 
             public SKImage Image { get; } = SKImage.FromBitmap (picture);
 

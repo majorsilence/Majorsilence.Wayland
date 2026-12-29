@@ -12,6 +12,9 @@ namespace Majorsilence.Compositor
 
         DisplayMode Mode { get; }
 
+        /// <summary>This and any others, from left to right.</summary>
+        IReadOnlyList<string> Screens => [Name];
+
         /// <summary>False if the monitor has no such mode.</summary>
         bool Use (DisplayMode mode);
     }
@@ -37,7 +40,7 @@ namespace Majorsilence.Compositor
         }
 
         public ScreenState? ScreenState
-            => _screenModes is { } screen ? new ScreenState (screen.Name, screen.Modes, screen.Mode, _beforeTrial is not null) : null;
+            => _screenModes is { } screen ? new ScreenState (screen.Name, screen.Modes, screen.Mode, _beforeTrial is not null, screen.Screens) : null;
 
         /// <summary>Raised when <see cref="ScreenState"/> changes.</summary>
         public event Action? ScreenChanged;
@@ -67,8 +70,10 @@ namespace Majorsilence.Compositor
             ScreenChanged?.Invoke ();
         }
 
-        private void GiveUpMode ()
+        /// <summary>Undoes a mode that is being tried, if one is.</summary>
+        public void GiveUpMode ()
         {
+            _trial?.Stop ();
             if (_beforeTrial is not { } before)
                 return;
 

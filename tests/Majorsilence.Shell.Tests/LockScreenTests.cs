@@ -11,9 +11,10 @@ namespace Majorsilence.Shell.Tests
         private const uint Escape = 1, Backspace = 14, Q = 16, Enter = 28, A = 30, F4 = 62, Alt = 8;
 
         [Fact]
-        public void OnlyTheRightPasswordUnlocksTheScreen ()
+        public void EveryScreenIsLockedAndOnlyTheRightPasswordUnlocksThem ()
         {
             using var host = new CompositorHost (800, 600);
+            host.Do (compositor => compositor.AddOutput ("HEADLESS-2", 640, 480));
             using var backend = new WaylandPlatformBackend (host.ConnectWindows);
             Platform.Backend = backend;
             backend.Initialize ();
@@ -48,14 +49,21 @@ namespace Majorsilence.Shell.Tests
                 });
             }
 
+            // A screen without its lock screen is black.
+            bool Covered () => host.Invoke (() => host.Compositor.IsSecured && host.Compositor.Outputs.All (o => {
+                var picture = host.Compositor.PictureOf (o);
+                return picture.GetPixel (1, picture.Height - 2) != SkiaSharp.SKColors.Black;
+            }));
+
             bool IsLocked () => host.Invoke (() => host.Compositor.IsLocked);
 
             // The locker runs a loop of its own, so the test is driven from inside it.
-            var (watched, unlockedOn) = (false, 0);
+            var (watched, swapped, unlockedOn) = (false, false, 0);
             using var timer = new Majorsilence.Forms.Timer { Interval = 50 };
             timer.Tick += (_, _) => {
                 Assert.True (clock.Elapsed < TimeSpan.FromSeconds (15), $"Stuck at step {step}.");
-                screen ??= Majorsilence.Forms.Application.OpenForms.OfType<LockScreen> ().FirstOrDefault ();
+                // The first screen's, which is where the keyboard is.
+                screen ??= Majorsilence.Forms.Application.OpenForms.OfType<LockScreen> ().FirstOrDefault (s => s.ClientSize.Width == 800);
                 if (screen is null || !screen.Password.Focused)
                     return;
 
@@ -68,6 +76,17 @@ namespace Majorsilence.Shell.Tests
                     // The form thinks it has the keyboard before the compositor has so much as heard of it.
                     if (!host.Invoke (() => host.Compositor.IsLocked && host.Compositor.KeyboardTarget is not null))
                         return;
+                    if (!Covered ())
+                        return;
+                    if (!swapped) {
+                        // Another monitor in place of the second, while locked: it is covered too.
+                        swapped = true;
+                        host.Do (compositor => {
+                            compositor.RemoveOutput (compositor.Outputs[1]);
+                            compositor.AddOutput ("HEADLESS-3", 1024, 768);
+                        });
+                        return;
+                    }
 
                     // Ways a window is usually got rid of.
                     screen.Close ();

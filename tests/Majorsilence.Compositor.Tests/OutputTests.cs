@@ -134,6 +134,22 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheScreensCanChangePlacesWithTheirWindows ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            Show (system);
+            MoveTo (20, 10);
+
+            _host.Do (compositor => compositor.Reorder ([second, compositor.PrimaryOutput]));
+
+            Until (system, () => system.Outputs.Count == 2 && system.Outputs.Single (o => o.Name == "HEADLESS-1").Bounds.X == 200
+                && system.Outputs.Single (o => o.Name == "HEADLESS-2").Bounds.X == 0);
+            Assert.Equal (new SKPointI (220, 10), Place ());
+            Assert.Same (second, _host.Invoke (() => _host.Compositor.PrimaryOutput));
+        }
+
+        [Fact]
         public void TheNextScreenBecomesTheFirstWhenThatGoes ()
         {
             var first = _host.Invoke (() => _host.Compositor.PrimaryOutput);
@@ -150,6 +166,130 @@ namespace Majorsilence.Compositor.Tests
             Assert.Equal (new SKPointI (100, 70), Place ());
             Assert.Equal ((200, 150), _host.Invoke (() => (_host.Compositor.Picture.Width, _host.Compositor.Picture.Height)));
             Assert.Same (second, _host.Invoke (() => _host.Compositor.PrimaryOutput));
+        }
+
+        private static unsafe void Fill (Majorsilence.Wayland.Windowing.Window window, SKColor color) => window.Render += frame => {
+            for (var y = 0; y < frame.Height; y++)
+                new Span<uint> ((void*) (frame.Pixels + y * frame.Stride), frame.Width).Fill ((uint) color);
+        };
+
+        // Of the second screen, in its own pixels.
+        private SKColor Pixel (int x, int y) => _host.Invoke (() => _host.Compositor.PictureOf (_host.Compositor.Outputs[1]).GetPixel (x, y));
+
+        private static Window Red (WindowSystem system)
+        {
+            var window = system.CreateToplevel ();
+            window.Decorations = DecorationMode.None;
+            window.Size = new Size (100, 80);
+            Fill (window, SKColors.Red);
+            window.Show ();
+            return window;
+        }
+
+        [Fact]
+        public void EachScreenShowsItsOwnPartAtItsOwnScale ()
+        {
+            Second (scale: 2);
+            var system = _host.ConnectWindows ();
+            Red (system);
+            Until (system, () => _host.Pixel (0, 0) == SKColors.Red);
+            Assert.NotEqual (SKColors.Red, Pixel (0, 0));
+
+            // Half on each: 50 units on the second are 100 of its pixels.
+            MoveTo (350, 0);
+
+            Until (system, () => _host.Pixel (399, 0) == SKColors.Red && Pixel (99, 159) == SKColors.Red);
+            Assert.NotEqual (SKColors.Red, _host.Pixel (349, 0));
+            Assert.NotEqual (SKColors.Red, Pixel (101, 0));
+            Assert.NotEqual (SKColors.Red, Pixel (0, 161));
+        }
+
+        [Theory]
+        [InlineData (450, 100, 450, 100)]
+        // Off the bottom of the shorter one, and off the far side.
+        [InlineData (450, 290, 450, 149)]
+        [InlineData (900, 20, 599, 20)]
+        // Off everything, it stays on the screen it was on.
+        [InlineData (-5, -5, 400, 0)]
+        [InlineData (20, 290, 20, 290)]
+        public void ThePointerCrossesBetweenScreensAndStaysOnThem (double x, double y, double toX, double toY)
+        {
+            Second ();
+            _host.Do (compositor => compositor.Seat.PointerMoved (450, 100));
+
+            Assert.Equal ((toX, toY), _host.Invoke (() => _host.Compositor.Confine (x, y)));
+        }
+
+        [Fact]
+        public void APanelTakesRoomOnlyOnItsOwnScreen ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            var panel = system.CreateLayerSurface (Layer.Top, "panel");
+            panel.Anchor = Edges.Top | Edges.Left | Edges.Right;
+            panel.Size = new Size (1, 30);
+            panel.ExclusiveZone = 30;
+            Fill (panel, SKColors.Blue);
+            panel.Show ();
+
+            // It did not say, so the main one.
+            Until (system, () => _host.Pixel (399, 29) == SKColors.Blue);
+            Assert.NotEqual (SKColors.Blue, Pixel (0, 0));
+            Assert.Equal ((new SKRectI (0, 30, 400, 300), new SKRectI (400, 0, 600, 150)),
+                _host.Invoke (() => (_host.Compositor.WorkArea, second.WorkArea)));
+
+            // A window that fills the other screen leaves it be.
+            var window = Show (system);
+            MoveTo (420, 10);
+            window.Fullscreen ();
+            Until (system, () => window.Size == new Size (200, 150));
+            Assert.Equal (SKColors.Blue, _host.Pixel (399, 29));
+        }
+
+        [Fact]
+        public void NoScreenShowsTheSessionWhileItIsLocked ()
+        {
+            Second ();
+            var system = _host.ConnectWindows ();
+            Red (system);
+            Until (system, () => _host.Pixel (0, 0) == SKColors.Red);
+            MoveTo (350, 0);
+            Until (system, () => Pixel (0, 0) == SKColors.Red);
+
+            var session = system.LockSession ();
+            Majorsilence.Wayland.Windowing.LockSurface Cover (int screen, SKColor color)
+            {
+                var surface = session.CreateSurface (system.Outputs[screen]);
+                Fill (surface, color);
+                surface.Show ();
+                return surface;
+            }
+
+            // One not covered is black rather than left as it was.
+            Cover (0, SKColors.Lime);
+            Until (system, () => session.IsLocked && _host.Pixel (399, 0) == SKColors.Lime);
+            Assert.Equal (SKColors.Black, Pixel (0, 0));
+
+            var other = Cover (1, SKColors.Blue);
+            Until (system, () => Pixel (199, 149) == SKColors.Blue);
+            Assert.Equal ((new Size (200, 150), SKColors.Lime), (other.Size, _host.Pixel (399, 0)));
+
+            // The keyboard is where the pointer is.
+            _host.Do (compositor => compositor.Seat.PointerMoved (450, 50));
+            Until (system, () => other.HasFocus);
+
+            // One plugged in while locked shows nothing either until it is covered.
+            _host.Do (compositor => {
+                compositor.RemoveOutput (compositor.Outputs[1]);
+                compositor.AddOutput ("HEADLESS-3", 200, 150);
+            });
+            Assert.Equal (SKColors.Black, Pixel (0, 0));
+            Until (system, () => system.Outputs.Count == 2 && system.Outputs[1].Name == "HEADLESS-3");
+            Cover (1, SKColors.Yellow);
+            Until (system, () => Pixel (199, 149) == SKColors.Yellow);
+
+            session.Unlock ();
+            Until (system, () => _host.Pixel (399, 0) != SKColors.Lime && Pixel (199, 149) != SKColors.Yellow);
         }
 
         [Fact]

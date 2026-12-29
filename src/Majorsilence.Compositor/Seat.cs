@@ -836,7 +836,7 @@ namespace Majorsilence.Compositor
 
         private void DrawShape (SKCanvas canvas, string shape)
         {
-            var scale = (float) _compositor.PrimaryOutput.Scale;
+            var scale = (float) _compositor.Drawn.Scale;
             if (_compositor.Cursors.Find (shape, (int) MathF.Ceiling (CursorSize * scale)) is not { } picture) {
                 DrawArrow (canvas, (float) _x, (float) _y);
                 return;

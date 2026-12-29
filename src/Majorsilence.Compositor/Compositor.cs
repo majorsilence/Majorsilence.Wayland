@@ -25,9 +25,6 @@ namespace Majorsilence.Compositor
         private bool _frameScheduled;
         private int _placed;
 
-        // Made when first wanted: drawing on the GPU, that may be never.
-        private SKBitmap? _picture;
-        private bool _stale = true;
         private Wallpaper? _wallpaper;
 
         /// <param name="width">The output's width, in logical units.</param>
@@ -90,19 +87,22 @@ namespace Majorsilence.Compositor
         /// <summary>Puts preferences in force, where there is something that can.</summary>
         public Action<Majorsilence.Shell.Preferences>? Configure { get; set; }
 
-        /// <summary>Draws everything on the first screen larger or smaller on the same pixels.</summary>
+        /// <summary>Draws everything larger or smaller on the same pixels, on every screen.</summary>
         public void SetScale (double scale)
         {
-            if (scale == PrimaryOutput.Scale)
+            if (_outputs.All (o => o.Scale == scale))
                 return;
 
-            var pixels = PrimaryOutput.Pixels;
             var units = XUnits;
-            PrimaryOutput.Scale = scale;
+            foreach (var output in _outputs)
+                output.Scale = scale;
             foreach (var surface in _surfaces)
                 surface.TellScale ();
 
-            Resize ((int) Math.Round (pixels.Width / scale), (int) Math.Round (pixels.Height / scale), pixels);
+            ChangeOutputs (() => {
+                foreach (var output in _outputs)
+                    output.Resize ((int) Math.Round (output.Pixels.Width / scale), (int) Math.Round (output.Pixels.Height / scale), output.Pixels);
+            });
             RescaleX11 (units);
         }
 
@@ -129,18 +129,20 @@ namespace Majorsilence.Compositor
 
         public KeyBindings Bindings { get; }
 
-        /// <summary>What is on the output, as of the last frame. Replaced when the output changes size.</summary>
-        public SKBitmap Picture {
-            get {
-                // Drawn on the GPU, it is only fetched when somebody wants it.
-                _picture ??= NewPicture (PrimaryOutput.Pixels);
-                if (_stale) {
-                    _stale = false;
-                    Render (_picture, cursor: true);
-                }
+        /// <summary>What is on the first screen, as of the last frame. Replaced when the screen changes size.</summary>
+        public SKBitmap Picture => PictureOf (PrimaryOutput);
 
-                return _picture;
+        /// <summary>What is on a screen, as of the last frame. Replaced when the screen changes size.</summary>
+        public SKBitmap PictureOf (Output output)
+        {
+            // Drawn on the GPU, it is only fetched when somebody wants it.
+            var picture = output.TakePicture ();
+            if (output.Stale) {
+                output.Stale = false;
+                Render (output, picture, cursor: true);
             }
+
+            return picture;
         }
 
         /// <summary>Drawn under everything, if anything is. Disposed with the compositor.</summary>
@@ -334,13 +336,14 @@ namespace Majorsilence.Compositor
             _gpu?.Dispose ();
             Cursors.Dispose ();
             _wallpaper?.Dispose ();
-            _picture?.Dispose ();
+            foreach (var output in _outputs)
+                output.DropPicture ();
         }
 
         private static SKSizeI PixelsFor (int width, int height, double scale)
             => new (checked ((int) Math.Round (width * scale, MidpointRounding.AwayFromZero)), checked ((int) Math.Round (height * scale, MidpointRounding.AwayFromZero)));
 
-        private static SKBitmap NewPicture (SKSizeI pixels)
+        internal static SKBitmap NewPicture (SKSizeI pixels)
             => new (new SKImageInfo (pixels.Width, pixels.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
         private void BindCompositor (WlCompositor compositor)
@@ -406,19 +409,19 @@ namespace Majorsilence.Compositor
             };
         }
 
-        /// <summary>Draws the output into a bitmap of its size.</summary>
-        private void Render (SKBitmap target, bool cursor)
+        /// <summary>Draws a screen into a bitmap of its size.</summary>
+        private void Render (Output output, SKBitmap target, bool cursor)
         {
             if (Renderer is null) {
                 using var canvas = new SKCanvas (target);
-                Paint (canvas, cursor);
+                Paint (output, canvas, cursor);
                 return;
             }
 
             using var surface = Renderer.CreateSurface (target.Width, target.Height);
             surface?.Canvas.Clear ();
             if (surface is not null)
-                Paint (surface.Canvas, cursor);
+                Paint (output, surface.Canvas, cursor);
             if (surface is null || !surface.ReadPixels (target.Info, target.GetPixels (), target.RowBytes, 0, 0))
                 Console.Error.WriteLine ("The picture could not be read from the GPU.");
         }
@@ -439,9 +442,25 @@ namespace Majorsilence.Compositor
             ScheduleFrame ();
         }
 
-        /// <summary>Draws the output, at its scale.</summary>
-        public void Paint (SKCanvas canvas, bool cursor)
+        private Output? _drawn;
+
+        /// <summary>The screen being drawn, whose pixels what is drawn should fit.</summary>
+        public Output Drawn => _drawn ?? PrimaryOutput;
+
+        /// <summary>Draws a screen, at its scale.</summary>
+        public void Paint (Output output, SKCanvas canvas, bool cursor)
         {
+            _drawn = output;
+            try {
+                PaintDrawn (output, canvas, cursor);
+            } finally {
+                _drawn = null;
+            }
+        }
+
+        private void PaintDrawn (Output output, SKCanvas canvas, bool cursor)
+        {
+            var scale = (float) output.Scale;
             canvas.Save ();
             canvas.Clear (IsLocked ? SKColors.Black : new SKColor (0x33, 0x41, 0x55));
             if (IsBlanked) {
@@ -450,17 +469,19 @@ namespace Majorsilence.Compositor
                 return;
             }
 
-            // The point under the pointer stays where it is, so what is pointed at is what is clicked.
-            if (Zoom > 1 && Seat is not null) {
-                var (x, y) = Seat.Position;
-                var about = (float) ((Zoom - 1) * PrimaryOutput.Scale);
+            // The point under the pointer stays where it is, so what is pointed at is what is clicked. Other
+            // screens stay as they are.
+            if (Zoom > 1 && Seat is not null && OutputAt (Seat.PointerPosition) == output) {
+                var (x, y) = (Seat.Position.X - output.Location.X, Seat.Position.Y - output.Location.Y);
+                var about = (float) (Zoom - 1) * scale;
                 canvas.Translate (-(float) x * about, -(float) y * about);
                 canvas.Scale ((float) Zoom);
             }
 
             if (!IsLocked)
-                _wallpaper?.Draw (canvas, PrimaryOutput.Pixels, PrimaryOutput.Scale, keep: Renderer is null);
-            canvas.Scale ((float) PrimaryOutput.Scale);
+                _wallpaper?.Draw (canvas, output.Pixels, output.Scale, keep: Renderer is null);
+            canvas.Scale (scale);
+            canvas.Translate (-output.Location.X, -output.Location.Y);
             foreach (var item in Scene ())
                 item.Draw (canvas);
             if (!IsLocked) {
@@ -480,9 +501,11 @@ namespace Majorsilence.Compositor
             foreach (var surface in _surfaces)
                 surface.FollowOutputs ();
             ShownAtOnce ();
-            _stale = true;
-            if (Renderer is null)
-                _ = Picture;
+            foreach (var output in _outputs) {
+                output.Stale = true;
+                if (Renderer is null)
+                    _ = PictureOf (output);
+            }
 
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;

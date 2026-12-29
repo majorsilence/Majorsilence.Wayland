@@ -1,5 +1,6 @@
 using Majorsilence.Forms;
 using Majorsilence.Forms.Wayland;
+using Majorsilence.Wayland.Windowing;
 
 namespace Majorsilence.Shell
 {
@@ -10,29 +11,54 @@ namespace Majorsilence.Shell
         public static bool Run (Func<string, Task<bool>> check)
         {
             var session = WaylandApplication.LockSession ();
+            var screens = new List<LockScreen> ();
+            // Any one that will not close keeps them all.
+            void Leave ()
+            {
+                foreach (var screen in screens)
+                    screen.Released = true;
+                Application.Exit ();
+            }
+
             var refused = false;
             session.Finished += () => {
                 refused = true;
-                Application.Exit ();
+                Leave ();
             };
 
-            var screens = new List<LockScreen> ();
-            foreach (var output in WaylandApplication.Outputs) {
+            var covered = new HashSet<Output> ();
+            LockScreen Cover (Output output)
+            {
                 var screen = new LockScreen (check, WaylandApplication.KeyLabel);
                 WaylandApplication.ShowAsLock (screen, session, output);
-                screen.Unlocked += () => {
-                    // Unlocking any one of them lets them all close.
-                    Application.Exit ();
-                };
+                // Unlocking any one of them lets them all close.
+                screen.Unlocked += Leave;
                 screens.Add (screen);
+                covered.Add (output);
+                return screen;
             }
 
+            foreach (var output in WaylandApplication.Outputs)
+                Cover (output);
             if (screens.Count == 0)
                 return false;
 
-            foreach (var screen in screens.Skip (1))
+            // One plugged in, or woken, while locked is black until it is covered too.
+            void CoverNew ()
+            {
+                covered.IntersectWith (WaylandApplication.Outputs);
+                foreach (var output in WaylandApplication.Outputs.Where (o => !covered.Contains (o)).ToArray ())
+                    Cover (output).Show ();
+            }
+
+            foreach (var screen in screens.Skip (1).ToArray ())
                 screen.Show ();
-            Application.Run (screens[0]);
+            WaylandApplication.OutputsChanged += CoverNew;
+            try {
+                Application.Run (screens[0]);
+            } finally {
+                WaylandApplication.OutputsChanged -= CoverNew;
+            }
 
             if (refused || !screens.Exists (s => s.Accepted))
                 return false;

@@ -66,8 +66,8 @@ namespace Majorsilence.Shell
                 Password.Focus ();
             };
             KeyDown += OnKey;
-            // Nothing closes a lock screen but the right password.
-            FormClosing += (_, e) => e.Cancel = !Accepted;
+            // Nothing closes a lock screen but the right password, on this monitor or another.
+            FormClosing += (_, e) => e.Cancel = !Accepted && !Released;
         }
 
         public TextBox Password { get; }
@@ -82,6 +82,9 @@ namespace Majorsilence.Shell
 
         /// <summary>True once the right password has been given.</summary>
         public bool Accepted { get; private set; }
+
+        /// <summary>It is no longer needed: the password was given on another monitor, or there is no lock after all.</summary>
+        public bool Released { get; set; }
 
         /// <summary>The right password has been given.</summary>
         public event Action? Unlocked;

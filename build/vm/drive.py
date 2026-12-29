@@ -162,9 +162,16 @@ if mode == "logind":
         # Typing reaches the terminal again only if the screen really was unlocked.
         type_command(f"{name}-ok")
 
+    # Every monitor is covered, also one that goes and comes back meanwhile. (A file of one colour is tiny.)
+    text("echo > /tmp/replug")
+    tap("ret")
     text("loginctl lock-session")
     tap("ret")
-    time.sleep(4)
+    wait_for("replugged")
+    time.sleep(2)
+    picture("locked-2.png", head=1)
+    if os.path.getsize(os.path.join(out, "locked-2.png")) < 10000:
+        sys.exit("the second monitor has no lock screen")
     lock_and_unlock("locked")
 
     quit_compositor()
@@ -220,21 +227,36 @@ else:
     picture("closed.png")
     type_command("first-terminal-ok")
 
-    # A second monitor is left alone while the first stays; when that goes, the second takes over.
+    # A second monitor is shown on as well, to the right of the first, and windows can be dragged over to it.
+    first, second = "Virtual-1 at 1280x800", "Virtual-2 at 1024x768"
     connector(2, "on")
+    wait_for(f"Now showing on {first} and {second}")
+    picture("both-1.png")
+    picture("both-2.png", head=1)
+    # By the middle of its title bar, wherever the resizing above left it.
+    point(400, 112)
+    button(True)
+    for _ in range(10):
+        events({"type": "rel", "data": {"axis": "x", "value": 100}})
+    button(False)
+    picture("dragged-1.png")
+    picture("dragged-2.png", head=1)
+    type_command("across-ok")
+    # When the first goes, everything is on the second; when it is back, so is it.
     connector(1, "off")
-    wait_for("Now showing on Virtual-2 at 1024x768")
+    wait_for(f"Now showing on {second}")
     picture("second.png", head=1)
     type_command("second-ok")
     print("second monitor:", size("second.png"))
     connector(1, "on")
+    wait_for(f"Now showing on {first} and {second}", count=2)
     connector(2, "off")
-    wait_for("Now showing on Virtual-1 at 1280x800")
+    wait_for(f"Now showing on {first}\n")
     picture("first-again.png")
     type_command("first-ok")
     print("first monitor:", size("first-again.png"))
     if size("first-again.png") != (1280, 800) or size("second.png") != (1024, 768):
-        sys.exit("the screen did not follow the monitor")
+        sys.exit("the screens did not follow the monitors")
     # Nothing is let go: the machine is off as soon as the compositor is.
     quit_compositor()
 

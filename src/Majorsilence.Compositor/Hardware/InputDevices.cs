@@ -9,7 +9,7 @@ namespace Majorsilence.Compositor.Hardware
         private readonly Seat _seat;
         private readonly Keyboard _keyboard;
         private InputSettings _settings;
-        private int _width, _height;
+        private readonly Compositor _compositor;
         private GCHandle _session;
         private readonly LibInput.Interface* _callbacks;
         private nint _udev;
@@ -20,16 +20,16 @@ namespace Majorsilence.Compositor.Hardware
         /// <param name="session">Opens the devices.</param>
         /// <param name="seat">Hears of the pointer.</param>
         /// <param name="keyboard">Hears of the keys.</param>
-        /// <param name="width">The output's width in logical units, which the pointer stays within.</param>
-        /// <param name="height">The same for its height.</param>
+        /// <param name="compositor">Whose screens the pointer stays on.</param>
         /// <param name="settings">How touchpads and pointers are to behave.</param>
-        public InputDevices (ISession session, Seat seat, Keyboard keyboard, int width, int height, InputSettings? settings = null)
+        public InputDevices (ISession session, Seat seat, Keyboard keyboard, Compositor compositor, InputSettings? settings = null)
         {
             _settings = settings ?? new InputSettings ();
             _seat = seat;
             _keyboard = keyboard;
-            (_width, _height) = (width, height);
-            (_x, _y) = (width / 2, height / 2);
+            _compositor = compositor;
+            var main = compositor.PrimaryOutput.Bounds;
+            (_x, _y) = (main.MidX, main.MidY);
             _session = GCHandle.Alloc (session);
             _callbacks = (LibInput.Interface*) NativeMemory.Alloc ((nuint) sizeof (LibInput.Interface));
             _callbacks->Open = &OpenRestricted;
@@ -74,12 +74,8 @@ namespace Majorsilence.Compositor.Hardware
             Resume ();
         }
 
-        /// <summary>The output has another size: the pointer is kept within it.</summary>
-        public void Resize (int width, int height)
-        {
-            (_width, _height) = (width, height);
-            MoveTo (_x, _y);
-        }
+        /// <summary>The screens have changed: the pointer is kept on them.</summary>
+        public void ScreensChanged () => MoveTo (_x, _y);
 
         /// <summary>Lets go of every device. Keys and buttons that were held are released.</summary>
         public void Suspend ()
@@ -124,13 +120,14 @@ namespace Majorsilence.Compositor.Hardware
                     if (LibInput.libinput_device_has_capability (LibInput.libinput_event_get_device (input), LibInput.CapabilityTouch) != 0)
                         _seat.HasTouch = --_touchScreens > 0;
                     break;
-                // A screen is taken to be this output's, the only one there is.
+                // One is taken to be the main screen's.
                 case LibInput.TouchDown:
                 case LibInput.TouchMotion: {
                     var touch = LibInput.libinput_event_get_touch_event (input);
                     var slot = LibInput.libinput_event_touch_get_seat_slot (touch);
-                    var x = LibInput.libinput_event_touch_get_x_transformed (touch, (uint) _width);
-                    var y = LibInput.libinput_event_touch_get_y_transformed (touch, (uint) _height);
+                    var screen = _compositor.PrimaryOutput.Bounds;
+                    var x = screen.Left + LibInput.libinput_event_touch_get_x_transformed (touch, (uint) screen.Width);
+                    var y = screen.Top + LibInput.libinput_event_touch_get_y_transformed (touch, (uint) screen.Height);
                     if (type == LibInput.TouchDown)
                         _seat.TouchDown (slot, x, y);
                     else
@@ -162,8 +159,9 @@ namespace Majorsilence.Compositor.Hardware
                 }
                 case LibInput.PointerMotionAbsolute: {
                     var motion = LibInput.libinput_event_get_pointer_event (input);
-                    MoveTo (LibInput.libinput_event_pointer_get_absolute_x_transformed (motion, (uint) _width),
-                        LibInput.libinput_event_pointer_get_absolute_y_transformed (motion, (uint) _height));
+                    var screen = _compositor.PrimaryOutput.Bounds;
+                    MoveTo (screen.Left + LibInput.libinput_event_pointer_get_absolute_x_transformed (motion, (uint) screen.Width),
+                        screen.Top + LibInput.libinput_event_pointer_get_absolute_y_transformed (motion, (uint) screen.Height));
                     break;
                 }
                 case LibInput.PointerButton: {
@@ -232,8 +230,7 @@ namespace Majorsilence.Compositor.Hardware
 
         private void MoveTo (double x, double y)
         {
-            _x = Math.Clamp (x, 0, _width - 1);
-            _y = Math.Clamp (y, 0, _height - 1);
+            (_x, _y) = _compositor.Confine (x, y);
             _seat.PointerMoved (_x, _y);
             // Held or walled in, it may not have gone there.
             (_x, _y) = _seat.Position;

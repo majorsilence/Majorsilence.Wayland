@@ -71,6 +71,12 @@ namespace Majorsilence.Compositor
 
         public List<Popup> Children { get; } = new ();
 
+        /// <summary>The screen it was asked for on; null leaves it to us.</summary>
+        public Output? Asked { get; init; }
+
+        /// <summary>The screen it is on.</summary>
+        public Output Output => Asked ?? _compositor.PrimaryOutput;
+
         /// <summary>What the client called it, such as "panel".</summary>
         public string Name { get; init; } = string.Empty;
 
@@ -93,8 +99,21 @@ namespace Majorsilence.Compositor
                 _compositor.ScheduleFrame ();
         }
 
+        /// <summary>The screen it was for has gone: it is taken down, and the client told.</summary>
+        public void Close ()
+        {
+            _closed = true;
+            Unmap ();
+            _resource.Closed ();
+        }
+
+        private bool _closed;
+
         public void Committed (bool attached)
         {
+            if (_closed)
+                return;
+
             var changed = !_pending.Equals (Current);
             _committed = true;
             Current = _pending;

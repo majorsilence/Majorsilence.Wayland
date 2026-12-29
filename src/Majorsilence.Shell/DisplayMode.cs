@@ -19,10 +19,11 @@ namespace Majorsilence.Shell
         }
     }
 
-    /// <summary>The monitor in use and how it can be driven.</summary>
+    /// <summary>The main monitor and how it can be driven.</summary>
     /// <param name="Name">The connector, such as eDP-1.</param>
     /// <param name="Modes">The largest first.</param>
     /// <param name="Mode">The one in use.</param>
     /// <param name="Trying">The one in use is to be undone unless it is kept.</param>
-    internal sealed record ScreenState (string Name, IReadOnlyList<DisplayMode> Modes, DisplayMode Mode, bool Trying);
+    /// <param name="Screens">Every monitor from left to right, the main one first.</param>
+    internal sealed record ScreenState (string Name, IReadOnlyList<DisplayMode> Modes, DisplayMode Mode, bool Trying, IReadOnlyList<string> Screens);
 }

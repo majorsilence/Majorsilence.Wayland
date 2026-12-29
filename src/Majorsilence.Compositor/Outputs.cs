@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace Majorsilence.Compositor
 {
-    // The screens, side by side from left to right in the order they came. Only the first is drawn so far.
+    // The screens, side by side from left to right.
     internal sealed partial class Compositor
     {
         private readonly List<Output> _outputs = new ();
@@ -11,22 +11,33 @@ namespace Majorsilence.Compositor
         public IReadOnlyList<Output> Outputs => _outputs;
 
         /// <summary>
-        /// The screen for what is not yet placed by screen: panels, the lock screen, the overlays, the picture
-        /// and what captures it.
+        /// The main screen, at the left: where panels are, unless they say, and the overlays.
         /// </summary>
         public Output PrimaryOutput => _outputs[0];
 
         /// <summary>The screen a point is on, or the nearest to one that is on none.</summary>
         public Output OutputAt (SKPointI point) => _outputs[Nearest (_outputs.Select (o => o.Bounds).ToList (), point)];
 
-        /// <summary>Another screen, to the right of the others.</summary>
+        /// <summary>
+        /// Where the pointer ends up when sent to a point: there, if that is on a screen, and otherwise at the edge
+        /// of the one it is on.
+        /// </summary>
+        public (double X, double Y) Confine (double x, double y)
+        {
+            var bounds = (_outputs.Find (o => x >= o.Bounds.Left && x < o.Bounds.Right && y >= o.Bounds.Top && y < o.Bounds.Bottom)
+                ?? OutputAt (Seat.PointerPosition)).Bounds;
+            return (Math.Clamp (x, bounds.Left, bounds.Right - 1), Math.Clamp (y, bounds.Top, bounds.Bottom - 1));
+        }
+
+        /// <summary>Another screen.</summary>
         /// <param name="name">The connector's name.</param>
         /// <param name="width">Its width, in logical units.</param>
         /// <param name="height">Its height, in logical units.</param>
         /// <param name="scale">Pixels to a logical unit.</param>
         /// <param name="refresh">Frames a second.</param>
         /// <param name="pixels">The monitor's mode, where there is one.</param>
-        public Output AddOutput (string name, int width, int height, double scale = 1, int refresh = 60, SKSizeI? pixels = null)
+        /// <param name="at">How many of the others it is to the right of; by default all.</param>
+        public Output AddOutput (string name, int width, int height, double scale = 1, int refresh = 60, SKSizeI? pixels = null, int? at = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero (height);
@@ -34,7 +45,7 @@ namespace Majorsilence.Compositor
             var output = new Output (width, height, scale, pixels ?? PixelsFor (width, height, scale));
             output.Describe (name, refresh);
             // In its place before anyone hears of it.
-            ChangeOutputs (() => _outputs.Add (output));
+            ChangeOutputs (() => _outputs.Insert (at ?? _outputs.Count, output));
             Offer (output);
             Server.Flush ();
             return output;
@@ -49,9 +60,27 @@ namespace Majorsilence.Compositor
                 throw new InvalidOperationException ("There must be a screen.");
 
             ChangeOutputs (() => _outputs.Remove (output));
+            output.DropPicture ();
+            // What was on its way there will not be seen.
+            foreach (var feedback in output.InFlight)
+                if (!feedback.IsDestroyed && !feedback.Client.IsDisconnected)
+                    feedback.Discarded ();
+            output.InFlight.Clear ();
             // After what was on it has left, which is said with the objects clients have for it.
             output.Global?.Remove ();
             Server.Flush ();
+        }
+
+        /// <summary>Puts the screens in another order, from left to right. Windows go with the screen they are on.</summary>
+        public void Reorder (IReadOnlyList<Output> order)
+        {
+            if (order.SequenceEqual (_outputs) || order.Count != _outputs.Count || !order.All (_outputs.Contains))
+                return;
+
+            ChangeOutputs (() => {
+                _outputs.Clear ();
+                _outputs.AddRange (order);
+            });
         }
 
         // Offers a screen to clients.
@@ -66,15 +95,19 @@ namespace Majorsilence.Compositor
             });
         }
 
+        /// <summary>The screen a client's object stands for; null if that has gone.</summary>
+        public Output? Find (WlOutput? resource) => resource is null ? null : _outputs.Find (o => o.Owns (resource));
+
         // One for a screen that has since gone is left without a word, as the protocol has it.
         private void BindExtendedOutputs (ZxdgOutputManagerV1 manager)
-            => manager.GetXdgOutput += (extended, resource) => _outputs.Find (o => o.Owns (resource))?.Extend (extended, resource);
+            => manager.GetXdgOutput += (extended, resource) => Find (resource)?.Extend (extended, resource);
 
         // Makes a change to the screens, and brings everything on them along: a window keeps its place on its screen,
         // wherever that now is.
         private void ChangeOutputs (Action change)
         {
-            var (first, size, pixels, units) = (PrimaryOutput, PrimaryOutput.Bounds.Size, PrimaryOutput.Pixels, XUnits);
+            var units = XUnits;
+            var sizes = _outputs.ToDictionary (o => o, o => (o.Bounds.Size, o.Pixels));
             // With those not shown yet, whose place is already chosen.
             var windows = AllToplevels.Union (_windows.Values).Select (w => (Window: w, w.Home, Was: w.Home.Location)).ToList ();
             change ();
@@ -83,9 +116,6 @@ namespace Majorsilence.Compositor
             foreach (var output in _outputs) {
                 output.MoveTo (new SKPointI (x, 0));
                 x += output.Width;
-                // Panels are on the first, whose room Arrange works out.
-                if (output != PrimaryOutput)
-                    output.WorkArea = output.Bounds;
             }
 
             foreach (var (window, home, was) in windows) {
@@ -93,13 +123,17 @@ namespace Majorsilence.Compositor
                 window.MoveWith (now, now.Location - was);
             }
 
-            if (PrimaryOutput != first || PrimaryOutput.Bounds.Size != size || PrimaryOutput.Pixels != pixels) {
-                _picture?.Dispose ();
-                (_picture, _stale) = (null, true);
-                foreach (var surface in _lock?.Surfaces ?? [])
+            foreach (var surface in _lock?.Surfaces.ToArray () ?? []) {
+                if (!_outputs.Contains (surface.Output))
+                    surface.Gone ();
+                else if ((surface.Output.Bounds.Size, surface.Output.Pixels) != sizes[surface.Output])
                     surface.Configure ();
             }
 
+            foreach (var layer in _layers.Where (l => !_outputs.Contains (l.Output)).ToArray ())
+                layer.Close ();
+
+            _wallpaper?.KeepOnly (_outputs.Select (o => (o.Pixels, o.Scale)));
             Arrange ();
             // Menus were placed for the screens as they were; windows are brought back within reach.
             DismissPopups ();

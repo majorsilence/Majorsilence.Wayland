@@ -19,6 +19,32 @@ namespace Majorsilence.Compositor
         /// <summary>Where its top left corner lies among the screens.</summary>
         public SKPointI Location { get; private set; }
 
+        /// <summary>What is on it, as of the last frame; made when first wanted. Drawing on the GPU, that may be never.</summary>
+        public SKBitmap? Picture { get; private set; }
+
+        /// <summary>There is something newer to show than <see cref="Picture"/>.</summary>
+        public bool Stale { get; set; } = true;
+
+        /// <summary>Who is waiting to hear that what was sent to this screen is on it.</summary>
+        public List<WpPresentationFeedback> InFlight { get; } = new ();
+
+        /// <summary>A picture to draw on, of its size in pixels.</summary>
+        public SKBitmap TakePicture ()
+        {
+            if (Picture is null || Picture.Width != _pixels.Width || Picture.Height != _pixels.Height) {
+                Picture?.Dispose ();
+                (Picture, Stale) = (Compositor.NewPicture (_pixels), true);
+            }
+
+            return Picture;
+        }
+
+        public void DropPicture ()
+        {
+            Picture?.Dispose ();
+            (Picture, Stale) = (null, true);
+        }
+
         /// <summary>What offers it to clients, once it is offered.</summary>
         public WaylandGlobal? Global { get; set; }
 
@@ -125,7 +151,8 @@ namespace Majorsilence.Compositor
 
         private void SendLogical (ZxdgOutputV1 extended)
         {
-            extended.LogicalPosition (Location.X, Location.Y);
+            var units = InPixels (extended.Client) ? Scale : 1;
+            extended.LogicalPosition ((int) Math.Round (Location.X * units), (int) Math.Round (Location.Y * units));
             if (InPixels (extended.Client))
                 extended.LogicalSize (_pixels.Width, _pixels.Height);
             else

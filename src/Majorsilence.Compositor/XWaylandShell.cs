@@ -58,7 +58,8 @@ namespace Majorsilence.Compositor
 
                 var before = XUnits;
                 _sharpX11 = value;
-                PrimaryOutput.Resize (PrimaryOutput.Width, PrimaryOutput.Height, PrimaryOutput.Pixels);
+                foreach (var output in _outputs)
+                    output.Resize (output.Width, output.Height, output.Pixels);
                 RescaleX11 (before);
             }
         }
@@ -66,8 +67,11 @@ namespace Majorsilence.Compositor
         /// <summary>How many of the X server's units make one logical one.</summary>
         public double XUnits => _sharpX11 ? PrimaryOutput.Scale : 1;
 
-        /// <summary>The X server's screen: in pixels if X11 programs are sharp, else in logical units.</summary>
-        public SKSizeI XScreen => XUnits == 1 ? new SKSizeI (PrimaryOutput.Width, PrimaryOutput.Height) : PrimaryOutput.Pixels;
+        /// <summary>A screen's size for the X server: in pixels if X11 programs are sharp, else in logical units.</summary>
+        public SKSizeI XSizeOf (Output output) => XUnits == 1 ? new SKSizeI (output.Width, output.Height) : output.Pixels;
+
+        /// <summary>The size of all the screens together, for the X server.</summary>
+        public SKSizeI XDesktop => new (ToX (_outputs.Max (o => o.Bounds.Right)), ToX (_outputs.Max (o => o.Bounds.Bottom)));
 
         public int ToX (double logical) => (int) Math.Round (logical * XUnits, MidpointRounding.AwayFromZero);
 

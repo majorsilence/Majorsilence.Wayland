@@ -243,7 +243,7 @@ namespace Majorsilence.Compositor.XWayland
 
             _covered = value;
             if (value) {
-                _x.Configure (_cover, 1 | 2 | 4 | 8 | 64, [0, 0, (uint) _compositor.XScreen.Width, (uint) _compositor.XScreen.Height, 0]);
+                _x.Configure (_cover, 1 | 2 | 4 | 8 | 64, [0, 0, (uint) _compositor.XDesktop.Width, (uint) _compositor.XDesktop.Height, 0]);
                 _x.Map (_cover);
             } else {
                 _x.Unmap (_cover);

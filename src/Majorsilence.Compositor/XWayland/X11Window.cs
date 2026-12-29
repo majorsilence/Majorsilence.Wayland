@@ -14,12 +14,12 @@ namespace Majorsilence.Compositor.XWayland
         {
             _x = x;
             // What the program set before the window was shown.
+            // Where it asked to be, if it asked for anywhere in particular, which says what screen it might fill.
+            if (x.Box.Left > 0 || x.Box.Top > 0)
+                MoveTo (Logical (x.Box.Location));
             _filled = !fullscreen && Covers (x.Box);
             _fullscreen = fullscreen || _filled;
             _maximized = maximized;
-            // Where it asked to be, if it asked for anywhere in particular.
-            if (x.Box.Left > 0 || x.Box.Top > 0)
-                MoveTo (Logical (x.Box.Location));
             Refresh ();
         }
 
@@ -95,7 +95,7 @@ namespace Majorsilence.Compositor.XWayland
 
         // How games, under Wine above all, go full screen without a word: no frame, and the screen's size.
         private bool Covers (SKRectI box)
-            => !_x.WantsFrame && box.Width >= _compositor.XScreen.Width && box.Height >= _compositor.XScreen.Height;
+            => !_x.WantsFrame && box.Width >= _compositor.XSizeOf (Home).Width && box.Height >= _compositor.XSizeOf (Home).Height;
 
         protected override void ConfigureRole ()
         {
@@ -145,7 +145,7 @@ namespace Majorsilence.Compositor.XWayland
         // pixel as the program has it, or it would be asked to resize by the rounding.
         private SKRectI Units (SKPointI position, SKSizeI size)
         {
-            var units = IsFullscreen ? _compositor.XScreen
+            var units = IsFullscreen ? _compositor.XSizeOf (Home)
                 : size == Logical (_x.Box.Size) ? _x.Box.Size
                 : new SKSizeI (_compositor.ToX (size.Width), _compositor.ToX (size.Height));
             return SKRectI.Create (_compositor.ToX (position.X), _compositor.ToX (position.Y), units.Width, units.Height);
