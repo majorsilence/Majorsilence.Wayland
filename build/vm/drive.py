@@ -242,6 +242,12 @@ else:
     picture("dragged-1.png")
     picture("dragged-2.png", head=1)
     type_command("across-ok")
+    # The overview comes up where the pointer is, and leaves the keyboard as it was.
+    tap("w", "meta_l")
+    picture("overview-1.png")
+    picture("overview-2.png", head=1)
+    tap("esc")
+    type_command("overview-ok")
     # When the first goes, everything is on the second; when it is back, so is it.
     connector(1, "off")
     wait_for(f"Now showing on {second}")

@@ -293,6 +293,71 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void TheSwitcherAndOverviewComeUpWhereThePointerIs ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            Show (system);
+            MoveTo (20, 10);
+
+            _host.Do (compositor => {
+                compositor.Seat.PointerMoved (500, 75);
+                compositor.StepSwitcher (1);
+                var card = compositor.Switcher!.Card (0);
+                Assert.True (second.Bounds.Contains (card), $"The card is at {card}.");
+                // They stay where they came up.
+                compositor.Seat.PointerMoved (10, 10);
+                Assert.Equal (card, compositor.Switcher!.Card (0));
+                compositor.CloseSwitcher ();
+
+                compositor.ToggleOverview ();
+                Assert.True (compositor.Outputs[0].Bounds.Contains (SKRectI.Round (compositor.Overview!.Screen (0))));
+                compositor.CloseOverview ();
+                compositor.Seat.PointerMoved (500, 75);
+                compositor.ToggleOverview ();
+                Assert.True (second.Bounds.Contains (SKRectI.Round (compositor.Overview!.Screen (0))));
+
+                // They do not outlast the screen they are on.
+                compositor.RemoveOutput (second);
+                Assert.Null (compositor.Overview);
+            });
+        }
+
+        [Fact]
+        public void AWindowIsDraggedToAnotherScreenInTheOverview ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            var window = Show (system);
+            MoveTo (20, 10);
+
+            void Drag (int workspace, Output to) => _host.Do (compositor => {
+                compositor.Seat.PointerMoved (30, 200);
+                compositor.ToggleOverview ();
+                var overview = compositor.Overview!;
+                var held = compositor.AllToplevels.Single ();
+                var (from, onto) = (overview.Small (compositor.WindowsOn (0).Contains (held) ? 0 : 1, held), overview.Small (workspace, to));
+                compositor.Seat.PointerMoved (from.MidX, from.MidY);
+                compositor.Seat.PointerButton (0x110, true);
+                compositor.Seat.PointerMoved (onto.MidX, onto.MidY);
+                compositor.Seat.PointerButton (0x110, false);
+                compositor.CloseOverview ();
+            });
+
+            Drag (0, second);
+            Until (system, () => On () == "400");
+            Assert.Equal (new SKPointI (420, 10), Place ());
+
+            // To another workspace and the other screen at once, which it fills if it filled this one.
+            window.Maximize ();
+            Until (system, () => window.Size == new Size (200, 150));
+            Drag (1, _host.Compositor.PrimaryOutput);
+            Until (system, () => window.Size == new Size (400, 300));
+            Assert.Equal (new SKPointI (0, 0), Place ());
+            Assert.Single (_host.Invoke (() => _host.Compositor.WindowsOn (1).ToArray ()));
+        }
+
+        [Fact]
         public void TheLastScreenCannotBeTakenAway ()
             => _host.Do (compositor => Assert.Throws<InvalidOperationException> (() => compositor.RemoveOutput (compositor.PrimaryOutput)));
 
