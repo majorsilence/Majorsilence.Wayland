@@ -58,7 +58,7 @@ namespace Majorsilence.Compositor
 
         public event Action? ScreenChanged;
 
-        public void TryMode (DisplayMode mode) => Ask (() => _compositor.TryMode (mode));
+        public void TryMode (string monitor, DisplayMode mode) => Ask (() => _compositor.TryMode (monitor, mode));
 
         public void KeepMode () => Ask (_compositor.KeepMode);
 

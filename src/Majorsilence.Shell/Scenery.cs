@@ -17,8 +17,7 @@ namespace Majorsilence.Shell
         protected override void OnPaint (PaintEventArgs e)
         {
             base.OnPaint (e);
-            // Painting is in the screen's own pixels, however the screen is scaled.
-            var (width, height) = (ScaledWidth, ScaledHeight);
+            var (width, height) = (Width, Height);
             if (width <= 0 || height <= 0)
                 return;
 
@@ -31,7 +30,7 @@ namespace Majorsilence.Shell
             var step = Math.Max (width, height) * 0.085f;
             for (var i = 1; i <= Rings; i++) {
                 // Fainter the further it has come.
-                using var pen = new Pen (Color.FromArgb (58 - i * 5, Palette.Current.Mark), 1.5f * (float)Scaling);
+                using var pen = new Pen (Color.FromArgb (58 - i * 5, Palette.Current.Mark), 1.5f);
                 graphics.DrawEllipse (pen, x - i * step, y - i * step, 2 * i * step, 2 * i * step);
             }
         }

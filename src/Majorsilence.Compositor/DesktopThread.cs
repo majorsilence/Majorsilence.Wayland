@@ -16,7 +16,7 @@ namespace Majorsilence.Compositor
         {
             _thread = new Thread (() => {
                 try {
-                    DesktopSession.Run (display, null, null, terminal, "--lock", windows,
+                    DesktopSession.Run (display, null, null, terminal, power ? ["--lock", "--hardware"] : ["--lock"], windows,
                         windows is null ? null : windows.LogOut, power,
                         // The compositor draws that itself.
                         wallpaper: false, xDisplay: xDisplay);

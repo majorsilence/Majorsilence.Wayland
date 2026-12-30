@@ -67,8 +67,6 @@ namespace Majorsilence.Shell
             base.OnPaint (e);
             var graphics = e.Graphics;
             var state = graphics.Save ();
-            // Painting is in the screen's own pixels; this draws in the desktop's.
-            graphics.ScaleTransform ((float) Scaling, (float) Scaling);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
             var at = Knob / 2f + (Width - Knob) * _value / 100f;

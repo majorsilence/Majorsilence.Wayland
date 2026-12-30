@@ -16,6 +16,8 @@ namespace Majorsilence.Compositor
         private const uint FirstButton = 0x110;
         private const int CursorSize = 24;
         private const double DragThreshold = 8;
+        // Two clicks further apart than this, in milliseconds, are not a double click.
+        private const uint DoubleClickTime = 500;
         // What libinput reports for one notch of a wheel.
         private const double NotchDistance = 15;
 
@@ -50,6 +52,9 @@ namespace Majorsilence.Compositor
         private uint _releaseSerial;
         // The frame button pressed, which acts if let go in the same place.
         private (Toplevel Window, FramePart Part)? _framePress;
+        // A title bar being pressed, for the second time in a row or not, and the last one clicked.
+        private (Toplevel Window, uint Time, bool Again)? _titlePress;
+        private (Toplevel Window, uint Time, double X, double Y)? _titleClick;
         private Surface? _cursor;
         // True once the client under the pointer has said what it looks like, be it nothing at all.
         private bool _cursorSet;
@@ -219,9 +224,15 @@ namespace Majorsilence.Compositor
             if (_drag is { } dragged) {
                 if (_heldButtons.Count == 0) {
                     var zone = dragged.Edges == XdgToplevelResizeEdge.None && Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None;
+                    var title = Dragged ? null : _titlePress;
+                    (_titlePress, _titleClick) = (null, null);
                     EndDrag ();
                     if (zone != SnapZone.None)
                         _compositor.Snap (dragged.Window, zone);
+                    else if (title is { Again: true })
+                        dragged.Window.ToggleMaximized ();
+                    else if (title is { } first)
+                        _titleClick = (first.Window, first.Time, _pressX, _pressY);
                     Refresh ();
                 }
 
@@ -313,9 +324,12 @@ namespace Majorsilence.Compositor
             if (_compositor.Bindings.Drag (button, _modifiers.Depressed | _modifiers.Latched, window, _x, _y) || button != FirstButton)
                 return;
 
-            if (part == FramePart.Title || part == FramePart.Edge)
+            if (part == FramePart.Title || part == FramePart.Edge) {
+                // Dragged from here on, unless it is let go where it was pressed: then it is a click, or half of two.
+                _titlePress = part == FramePart.Edge ? null : (window, Time, _titleClick is { } last && last.Window == window
+                    && Time - last.Time <= DoubleClickTime && Math.Abs (_x - last.X) + Math.Abs (_y - last.Y) <= DragThreshold);
                 StartDrag (window, edges);
-            else
+            } else
                 _framePress = (window, part);
         }
 

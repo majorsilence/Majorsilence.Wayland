@@ -105,6 +105,11 @@ file and those for `login` otherwise. Should the lock program ever die, the scre
 another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Compositor --lock` (with the compositor's socket
 name) and type the password into the new one.
 
+On hardware the lock screen also has **Switch user**, which goes to the login screen and leaves your session
+locked, and **Shut down**, which asks to be chosen a second time. Switching needs a login screen that can do it
+(SDDM and LightDM can; GDM is not supported yet), and is not shown otherwise. Shutting down is refused while
+someone else is logged in, if the system wants an administrator for that.
+
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
 started in `$TERMINAL`, or `foot`.
 
@@ -166,8 +171,9 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
   backgrounds; click one.
-- **Resolution:** on hardware, Settings changes the monitor's resolution and refresh rate. A new one goes back after
-  15 seconds unless you keep it.
+- **Resolution and size:** on hardware, Settings changes the resolution, the refresh rate and how large everything is,
+  for each monitor, and remembers them for when it is plugged in again. A new resolution goes back after 15 seconds
+  unless you keep it.
 - **Bluetooth:** the panel's Bluetooth menu connects paired devices and pairs new ones, asking for or showing a code
   where the device wants one.
 - **Default apps:** Settings chooses the web browser, file manager, mail and calendar programs.
@@ -193,7 +199,7 @@ menu ends with the same two ways of closing its program. Forcing loses whatever 
 Drag a window by its title bar to the side of the screen for half of it, into a corner for a quarter, or to
 the top to maximize it. The other open windows are then shown in the room that is left: click one to put it
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
-does the same.
+does the same. Double-clicking a title bar maximizes a window, or puts it back.
 
 ## Passwords, the battery and autostart
 

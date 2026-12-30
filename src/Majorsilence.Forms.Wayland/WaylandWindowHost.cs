@@ -400,8 +400,20 @@ namespace Majorsilence.Forms.Wayland
 
         // ── Drag (custom chrome) ─────────────────────────────────────────────────
 
+        // When and where the window was last taken hold of to be moved.
+        private (long Time, Point At)? _held;
+
         public void BeginMoveDrag ()
         {
+            // The second press of a double click on what moves the window, which is its title bar.
+            var again = _held is { } held && Environment.TickCount64 - held.Time <= MF.SystemInformation.DoubleClickTime
+                && Math.Abs (_pointer.X - held.At.X) + Math.Abs (_pointer.Y - held.At.Y) <= 8 * Scaling;
+            _held = again ? null : (Environment.TickCount64, _pointer);
+            if (again && _canResize && _owner is MF.Form { MaximizeBox: true } form) {
+                form.WindowState = form.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+                return;
+            }
+
             if (_window is Toplevel toplevel) {
                 _dragging = true;
                 toplevel.BeginMove ();

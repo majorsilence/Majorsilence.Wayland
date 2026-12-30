@@ -27,9 +27,11 @@ namespace Majorsilence.Compositor.Hardware
         // Who the play and skip keys are for.
         private MediaPlayers? _players;
         private Action? _woken;
-        private Func<DisplayMode, bool>? _use;
+        private Func<string, DisplayMode, bool>? _use;
         private Action<Preferences>? _apply;
-        private double _scale;
+        // What it was started with, and what has been chosen since.
+        private readonly double _scale;
+        private Preferences _chosen = new ();
 
         public HardwareBackend (ISession session, double scale, bool useGpu = true, InputSettings? settings = null)
         {
@@ -56,7 +58,7 @@ namespace Majorsilence.Compositor.Hardware
                 if (useGpu && gpu is null)
                     gpu = EglGpu.TryCreate ();
                 _scale = scale;
-                Compositor = new Compositor (Logical (Main.Width), Logical (Main.Height), scale, gpu, composes,
+                Compositor = new Compositor (Logical (Main, Main.Width), Logical (Main, Main.Height), scale, gpu, composes,
                     new SKSizeI (Main.Width, Main.Height));
                 Console.WriteLine (composes ? "Drawing on the GPU" : "Drawing in memory");
                 Compositor.PrimaryOutput.Describe (Main.Name, Main.Refresh);
@@ -110,10 +112,9 @@ namespace Majorsilence.Compositor.Hardware
                         input.Configure (behaves, active);
                     }
 
-                    if (wanted.Scale is { } percent && percent != inForce.Scale) {
-                        // What it started with may be finer than hundredths.
-                        _scale = percent == Machine.Scale ? scale : percent / 100.0;
-                        Compositor.SetScale (_scale);
+                    if (wanted.Scale != inForce.Scale || wanted.Scales != inForce.Scales) {
+                        _chosen = wanted;
+                        Compositor.SetScale (output => ScaleOf (_displays.First (d => _outputs[d] == output)));
                         input.ScreensChanged ();
                     }
 
@@ -123,9 +124,9 @@ namespace Majorsilence.Compositor.Hardware
                         Compositor.ScreenWasChanged ();
                     }
 
-                    if (wanted.Mode != inForce.Mode)
+                    if (wanted.Modes != inForce.Modes)
                         foreach (var display in _displays)
-                            if (Chosen (wanted.Mode, display) is { } mode && display.Use (mode))
+                            if (Chosen (wanted.Modes, display) is { } mode && mode != display.Mode && display.Use (mode))
                                 Fit (display);
 
                     Compositor.SharpX11 = wanted.SharpX11 ?? true;
@@ -135,7 +136,7 @@ namespace Majorsilence.Compositor.Hardware
                 void Rescan ()
                 {
                     changed = false;
-                    Look (_card.Scan (), inForce.Mode);
+                    Look (_card.Scan (), inForce.Modes);
                     Arrange (inForce.Screens);
                     input.ScreensChanged ();
                     foreach (var display in _displays)
@@ -152,12 +153,11 @@ namespace Majorsilence.Compositor.Hardware
                     display.Apply ();
                 }
 
-                // That of the main monitor.
-                _use = mode => {
-                    if (!Main.Use (mode))
+                _use = (monitor, mode) => {
+                    if (_displays.Find (d => d.Name == monitor) is not { } display || !display.Use (mode))
                         return false;
 
-                    Fit (Main);
+                    Fit (display);
                     return true;
                 };
                 Compositor.ScreenModes = this;
@@ -224,11 +224,15 @@ namespace Majorsilence.Compositor.Hardware
         // The first screen's.
         private DrmDisplay Main => _displays[0];
 
-        private int Logical (int pixels) => (int) Math.Round (pixels / _scale);
+        // What it started with may be finer than hundredths.
+        private double ScaleOf (DrmDisplay display)
+            => _chosen.ScaleOf (display.Name) is { } percent && percent != Machine.Scale ? percent / 100.0 : _scale;
+
+        private int Logical (DrmDisplay display, int pixels) => (int) Math.Round (pixels / ScaleOf (display));
 
         // The mode saved, if it was chosen for this monitor.
         private static DisplayMode? Chosen (string? saved, DrmDisplay display)
-            => saved?.Split (' ') is [var monitor, var mode] && monitor == display.Name ? DisplayMode.Parse (mode) : null;
+            => PerScreen.Of (saved, display.Name) is { } mode ? DisplayMode.Parse (mode) : null;
 
         // One that cannot be used must not keep the others from being.
         private DrmDisplay? Drive (DrmDisplay.Monitor monitor)
@@ -261,7 +265,7 @@ namespace Majorsilence.Compositor.Hardware
                 Console.Error.WriteLine ($"The GPU cannot draw for {display.Name}.");
             if (_ramps is not null)
                 display.SetGamma (Fitted (_ramps, display.GammaSize));
-            Connect (display, Compositor.AddOutput (display.Name, Logical (display.Width), Logical (display.Height), _scale, display.Refresh,
+            Connect (display, Compositor.AddOutput (display.Name, Logical (display, display.Width), Logical (display, display.Height), ScaleOf (display), display.Refresh,
                 new SKSizeI (display.Width, display.Height), at));
             // A monitor may drop off and come back for having been switched off.
             if (Compositor.IsBlanked)
@@ -273,7 +277,7 @@ namespace Majorsilence.Compositor.Hardware
         {
             var output = _outputs[display];
             output.Describe (display.Name, display.Refresh);
-            Compositor.Resize (output, Logical (display.Width), Logical (display.Height), new SKSizeI (display.Width, display.Height));
+            Compositor.Resize (output, Logical (display, display.Width), Logical (display, display.Height), new SKSizeI (display.Width, display.Height));
         }
 
         // Brings the displays in line with the monitors there now are. With none, one display waits for its own to
@@ -321,8 +325,6 @@ namespace Majorsilence.Compositor.Hardware
             if (arranged.SequenceEqual (_displays))
                 return;
 
-            // It was the main one's, which may now be another.
-            Compositor.GiveUpMode ();
             _displays.Clear ();
             _displays.AddRange (arranged);
             Compositor.Reorder (_displays.Select (d => _outputs[d]).ToList ());
@@ -365,15 +367,9 @@ namespace Majorsilence.Compositor.Hardware
             return fitted;
         }
 
-        public string Name => Main.Name;
+        public IReadOnlyList<MonitorState> Monitors => _displays.Select (d => new MonitorState (d.Name, d.Modes, d.Mode)).ToArray ();
 
-        public IReadOnlyList<string> Screens => _displays.Select (d => d.Name).ToArray ();
-
-        public IReadOnlyList<DisplayMode> Modes => Main.Modes;
-
-        public DisplayMode Mode => Main.Mode;
-
-        public bool Use (DisplayMode mode) => _use?.Invoke (mode) == true;
+        public bool Use (string monitor, DisplayMode mode) => _use?.Invoke (monitor, mode) == true;
 
         /// <summary>The keyboard, pointer and screen as they were started with.</summary>
         public Preferences Machine { get; private set; } = new ();

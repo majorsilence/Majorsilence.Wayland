@@ -25,14 +25,14 @@ namespace Majorsilence.Shell
         protected override void OnPaint (PaintEventArgs e)
         {
             base.OnPaint (e);
-            var inset = (int) (3 * Scaling);
+            const int inset = 3;
             if (_picture is not null)
-                e.Graphics.DrawImage (_picture, new Rectangle (inset, inset, ScaledWidth - 2 * inset, ScaledHeight - 2 * inset));
+                e.Graphics.DrawImage (_picture, new Rectangle (inset, inset, Width - 2 * inset, Height - 2 * inset));
             if (!Chosen)
                 return;
 
-            using var ring = new Pen (Palette.Current.Mark, 3 * (float) Scaling);
-            e.Graphics.DrawRectangle (ring, inset / 2, inset / 2, ScaledWidth - inset, ScaledHeight - inset);
+            using var ring = new Pen (Palette.Current.Mark, inset);
+            e.Graphics.DrawRectangle (ring, inset / 2f, inset / 2f, Width - inset, Height - inset);
         }
 
         protected override void Dispose (bool disposing)

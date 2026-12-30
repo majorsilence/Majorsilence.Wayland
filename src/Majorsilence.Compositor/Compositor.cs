@@ -88,20 +88,24 @@ namespace Majorsilence.Compositor
         public Action<Majorsilence.Shell.Preferences>? Configure { get; set; }
 
         /// <summary>Draws everything larger or smaller on the same pixels, on every screen.</summary>
-        public void SetScale (double scale)
+        public void SetScale (double scale) => SetScale (_ => scale);
+
+        /// <summary>Changes how large everything is drawn on each screen, whose pixels stay as they are.</summary>
+        public void SetScale (Func<Output, double> scale)
         {
-            if (_outputs.All (o => o.Scale == scale))
+            var scales = _outputs.ToDictionary (o => o, scale);
+            if (_outputs.All (o => o.Scale == scales[o]))
                 return;
 
             var units = XUnits;
             foreach (var output in _outputs)
-                output.Scale = scale;
+                output.Scale = scales[output];
             foreach (var surface in _surfaces)
                 surface.TellScale ();
 
             ChangeOutputs (() => {
                 foreach (var output in _outputs)
-                    output.Resize ((int) Math.Round (output.Pixels.Width / scale), (int) Math.Round (output.Pixels.Height / scale), output.Pixels);
+                    output.Resize ((int) Math.Round (output.Pixels.Width / output.Scale), (int) Math.Round (output.Pixels.Height / output.Scale), output.Pixels);
             });
             RescaleX11 (units);
         }

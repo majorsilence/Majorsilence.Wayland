@@ -139,8 +139,10 @@ namespace Majorsilence.Shell
                         settings = settings.With (p => p with { Speed = Math.Clamp (speed, -Preferences.FastestPointer, Preferences.FastestPointer) });
                     else if (name == "screen.scale" && Number (out var scale))
                         settings = settings.With (p => p with { Scale = Math.Clamp (scale, Preferences.SmallestScale, Preferences.LargestScale) });
-                    else if (name == "screen.mode" && value.Split (' ') is [_, var mode] && DisplayMode.Parse (mode) is not null)
-                        settings = settings.With (p => p with { Mode = value });
+                    else if (name == "screen.scales")
+                        settings = settings.With (p => p with { Scales = PerScreen.Valid (value, v => Preferences.ParseScale (v) is not null) });
+                    else if (name == "screen.mode")
+                        settings = settings.With (p => p with { Modes = PerScreen.Valid (value, v => DisplayMode.Parse (v) is not null) });
                     else if (name == "screen.order" && value.Length > 0)
                         settings = settings.With (p => p with { Screens = value });
                     else if (name == "x11.sharp" && bool.TryParse (value, out var sharp))
@@ -224,8 +226,10 @@ namespace Majorsilence.Shell
             Chosen ("pointer.speed", Preferences.Speed);
             Chosen ("screen.scale", Preferences.Scale);
             Switch ("x11.sharp", Preferences.SharpX11);
-            if (Preferences.Mode is { } monitor)
-                lines.Add ("screen.mode = " + monitor.ReplaceLineEndings (" "));
+            if (Preferences.Scales is { } scales)
+                lines.Add ("screen.scales = " + scales.ReplaceLineEndings (" "));
+            if (Preferences.Modes is { } modes)
+                lines.Add ("screen.mode = " + modes.ReplaceLineEndings (" "));
             if (Preferences.Screens is { } order)
                 lines.Add ("screen.order = " + order.ReplaceLineEndings (" "));
             Chosen ("screen.blank-after", Preferences.BlankAfter);

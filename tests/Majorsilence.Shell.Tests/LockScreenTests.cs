@@ -20,6 +20,8 @@ namespace Majorsilence.Shell.Tests
             backend.Initialize ();
 
             var tried = new List<string> ();
+            var done = new List<string> ();
+            var found = new TaskCompletionSource<LockActions> ();
             var step = 0;
             var clock = Stopwatch.StartNew ();
             LockScreen? screen = null;
@@ -33,7 +35,7 @@ namespace Majorsilence.Shell.Tests
 
             static void Click (Majorsilence.Forms.Button button) => button.PerformClick ();
 
-            void Picture ()
+            void Picture (string name)
             {
                 if (Environment.GetEnvironmentVariable ("PANEL_PICTURES") is not { } folder)
                     return;
@@ -44,7 +46,7 @@ namespace Majorsilence.Shell.Tests
                 }
 
                 host.Do (compositor => {
-                    using var picture = File.Create (Path.Combine (folder, "lock-keyboard.png"));
+                    using var picture = File.Create (Path.Combine (folder, name));
                     compositor.Picture.Encode (picture, SkiaSharp.SKEncodedImageFormat.Png, 100);
                 });
             }
@@ -99,6 +101,36 @@ namespace Majorsilence.Shell.Tests
                     Assert.True (IsLocked ());
                     // Said first: taking the picture runs the loop, and this timer with it.
                     step = 2;
+                    Assert.False (screen.SwitchUser.Visible);
+                    found.SetResult (new LockActions (
+                        () => {
+                            done.Add ("switch");
+                            return Task.FromResult<string?> (null);
+                        },
+                        () => {
+                            done.Add ("shut down");
+                            return Task.FromResult<string?> ("Not now");
+                        }));
+                    step = 3;
+                } else if (step == 3 && screen.SwitchUser.Visible && screen.ShutDown.Visible) {
+                    step = 4;
+                    Assert.All (Majorsilence.Forms.Application.OpenForms.OfType<LockScreen> (), s => Assert.True (s.ShutDown.Visible));
+                    Click (screen.SwitchUser);
+                    Assert.Equal (["switch"], done);
+                    Click (screen.ShutDown);
+                    Assert.Equal ("Shut down now?", screen.ShutDown.Text);
+                    Assert.StartsWith ("Work that is not saved", screen.Message, StringComparison.Ordinal);
+                    Picture ("lock-asking.png");
+                    // Thought better of, it has to be asked again from the start.
+                    screen.ShutDown.Focus ();
+                    screen.Password.Focus ();
+                    Assert.Equal ("Shut down", screen.ShutDown.Text);
+                    Click (screen.ShutDown);
+                    Assert.Equal (["switch"], done);
+                    Click (screen.ShutDown);
+                    Assert.Equal (["switch", "shut down"], done);
+                    Assert.Equal ("Not now", screen.Message);
+                    Assert.True (IsLocked ());
                     // With the pointer alone: a wrong key taken back, then the password.
                     Click (screen.KeyboardToggle!);
                     var keys = screen.Keyboard!;
@@ -107,7 +139,7 @@ namespace Majorsilence.Shell.Tests
                     foreach (var code in new uint[] { A, Q, Backspace, A })
                         Click (keys.KeyButtons[code]);
                     Assert.Equal ("aa", screen.Password.Text);
-                    Picture ();
+                    Picture ("lock-keyboard.png");
                     Click (keys.KeyButtons[Enter]);
                 }
             };
@@ -120,7 +152,7 @@ namespace Majorsilence.Shell.Tests
                     await Task.Delay (50);
                     return password == "aa";
                 });
-            });
+            }, found.Task);
 
             Assert.True (unlocked);
             Assert.Equal (Environment.CurrentManagedThreadId, unlockedOn);

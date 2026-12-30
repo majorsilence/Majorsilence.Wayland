@@ -3,20 +3,14 @@ using Majorsilence.Wayland.Server;
 
 namespace Majorsilence.Compositor
 {
-    /// <summary>A monitor whose size and rate can be changed.</summary>
+    /// <summary>Monitors whose size and rate can be changed.</summary>
     internal interface IScreenModes
     {
-        string Name { get; }
+        /// <summary>From left to right.</summary>
+        IReadOnlyList<MonitorState> Monitors { get; }
 
-        IReadOnlyList<DisplayMode> Modes { get; }
-
-        DisplayMode Mode { get; }
-
-        /// <summary>This and any others, from left to right.</summary>
-        IReadOnlyList<string> Screens => [Name];
-
-        /// <summary>False if the monitor has no such mode.</summary>
-        bool Use (DisplayMode mode);
+        /// <summary>False if there is no such monitor, or it has no such mode.</summary>
+        bool Use (string monitor, DisplayMode mode);
     }
 
     // Another resolution is tried before it is kept: one the monitor cannot show leaves nothing to click on, so it
@@ -24,13 +18,13 @@ namespace Majorsilence.Compositor
     internal sealed partial class Compositor
     {
         private IScreenModes? _screenModes;
-        private DisplayMode? _beforeTrial;
+        private (string Monitor, DisplayMode Mode)? _beforeTrial;
         private WaylandTimer? _trial;
 
         /// <summary>How long a mode is tried for.</summary>
         public TimeSpan TrialTime { get; set; } = TimeSpan.FromSeconds (15);
 
-        /// <summary>The monitor, where its mode is ours to set.</summary>
+        /// <summary>The monitors, where their modes are ours to set.</summary>
         public IScreenModes? ScreenModes {
             get => _screenModes;
             set {
@@ -40,21 +34,27 @@ namespace Majorsilence.Compositor
         }
 
         public ScreenState? ScreenState
-            => _screenModes is { } screen ? new ScreenState (screen.Name, screen.Modes, screen.Mode, _beforeTrial is not null, screen.Screens) : null;
+            => _screenModes is { } screen ? new ScreenState (screen.Monitors, _beforeTrial?.Monitor) : null;
 
         /// <summary>Raised when <see cref="ScreenState"/> changes.</summary>
         public event Action? ScreenChanged;
 
-        /// <summary>The monitor has been changed from outside: plugged, unplugged or set up.</summary>
+        /// <summary>The monitors have been changed from outside: plugged, unplugged or set up.</summary>
         public void ScreenWasChanged () => ScreenChanged?.Invoke ();
 
-        public void TryMode (DisplayMode mode)
+        public void TryMode (string monitor, DisplayMode mode)
         {
-            if (_screenModes is not { } screen || IsLocked)
+            if (_screenModes is not { } screens || IsLocked)
                 return;
 
-            var before = _beforeTrial ?? screen.Mode;
-            if (mode == screen.Mode || !screen.Use (mode))
+            // One at a time.
+            if (_beforeTrial is { } trial && trial.Monitor != monitor)
+                GiveUpMode ();
+            if (screens.Monitors.FirstOrDefault (m => m.Name == monitor) is not { } state)
+                return;
+
+            var before = _beforeTrial ?? (monitor, state.Mode);
+            if (mode == state.Mode || !screens.Use (monitor, mode))
                 return;
 
             _beforeTrial = before;
@@ -70,15 +70,14 @@ namespace Majorsilence.Compositor
             ScreenChanged?.Invoke ();
         }
 
-        /// <summary>Undoes a mode that is being tried, if one is.</summary>
-        public void GiveUpMode ()
+        private void GiveUpMode ()
         {
             _trial?.Stop ();
             if (_beforeTrial is not { } before)
                 return;
 
             _beforeTrial = null;
-            _screenModes?.Use (before);
+            _screenModes?.Use (before.Monitor, before.Mode);
             ScreenChanged?.Invoke ();
         }
     }

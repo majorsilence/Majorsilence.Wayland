@@ -19,13 +19,13 @@ namespace Majorsilence.Shell
         /// </summary>
         /// <param name="display">The compositor's socket, which whatever is started from here is given too.</param>
         /// <param name="terminal">The terminal for applications that need one.</param>
-        /// <param name="lockArgument">What makes this program the lock screen when started again.</param>
+        /// <param name="lockArguments">What makes this program the lock screen when started again.</param>
         /// <param name="windows">The compositor's windows, for a panel to list; none on another compositor.</param>
         /// <param name="logOut">Ends the session, where it is ours to end.</param>
         /// <param name="power">Offer to sleep, restart and shut the machine down.</param>
         /// <param name="wallpaper">Show one; not where the compositor draws its own.</param>
         /// <param name="xDisplay">The X server's display, for X11 programs started from here.</param>
-        public static void Run (string display, Color? color, string? image, string terminal, string lockArgument,
+        public static void Run (string display, Color? color, string? image, string terminal, IReadOnlyList<string> lockArguments,
             IWindowList? windows = null, Action? logOut = null, bool power = false, bool wallpaper = true,
             string? xDisplay = null)
         {
@@ -34,7 +34,7 @@ namespace Majorsilence.Shell
             var language = Environment.GetEnvironmentVariable ("LC_MESSAGES") ?? Environment.GetEnvironmentVariable ("LANG") ?? string.Empty;
             // The lock screen is a process of its own, so that it stands whatever becomes of the panel.
             Action? lockScreen = WaylandApplication.CanLock && Pam.IsAvailable && Environment.ProcessPath is { } self
-                ? () => Start (new ProcessStartInfo (self) { ArgumentList = { lockArgument } }, display, xDisplay)
+                ? () => Start (new ProcessStartInfo (self, lockArguments), display, xDisplay)
                 : null;
             // Left to systemd, which asks for a password if others are logged in.
             Action? System (string verb) => power ? () => Start (new ProcessStartInfo ("systemctl") { ArgumentList = { verb } }, display, xDisplay) : null;
@@ -196,7 +196,8 @@ namespace Majorsilence.Shell
         }
 
         /// <summary>Locks the screen until the password is typed. False if it could not.</summary>
-        public static bool Lock ()
+        /// <param name="machine">The machine is ours: offer to switch user and to shut it down.</param>
+        public static bool Lock (bool machine)
         {
             // Better not locked than locked with no way to check the password.
             if (!Pam.IsAvailable) {
@@ -212,7 +213,10 @@ namespace Majorsilence.Shell
                 using (var appearance = new GnomeAppearance ())
                     Look.Apply (Palette.For (Settings.Load (Settings.DefaultPath ()), appearance));
                 var (user, service) = (Environment.UserName, Pam.DefaultService);
-                if (Locker.Run (password => Task.Run (() => Pam.Check (service, user, password))))
+                var offered = machine
+                    ? Task.Run (() => LockActions.FindAsync (DBusAddress.System, Environment.GetEnvironmentVariable ("XDG_SEAT_PATH")))
+                    : null;
+                if (Locker.Run (password => Task.Run (() => Pam.Check (service, user, password)), offered))
                     return true;
 
                 Console.Error.WriteLine ("The screen was not locked: another lock program may be holding it.");

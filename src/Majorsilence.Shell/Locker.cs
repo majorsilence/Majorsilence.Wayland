@@ -1,4 +1,5 @@
 using Majorsilence.Forms;
+using Majorsilence.Forms.Backends;
 using Majorsilence.Forms.Wayland;
 using Majorsilence.Wayland.Windowing;
 
@@ -8,7 +9,9 @@ namespace Majorsilence.Shell
     internal static class Locker
     {
         /// <summary>Runs until unlocked. False if the screen could not be locked.</summary>
-        public static bool Run (Func<string, Task<bool>> check)
+        /// <param name="check">Says whether a password is right.</param>
+        /// <param name="offered">What else the lock screen will offer, once that is known.</param>
+        public static bool Run (Func<string, Task<bool>> check, Task<LockActions>? offered = null)
         {
             var session = WaylandApplication.LockSession ();
             var screens = new List<LockScreen> ();
@@ -35,6 +38,9 @@ namespace Majorsilence.Shell
                 screen.Unlocked += Leave;
                 screens.Add (screen);
                 covered.Add (output);
+                // Locking does not wait for the answer.
+                if (offered is { IsCompletedSuccessfully: true })
+                    screen.Offer (offered.Result);
                 return screen;
             }
 
@@ -42,6 +48,12 @@ namespace Majorsilence.Shell
                 Cover (output);
             if (screens.Count == 0)
                 return false;
+
+            var backend = Platform.Backend;
+            offered?.ContinueWith (found => backend.Post (() => {
+                    foreach (var screen in screens)
+                        screen.Offer (found.Result);
+                }), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
 
             // One plugged in, or woken, while locked is black until it is covered too.
             void CoverNew ()

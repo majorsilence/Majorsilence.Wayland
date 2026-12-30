@@ -15,10 +15,11 @@ panel is on the main screen, which is the leftmost; the switcher and overview co
 Still to do:
 
 - Settings chooses the main monitor (`screen.order`), which is always at the left with the panel. The panel elsewhere,
-  or one above another, cannot be chosen. Scale is the same on all, and one monitor's resolution is remembered.
+  or one above another, cannot be chosen. Resolution and scale are chosen and remembered for each (`screen.mode`,
+  `screen.scales`).
 - A laptop's own screen stays on with the lid closed.
-- The settings' resolution is the main screen's.
-- X11 programs with screens of different scales. Nested mode shows the first screen only.
+- X11 programs are sharp only on screens with the main one's scale, and stretched on others: the X server has one scale.
+- Nested mode shows the first screen only.
 - Every screen is drawn again when anything changes on any.
 
 ## What to build

@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 namespace Majorsilence.Shell
 {
     /// <summary>The pictures on the desktop's buttons, drawn rather than loaded.</summary>
-    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth, Bell, Keyboard }
+    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth, Bell, Keyboard, User }
 
     /// <summary>
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
@@ -31,8 +31,6 @@ namespace Majorsilence.Shell
             base.OnPaint (e);
             var graphics = e.Graphics;
             var state = graphics.Save ();
-            // Painting is in the screen's own pixels; this draws in the desktop's.
-            graphics.ScaleTransform ((float)Scaling, (float)Scaling);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
             // The window in front is marked under its name.
@@ -124,6 +122,10 @@ namespace Majorsilence.Shell
                         graphics.FillEllipse (dot, x + 10, y, 6, 6);
                     }
 
+                    break;
+                case Glyph.User:
+                    graphics.DrawEllipse (pen, x + 5, y + 1.5f, 6, 6);
+                    graphics.DrawArc (pen, x + 2, y + 10, 12, 10, 180, 180);
                     break;
                 case Glyph.Keyboard:
                     graphics.DrawRectangle (pen, x + 1, y + 4, 14, 9);

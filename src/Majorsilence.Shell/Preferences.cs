@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Majorsilence.Shell
 {
     /// <summary>
@@ -19,14 +21,24 @@ namespace Majorsilence.Shell
         /// <summary>From -10, slowest, to 10.</summary>
         public int? Speed { get; init; }
 
-        /// <summary>How large everything is drawn, in hundredths.</summary>
+        /// <summary>How large everything is drawn, in hundredths, on monitors without a choice of their own.</summary>
         public int? Scale { get; init; }
+
+        /// <summary>The same for each monitor, as <see cref="PerScreen"/> has it.</summary>
+        public string? Scales { get; init; }
+
+        /// <summary>How large everything is drawn on a monitor.</summary>
+        public int? ScaleOf (string screen) => ParseScale (PerScreen.Of (Scales, screen)) ?? Scale;
+
+        public static int? ParseScale (string? text)
+            => int.TryParse (text, NumberStyles.None, CultureInfo.InvariantCulture, out var scale) && scale is >= SmallestScale and <= LargestScale
+                ? scale : null;
 
         /// <summary>X11 programs are given the screen's own pixels and told how large to draw, rather than stretched.</summary>
         public bool? SharpX11 { get; init; }
 
-        /// <summary>A monitor and the mode chosen for it, such as "eDP-1 1280x720@60"; its own choice where null.</summary>
-        public string? Mode { get; init; }
+        /// <summary>The mode chosen for each monitor, such as "eDP-1 1280x720@60", as <see cref="PerScreen"/> has it.</summary>
+        public string? Modes { get; init; }
 
         /// <summary>
         /// The monitors from left to right, such as "DVI-D-1 HDMI-A-1"; the first is the main one. Any not named come
@@ -57,7 +69,8 @@ namespace Majorsilence.Shell
             Speed = Speed ?? otherwise.Speed,
             Scale = Scale ?? otherwise.Scale,
             SharpX11 = SharpX11 ?? otherwise.SharpX11,
-            Mode = Mode ?? otherwise.Mode,
+            Scales = Scales ?? otherwise.Scales,
+            Modes = Modes ?? otherwise.Modes,
             Screens = Screens ?? otherwise.Screens,
             BlankAfter = BlankAfter ?? otherwise.BlankAfter,
             LockAfter = LockAfter ?? otherwise.LockAfter,

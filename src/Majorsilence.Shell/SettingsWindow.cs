@@ -1,3 +1,4 @@
+using System.Globalization;
 using Majorsilence.Forms;
 using Size = System.Drawing.Size;
 
@@ -347,7 +348,7 @@ namespace Majorsilence.Shell
             Devices["main-screen"] = button;
             _top += Row;
             button.Click += (_, _) => {
-                if (monitor.Screen is not { Screens: { Count: > 1 } screens })
+                if (monitor.Screen?.Monitors.Select (m => m.Name).ToList () is not { Count: > 1 } screens)
                     return;
 
                 // In turn by name, as the order itself changes with every press.
@@ -363,26 +364,48 @@ namespace Majorsilence.Shell
                 if (monitor.Screen is not { } screen)
                     return;
 
-                button.Text = screen.Screens[0];
-                button.Enabled = screen.Screens.Count > 1;
+                button.Text = screen.Monitors[0].Name;
+                button.Enabled = screen.Monitors.Count > 1;
                 button.AccessibleName = $"Main screen, now {button.Text}; press for another";
             }
 
-            var here = Majorsilence.Forms.Backends.Platform.Backend;
-            void Heard () => here.Post (() => {
-                if (!IsDisposed)
-                    Say ();
-            });
-            monitor.ScreenChanged += Heard;
-            FormClosed += (_, _) => monitor.ScreenChanged -= Heard;
             _shows.Add (_ => Say ());
+        }
+
+        // The monitor whose resolution and scale are shown, once one has been chosen.
+        private string? _picked;
+
+        // That one, or the main one; null where they are not ours to set.
+        private MonitorState? Picked (IWindowList? monitor)
+            => monitor?.Screen is { } screen ? screen.Monitors.FirstOrDefault (m => m.Name == _picked) ?? screen.Monitors[0] : null;
+
+        // Which monitor the rows after it are about.
+        private void PickMonitor (IWindowList monitor)
+        {
+            Caption ("Monitor to change");
+            var button = Choice (string.Empty, Label_, 140);
+            Devices["monitor"] = button;
+            _top += Row;
+            button.Click += (_, _) => {
+                if (monitor.Screen is not { } screen || Picked (monitor) is not { } shown)
+                    return;
+
+                var at = screen.Monitors.ToList ().FindIndex (m => m.Name == shown.Name);
+                _picked = screen.Monitors[(at + 1) % screen.Monitors.Count].Name;
+                Show (Current);
+            };
+            _shows.Add (_ => {
+                button.Text = Picked (monitor)?.Name ?? string.Empty;
+                button.AccessibleName = $"Monitor to change, now {button.Text}; press for another";
+            });
         }
 
         // Stepped through, then tried, and kept only by saying so from the picture it makes.
         private void Resolution (IWindowList monitor)
         {
-            // The one stepped to, until it is tried.
-            DisplayMode? wanted = null;
+            // The one stepped to, until it is tried, and for which monitor.
+            (string Monitor, DisplayMode Mode)? stepped = null;
+            DisplayMode? Wanted (MonitorState shown) => stepped is { } to && to.Monitor == shown.Name ? to.Mode : null;
             Caption ("Resolution");
             var less = Choice ("−", Label_, 36);
             var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
@@ -395,14 +418,14 @@ namespace Majorsilence.Shell
 
             void Say ()
             {
-                if (monitor.Screen is not { } screen)
+                if (Picked (monitor) is not { } screen)
                     return;
 
-                var shown = wanted ?? screen.Mode;
+                var (shown, trying) = (Wanted (screen) ?? screen.Mode, monitor.Screen?.Trying == screen.Name);
                 value.Text = $"{shown.Width}×{shown.Height}  {shown.Refresh} Hz";
-                apply.Visible = screen.Trying || shown != screen.Mode;
-                apply.Text = screen.Trying ? "Keep" : "Try";
-                apply.AccessibleName = screen.Trying ? "Keep this resolution, or it goes back" : $"Try {value.Text}";
+                apply.Visible = trying || shown != screen.Mode;
+                apply.Text = trying ? "Keep" : "Try";
+                apply.AccessibleName = trying ? "Keep this resolution, or it goes back" : $"Try {value.Text}";
                 less.AccessibleName = $"Resolution, smaller, now {value.Text}";
                 more.AccessibleName = $"Resolution, larger, now {value.Text}";
             }
@@ -410,36 +433,30 @@ namespace Majorsilence.Shell
             // The list has the largest first.
             void Step (int way)
             {
-                if (monitor.Screen is not { Trying: false } screen)
+                if (monitor.Screen is not { Trying: null } || Picked (monitor) is not { } screen)
                     return;
 
-                var at = Math.Max (0, screen.Modes.ToList ().IndexOf (wanted ?? screen.Mode));
-                wanted = screen.Modes[Math.Clamp (at - way, 0, screen.Modes.Count - 1)];
+                var at = Math.Max (0, screen.Modes.ToList ().IndexOf (Wanted (screen) ?? screen.Mode));
+                stepped = (screen.Name, screen.Modes[Math.Clamp (at - way, 0, screen.Modes.Count - 1)]);
                 Say ();
             }
 
             less.Click += (_, _) => Step (-1);
             more.Click += (_, _) => Step (1);
             apply.Click += (_, _) => {
-                if (monitor.Screen is not { } screen)
+                if (Picked (monitor) is not { } screen)
                     return;
 
-                if (screen.Trying) {
-                    Change (Current with { Preferences = Current.Preferences with { Mode = $"{screen.Name} {screen.Mode}" } });
+                if (monitor.Screen?.Trying == screen.Name) {
+                    var kept = PerScreen.With (Current.Preferences.Modes, screen.Name, screen.Mode.ToString ());
+                    Change (Current with { Preferences = Current.Preferences with { Modes = kept } });
                     monitor.KeepMode ();
-                } else if (wanted is { } mode) {
-                    wanted = null;
-                    monitor.TryMode (mode);
+                } else if (Wanted (screen) is { } mode) {
+                    stepped = null;
+                    monitor.TryMode (screen.Name, mode);
                 }
             };
 
-            var here = Majorsilence.Forms.Backends.Platform.Backend;
-            void Heard () => here.Post (() => {
-                if (!IsDisposed)
-                    Say ();
-            });
-            monitor.ScreenChanged += Heard;
-            FormClosed += (_, _) => monitor.ScreenChanged -= Heard;
             _shows.Add (_ => Say ());
         }
 
@@ -538,13 +555,29 @@ namespace Majorsilence.Shell
 
             if (_machine.Scale is not null) {
                 Title ("Screen");
-                if (monitor?.Screen is { Screens.Count: > 1 })
-                    MainScreen (monitor);
-                if (monitor?.Screen is { Modes.Count: > 1 })
-                    Resolution (monitor);
-                Steps ("scale", "Size of everything", p => $"{p.Scale}%", (p, way) => p with {
-                    Scale = Math.Clamp ((p.Scale ?? _machine.Scale ?? 100) + way * Preferences.ScaleStep,
-                        Preferences.SmallestScale, Preferences.LargestScale)
+                if (monitor?.Screen is { } screens) {
+                    if (screens.Monitors.Count > 1) {
+                        MainScreen (monitor);
+                        PickMonitor (monitor);
+                    }
+
+                    if (screens.Monitors.Any (m => m.Modes.Count > 1))
+                        Resolution (monitor);
+                    var here = Majorsilence.Forms.Backends.Platform.Backend;
+                    void Heard () => here.Post (() => {
+                        if (!IsDisposed)
+                            Show (Current);
+                    });
+                    monitor.ScreenChanged += Heard;
+                    FormClosed += (_, _) => monitor.ScreenChanged -= Heard;
+                }
+
+                int Size (Preferences p) => (Picked (monitor) is { } shown ? p.ScaleOf (shown.Name) : p.Scale) ?? _machine.Scale ?? 100;
+                Steps ("scale", "Size of everything", p => $"{Size (p)}%", (p, way) => {
+                    var size = Math.Clamp (Size (p) + way * Preferences.ScaleStep, Preferences.SmallestScale, Preferences.LargestScale);
+                    return Picked (monitor) is { } shown
+                        ? p with { Scales = PerScreen.With (p.Scales, shown.Name, size.ToString (CultureInfo.InvariantCulture)) }
+                        : p with { Scale = size };
                 });
                 if (_machine.SharpX11 is not null)
                     OnOff ("sharp-x11", "Sharp X11 programs", p => p.SharpX11, (p, on) => p with { SharpX11 = on });

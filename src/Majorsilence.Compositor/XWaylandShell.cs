@@ -58,17 +58,18 @@ namespace Majorsilence.Compositor
 
                 var before = XUnits;
                 _sharpX11 = value;
-                foreach (var output in _outputs)
-                    output.Resize (output.Width, output.Height, output.Pixels);
                 RescaleX11 (before);
             }
         }
 
-        /// <summary>How many of the X server's units make one logical one.</summary>
+        /// <summary>
+        /// How many of the X server's units make one logical one. It has the same for all its screens: X11 programs
+        /// are sharp on those with the main one's scale, and stretched on others.
+        /// </summary>
         public double XUnits => _sharpX11 ? PrimaryOutput.Scale : 1;
 
-        /// <summary>A screen's size for the X server: in pixels if X11 programs are sharp, else in logical units.</summary>
-        public SKSizeI XSizeOf (Output output) => XUnits == 1 ? new SKSizeI (output.Width, output.Height) : output.Pixels;
+        /// <summary>A screen's size for the X server: in pixels if X11 programs are sharp on it.</summary>
+        public SKSizeI XSizeOf (Output output) => output.SizeIn (XUnits);
 
         /// <summary>The size of all the screens together, for the X server.</summary>
         public SKSizeI XDesktop => new (ToX (_outputs.Max (o => o.Bounds.Right)), ToX (_outputs.Max (o => o.Bounds.Bottom)));
@@ -85,6 +86,9 @@ namespace Majorsilence.Compositor
             if (before == XUnits)
                 return;
 
+            // Said again, as the X server is told in its own units.
+            foreach (var output in _outputs)
+                output.Resize (output.Width, output.Height, output.Pixels);
             foreach (var surface in _surfaces)
                 if (surface.IsOnOutput && surface.Resource.Client == XWaylandClient)
                     surface.Resource.PreferredBufferScale (surface.PreferredScale);

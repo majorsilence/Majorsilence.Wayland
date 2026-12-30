@@ -14,7 +14,6 @@ namespace Majorsilence.Shell
             base.OnPaint (e);
             var graphics = e.Graphics;
             var state = graphics.Save ();
-            graphics.ScaleTransform ((float)Scaling, (float)Scaling);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var fill = new SolidBrush (Palette.Current.Dark ? accent.OnDark : accent.OnLight);
             graphics.FillEllipse (fill, 6, 6, Width - 12, Height - 12);

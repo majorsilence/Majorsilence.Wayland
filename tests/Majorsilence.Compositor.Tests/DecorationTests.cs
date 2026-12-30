@@ -111,6 +111,30 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void ADoubleClickOnTheTitleBarMaximizesAndPutsBack ()
+        {
+            var window = Show ();
+
+            Click (60, 10);
+            Assert.Equal (new Size (200, 100), window.Size);
+            Click (62, 11);
+            Until (() => window.Size == new Size (400, 272));
+            // Where the window is now, twice: the first of these does not go with the two before.
+            Click (62, 11);
+            Click (62, 11);
+            Until (() => window.Size == new Size (200, 100));
+
+            // A click and then a drag moves it, as do two clicks far apart nothing.
+            Click (60, 10);
+            Drag (60, 10, 160, 110);
+            Shows (150, 180, SKColors.Red);
+            Click (150, 110);
+            Click (220, 110);
+            _system.Loop.RunOnce (50);
+            Assert.Equal ((new Size (200, 100), 0), (window.Size, _presses));
+        }
+
+        [Fact]
         public void TheEdgesAroundItResize ()
         {
             var window = Show ();

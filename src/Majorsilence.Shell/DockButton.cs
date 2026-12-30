@@ -89,9 +89,9 @@ namespace Majorsilence.Shell
             if (_picture is null)
                 return;
 
-            // Painting is in the screen's own pixels. A little above the middle, over the mark of the window in use.
-            var side = (int) (Math.Max (12, Math.Min (Width, Height) - 8) * Scaling);
-            e.Graphics.DrawImage (_picture, new Rectangle ((ScaledWidth - side) / 2, (ScaledHeight - side) / 2 - (int) Scaling, side, side));
+            // A little above the middle, over the mark of the window in use.
+            var side = Math.Max (12, Math.Min (Width, Height) - 8);
+            e.Graphics.DrawImage (_picture, new Rectangle ((Width - side) / 2, (Height - side) / 2 - 1, side, side));
         }
 
         protected override void Dispose (bool disposing)

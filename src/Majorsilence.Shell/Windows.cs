@@ -81,14 +81,14 @@ namespace Majorsilence.Shell
         /// <summary>Puts a picture behind everything; empty for what the session was started with.</summary>
         void SetWallpaper (string path) { }
 
-        /// <summary>The monitor and its modes; null where they are not ours to set.</summary>
+        /// <summary>The monitors and their modes; null where they are not ours to set.</summary>
         ScreenState? Screen => null;
 
         /// <summary>Raised, on any thread, when <see cref="Screen"/> changes.</summary>
         event Action? ScreenChanged { add { } remove { } }
 
-        /// <summary>Changes the monitor's mode for a short while, after which it goes back unless kept.</summary>
-        void TryMode (DisplayMode mode) { }
+        /// <summary>Changes a monitor's mode for a short while, after which it goes back unless kept.</summary>
+        void TryMode (string monitor, DisplayMode mode) { }
 
         void KeepMode () { }
     }

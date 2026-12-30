@@ -67,8 +67,15 @@ namespace Majorsilence.Compositor
         /// <summary>The size in pixels: the monitor's mode, which the logical size times the scale only rounds to.</summary>
         public SKSizeI Pixels => _pixels;
 
-        /// <summary>Which clients are told of the screen in its own pixels, as though its scale were 1.</summary>
-        public Func<WaylandClient, bool> InPixels { get; set; } = static _ => false;
+        /// <summary>
+        /// How many of a client's units make a logical one. Where that is not 1, the client is told of the screen in
+        /// its own units, as though the scale were 1.
+        /// </summary>
+        public Func<WaylandClient, double> UnitsFor { get; set; } = static _ => 1;
+
+        /// <summary>The size in such units: at the screen's own scale, its very pixels.</summary>
+        public SKSizeI SizeIn (double units)
+            => units == Scale ? _pixels : new SKSizeI ((int) Math.Round (_width * units), (int) Math.Round (_height * units));
 
         /// <summary>For clients that only know whole scales: they draw larger, and are shrunk.</summary>
         public int WholeScale => (int) Math.Ceiling (Scale);
@@ -151,15 +158,13 @@ namespace Majorsilence.Compositor
 
         private void SendLogical (ZxdgOutputV1 extended)
         {
-            var units = InPixels (extended.Client) ? Scale : 1;
+            var units = UnitsFor (extended.Client);
+            var size = SizeIn (units);
             extended.LogicalPosition ((int) Math.Round (Location.X * units), (int) Math.Round (Location.Y * units));
-            if (InPixels (extended.Client))
-                extended.LogicalSize (_pixels.Width, _pixels.Height);
-            else
-                extended.LogicalSize (_width, _height);
+            extended.LogicalSize (size.Width, size.Height);
         }
 
-        private int ScaleFor (WaylandClient client) => InPixels (client) ? 1 : WholeScale;
+        private int ScaleFor (WaylandClient client) => UnitsFor (client) != 1 ? 1 : WholeScale;
 
         private void SendState (WlOutput resource)
         {
