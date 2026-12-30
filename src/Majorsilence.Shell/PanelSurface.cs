@@ -24,11 +24,10 @@ namespace Majorsilence.Shell
             var state = graphics.Save ();
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var fill = new SolidBrush (_colour);
-            // Painting is in the screen's own pixels.
             if (_radius > 0)
-                Shapes.FillRounded (graphics, fill, 0, 0, ScaledWidth, ScaledHeight, _radius * (float) Scaling);
+                Shapes.FillRounded (graphics, fill, 0, 0, Width, Height, _radius);
             else
-                graphics.FillRectangle (fill, 0, 0, ScaledWidth, ScaledHeight);
+                graphics.FillRectangle (fill, 0, 0, Width, Height);
             graphics.Restore (state);
             base.OnPaint (e);
         }
