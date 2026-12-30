@@ -22,7 +22,7 @@ namespace Majorsilence.Compositor
 
                 CloseAssist ();
                 var windows = Enumerable.Reverse (Toplevels).ToList ();
-                Switcher = new Switcher (this, windows, Active is { } active ? windows.IndexOf (active) : -1);
+                Switcher = new Switcher (OutputAt (Seat.PointerPosition), windows, Active is { } active ? windows.IndexOf (active) : -1);
                 Seat.Refresh ();
             }
 
@@ -44,8 +44,8 @@ namespace Majorsilence.Compositor
         }
     }
 
-    /// <summary>The cards of the windows, in the middle of the screen.</summary>
-    internal sealed class Switcher (Compositor compositor, IReadOnlyList<Toplevel> windows, int start)
+    /// <summary>The cards of the windows, in the middle of the screen the pointer is on.</summary>
+    internal sealed class Switcher (Output output, IReadOnlyList<Toplevel> windows, int start)
     {
         private const int Gap = 14, CardWidth = 220, CardHeight = 170, Margin = 40;
 
@@ -65,7 +65,6 @@ namespace Majorsilence.Compositor
         /// <summary>Where each window is shown, in the order of <see cref="Windows"/>.</summary>
         public SKRectI Card (int index)
         {
-            var output = compositor.PrimaryOutput;
             var columns = Math.Clamp ((output.Width - 2 * Margin + Gap) / (CardWidth + Gap), 1, windows.Count);
             var rows = (windows.Count + columns - 1) / columns;
             // Smaller, where there are too many to be shown at their usual size.
@@ -74,8 +73,8 @@ namespace Majorsilence.Compositor
             var (row, column) = (index / columns, index % columns);
             // A last row that is not full is centred like the rest.
             var across = Math.Min (columns, windows.Count - row * columns);
-            var left = (output.Width - across * width - (across - 1) * Gap) / 2;
-            var top = (output.Height - rows * height - (rows - 1) * Gap) / 2;
+            var left = output.Bounds.Left + (output.Width - across * width - (across - 1) * Gap) / 2;
+            var top = output.Bounds.Top + (output.Height - rows * height - (rows - 1) * Gap) / 2;
             return SKRectI.Create (left + column * (width + Gap), top + row * (height + Gap), width, height);
         }
 

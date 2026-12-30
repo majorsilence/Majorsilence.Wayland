@@ -10,15 +10,14 @@ desktop, `.deb` and `.rpm` packages, and the first-run welcome. The latest publi
 
 **Every connected monitor is on.** Steps 1 to 4 below are done, and checked in the virtual machine: each monitor has
 its own picture, the pointer and windows cross between them, monitors come and go, and all of them are locked. The
-panel and overlays are on the main screen, which is the leftmost.
+panel is on the main screen, which is the leftmost; the switcher and overview come up where the pointer is.
 
 Still to do:
 
 - Settings chooses the main monitor (`screen.order`), which is always at the left with the panel. The panel elsewhere,
   or one above another, cannot be chosen. Scale is the same on all, and one monitor's resolution is remembered.
 - A laptop's own screen stays on with the lid closed.
-- The switcher and overview show on the main screen only, the overview without other screens' windows. The settings'
-  resolution is the main screen's.
+- The settings' resolution is the main screen's.
 - X11 programs with screens of different scales. Nested mode shows the first screen only.
 - Every screen is drawn again when anything changes on any.
 

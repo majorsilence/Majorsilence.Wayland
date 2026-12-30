@@ -160,7 +160,8 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
 - **Touchpad:** pinching zooms where an application supports it, and a three-finger swipe to the side changes
   workspace.
 - **Switching windows:** hold Alt or Super and press Tab to see them side by side; let go on the one you want.
-- **Workspaces:** Super+W shows them all; click a window or a workspace to go there, or drag a window to another.
+- **Workspaces:** Super+W shows them all; click a window or a workspace to go there, or drag a window to another
+  workspace or monitor.
 - **Window places:** an application's first window opens where, and as large as, its last one was closed (X11
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's

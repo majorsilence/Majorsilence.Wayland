@@ -11,7 +11,7 @@ namespace Majorsilence.Compositor
         public IReadOnlyList<Output> Outputs => _outputs;
 
         /// <summary>
-        /// The main screen, at the left: where panels are, unless they say, and the overlays.
+        /// The main screen, at the left: where panels are, unless they say.
         /// </summary>
         public Output PrimaryOutput => _outputs[0];
 
@@ -106,6 +106,9 @@ namespace Majorsilence.Compositor
         // wherever that now is.
         private void ChangeOutputs (Action change)
         {
+            // Laid out for the screens as they were.
+            CloseOverview ();
+            CloseSwitcher ();
             var units = XUnits;
             var sizes = _outputs.ToDictionary (o => o, o => (o.Bounds.Size, o.Pixels));
             // With those not shown yet, whose place is already chosen.
@@ -144,6 +147,19 @@ namespace Majorsilence.Compositor
             _frame.Stop ();
             Present ();
             Server.Flush ();
+        }
+
+        /// <summary>Takes a window to the same place on another screen, as far as it has room there.</summary>
+        public void MoveToOutput (Toplevel window, Output output)
+        {
+            var home = window.Home;
+            if (home == output)
+                return;
+
+            window.MoveWith (output, output.Location - home.Location);
+            window.OutputChanged (moved: true);
+            Seat.Refresh ();
+            ScheduleFrame ();
         }
 
         // Where a surface is on the desktop: for a window, without the shadow it may draw around itself.
