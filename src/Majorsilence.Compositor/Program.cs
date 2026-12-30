@@ -19,7 +19,7 @@ const string usage = """
                                    [--blank-after MINUTES] [--lock-after MINUTES]
                                    [--keyboard-layout NAMES] [--keyboard-variant NAMES] [--keyboard-options LIST]
                                    [--natural-scroll] [--no-tap] [--pointer-speed -1..1]
-           Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock
+           Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock [--hardware]
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
 
@@ -37,6 +37,7 @@ const string usage = """
     The desktop (wallpaper, panel and application launcher) comes with --nested, --hardware and --direct;
     --no-desktop leaves it out and --desktop adds it in memory. --desktop-only shows it on the compositor
     already running, and --lock locks that compositor's screen.
+    With --hardware the lock screen also offers to switch user and to shut the machine down.
 
     With --hardware the volume and brightness keys work, and the screen is locked before the machine sleeps
     unless --no-lock-on-suspend is given. Left alone, the screen goes dark after 5 minutes and locks after 10;
@@ -78,8 +79,8 @@ if (args.Contains ("--help")) {
     return 0;
 }
 
-if (args is ["--lock"])
-    return DesktopSession.Lock () ? 0 : 1;
+if (args is ["--lock"] or ["--lock", "--hardware"])
+    return DesktopSession.Lock (machine: args.Length > 1) ? 0 : 1;
 
 for (var i = 0; i < args.Length; i += 2) {
     if (args[i] is "--desktop" or "--no-desktop") {
@@ -219,7 +220,7 @@ if ((nested ? 1 : 0) + (direct ? 1 : 0) + (logind ? 1 : 0) > 1) {
 if (desktopOnly) {
     try {
         var running = Environment.GetEnvironmentVariable ("WAYLAND_DISPLAY") is { Length: > 0 } name ? name : "wayland-0";
-        DesktopSession.Run (running, color, wallpaper, terminal, "--lock");
+        DesktopSession.Run (running, color, wallpaper, terminal, ["--lock"]);
         return 0;
     } catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException) {
         // An I/O error is the compositor going away, which is how a session ends.
@@ -310,7 +311,7 @@ try {
     // This program again, as the lock screen.
     if (hardware is not null && Environment.ProcessPath is { } self)
         hardware.LockWith (() => {
-            var start = new ProcessStartInfo (self) { ArgumentList = { "--lock" } };
+            var start = new ProcessStartInfo (self) { ArgumentList = { "--lock", "--hardware" } };
             start.Environment["WAYLAND_DISPLAY"] = socket;
             try {
                 Process.Start (start)?.Dispose ();

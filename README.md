@@ -105,6 +105,11 @@ file and those for `login` otherwise. Should the lock program ever die, the scre
 another console, run `WAYLAND_DISPLAY=wayland-0 Majorsilence.Compositor --lock` (with the compositor's socket
 name) and type the password into the new one.
 
+On hardware the lock screen also has **Switch user**, which goes to the login screen and leaves your session
+locked, and **Shut down**, which asks to be chosen a second time. Switching needs a login screen that can do it
+(SDDM and LightDM can; GDM is not supported yet), and is not shown otherwise. Shutting down is refused while
+someone else is logged in, if the system wants an administrator for that.
+
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
 started in `$TERMINAL`, or `foot`.
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Majorsilence.Forms;
 using Color = System.Drawing.Color;
@@ -10,10 +11,14 @@ namespace Majorsilence.Shell
     internal sealed class LockScreen : Form
     {
         private const int Gap = 8;
+        private const string Prompt = "Enter your password", ShutDownText = "Shut down";
+        // Not left asking for whoever next touches the keyboard.
+        private static readonly TimeSpan AskFor = TimeSpan.FromSeconds (10);
         private readonly Func<string, Task<bool>> _check;
         private readonly Label _message, _time, _date;
         private readonly Func<uint, bool, string?>? _label;
         private bool _checking;
+        private long _asked;
 
         /// <param name="check">Says whether a password is right.</param>
         /// <param name="label">
@@ -32,7 +37,7 @@ namespace Majorsilence.Shell
             _time.StyleClasses.Add ("hero");
             _date = new Label { Size = new Size (420, 30), TextAlign = ContentAlignment.MiddleCenter };
             _date.StyleClasses.Add ("date");
-            _message = new Label { Text = "Enter your password", Size = new Size (320, 28), TextAlign = ContentAlignment.MiddleCenter };
+            _message = new Label { Text = Prompt, Size = new Size (420, 28), TextAlign = ContentAlignment.MiddleCenter };
             _message.StyleClasses.Add ("muted");
             Password = new TextBox { Size = new Size (280, 36), PasswordChar = '•', TextAlign = HorizontalAlignment.Center,
                 Padding = new Padding (12, 0, 12, 0) };
@@ -52,10 +57,17 @@ namespace Majorsilence.Shell
                 sky.Controls.Add (Keyboard);
             }
 
+            SwitchUser = Extra (sky, Glyph.User, "Switch user");
+            ShutDown = Extra (sky, Glyph.Power, ShutDownText);
+
             Controls.Add (sky);
 
             var clock = new Majorsilence.Forms.Timer { Interval = 1000 };
-            clock.Tick += (_, _) => Tell ();
+            clock.Tick += (_, _) => {
+                Tell ();
+                if (_asked != 0 && Stopwatch.GetElapsedTime (_asked) >= AskFor)
+                    StopAsking ();
+            };
             clock.Start ();
             FormClosed += (_, _) => clock.Dispose ();
             Tell ();
@@ -65,6 +77,7 @@ namespace Majorsilence.Shell
                 Centre ();
                 Password.Focus ();
             };
+            Password.GotFocus += (_, _) => StopAsking ();
             KeyDown += OnKey;
             // Nothing closes a lock screen but the right password, on this monitor or another.
             FormClosing += (_, e) => e.Cancel = !Accepted && !Released;
@@ -77,6 +90,12 @@ namespace Majorsilence.Shell
 
         public KeyBoard? Keyboard { get; }
 
+        /// <summary>Goes to the login screen, leaving this session locked. Hidden until offered.</summary>
+        public Button SwitchUser { get; }
+
+        /// <summary>Asks to be chosen a second time. Hidden until offered.</summary>
+        public Button ShutDown { get; }
+
         /// <summary>What it is telling the user.</summary>
         public string Message => _message.Text;
 
@@ -88,6 +107,62 @@ namespace Majorsilence.Shell
 
         /// <summary>The right password has been given.</summary>
         public event Action? Unlocked;
+
+        /// <summary>Shows a button for each thing that can be done without the password.</summary>
+        public void Offer (LockActions actions)
+        {
+            if (actions.SwitchUser is { } switchUser && !SwitchUser.Visible) {
+                SwitchUser.Visible = true;
+                SwitchUser.Click += async (_, _) => {
+                    Password.Focus ();
+                    await Do (switchUser, "Going to the login screen...", Prompt);
+                };
+            }
+
+            if (actions.ShutDown is { } shutDown && !ShutDown.Visible) {
+                ShutDown.Visible = true;
+                ShutDown.Click += async (_, _) => {
+                    if (_asked == 0) {
+                        _asked = Stopwatch.GetTimestamp ();
+                        ShutDown.Text = "Shut down now?";
+                        ShutDown.StyleClasses.Add ("danger");
+                        _message.Text = "Work that is not saved will be lost";
+                        return;
+                    }
+
+                    StopAsking ();
+                    await Do (shutDown, "Shutting down...", "Shutting down...");
+                };
+            }
+
+            Centre ();
+        }
+
+        private static GlyphButton Extra (Scenery sky, Glyph glyph, string text)
+        {
+            var button = new GlyphButton (glyph) { Text = text, Size = new Size (150, 34), TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding (40, 0, 0, 0), Visible = false };
+            sky.Controls.Add (button);
+            return button;
+        }
+
+        private async Task Do (Func<Task<string?>> act, string doing, string done)
+        {
+            _message.Text = doing;
+            _message.Text = await act () ?? done;
+        }
+
+        private void StopAsking ()
+        {
+            if (_asked == 0)
+                return;
+
+            _asked = 0;
+            ShutDown.Text = ShutDownText;
+            ShutDown.StyleClasses.Remove ("danger");
+            _message.Text = Prompt;
+            Password.Focus ();
+        }
 
         private void Tell ()
         {
@@ -107,6 +182,9 @@ namespace Majorsilence.Shell
             _message.Location = new Point (x - _message.Width / 2, y + 66);
             if (KeyboardToggle is { } toggle)
                 toggle.Location = new Point (x - toggle.Width / 2, y + 104);
+            // Either side of the keyboard's button.
+            SwitchUser.Location = new Point (x - 22 - Gap - SwitchUser.Width, y + 104);
+            ShutDown.Location = new Point (x + 22 + Gap, y + 104);
             if (Keyboard is { } keyboard)
                 keyboard.Location = new Point (x - keyboard.Width / 2, ClientSize.Height - KeyBoard.Height_ - Gap);
         }
@@ -143,7 +221,8 @@ namespace Majorsilence.Shell
         {
             if (e.KeyCode == Keys.Escape) {
                 Password.Text = string.Empty;
-            } else if (e.KeyCode == Keys.Enter) {
+                StopAsking ();
+            } else if (e.KeyCode == Keys.Enter && !SwitchUser.Focused && !ShutDown.Focused) {
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 await Try ();
