@@ -373,5 +373,31 @@ namespace Majorsilence.Forms.Wayland.Tests
 
             Assert.Equal (MF.MouseButtons.None, MF.Control.MouseButtons);
         }
+
+        [Theory]
+        [InlineData (true)]
+        [InlineData (false)]
+        public void A_double_click_on_the_caption_maximizes_a_form_that_can_be (bool can)
+        {
+            using var harness = new Harness ();
+            var form = Form ();
+            form.MaximizeBox = can;
+            harness.Show (form);
+            // Before the pointer has one too, for its picture.
+            var surface = harness.Surface;
+
+            for (var i = 0; i < 2; i++) {
+                harness.PointerEnter (surface, 150, 15);
+                harness.Press ();
+                harness.Pump ();
+                // The compositor has the pointer while the window is held.
+                harness.Server.Send ("wl_pointer", "leave", harness.Server.NextSerial (), surface);
+                harness.Server.Send ("wl_pointer", "frame");
+                harness.Pump ();
+            }
+
+            Assert.Equal (can ? 1 : 0, harness.Server.Requests ("xdg_toplevel", "set_maximized").Count);
+            Assert.Equal (can ? 1 : 2, harness.Server.Requests ("xdg_toplevel", "move").Count);
+        }
     }
 }

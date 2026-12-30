@@ -194,7 +194,7 @@ menu ends with the same two ways of closing its program. Forcing loses whatever 
 Drag a window by its title bar to the side of the screen for half of it, into a corner for a quarter, or to
 the top to maximize it. The other open windows are then shown in the room that is left: click one to put it
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
-does the same.
+does the same. Double-clicking a title bar maximizes a window, or puts it back.
 
 ## Passwords, the battery and autostart
 
