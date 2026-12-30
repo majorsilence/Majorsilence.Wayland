@@ -134,6 +134,24 @@ namespace Majorsilence.Compositor.Tests
         }
 
         [Fact]
+        public void EachScreenHasAScaleOfItsOwn ()
+        {
+            var second = Second ();
+            var system = _host.ConnectWindows ();
+            var window = Show (system);
+            MoveTo (420, 10);
+            Until (system, () => On () == "400" && window.Scale == 1);
+
+            _host.Do (compositor => compositor.SetScale (o => o == second ? 1.25 : 2));
+
+            // The same pixels hold less, and the window is still on its screen.
+            Until (system, () => system.Outputs[0].Bounds == new Rectangle (0, 0, 200, 150)
+                && system.Outputs[1].Bounds == new Rectangle (200, 0, 160, 120) && window.Scale == 1.25);
+            Assert.Equal (new SKPointI (220, 10), Place ());
+            Assert.Equal (new SKSizeI (200, 150), _host.Invoke (() => second.Pixels));
+        }
+
+        [Fact]
         public void TheScreensCanChangePlacesWithTheirWindows ()
         {
             var second = Second ();

@@ -86,7 +86,7 @@ namespace Majorsilence.Compositor
         // Offers a screen to clients.
         private void Offer (Output output)
         {
-            output.InPixels = client => client == XWaylandClient && XUnits != 1;
+            output.UnitsFor = client => client == XWaylandClient ? XUnits : 1;
             output.Global = Server.CreateGlobal<WlOutput> (4, resource => {
                 output.Bind (resource);
                 foreach (var surface in _surfaces)

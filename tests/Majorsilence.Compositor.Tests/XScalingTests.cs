@@ -129,6 +129,33 @@ namespace Majorsilence.Compositor.Tests
             Assert.Contains ("Xft.dpi:\t96", Resources (program), StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void OnAScreenOfAnotherScaleAnX11WindowStillFillsIt ()
+        {
+            if (_server is null)
+                return;
+
+            _host.Do (c => c.AddOutput ("HEADLESS-2", 400, 300));
+            using var program = Connect ();
+            var window = program.CreateWindow ();
+            program.Listen (window, 0x20000);
+            program.Configure (window, 12, [100, 100]);
+            program.Map (window);
+            program.Flush ();
+            Until (() => On (c => c.Toplevels.Count == 1));
+
+            // The X server has one scale for all, the first screen's: 400 by 300 are 500 by 375 of its units.
+            _host.Do (c => {
+                c.Toplevels[0].MoveTo (new SKPointI (820, 40));
+                ((X11Window) c.Toplevels[0]).SetFullscreen (true);
+            });
+            Told (program, new SKSizeI (500, 375));
+
+            // With the other screen first the X server counts in its units, and the window has its pixels.
+            _host.Do (c => c.Reorder (c.Outputs.Reverse ().ToList ()));
+            Told (program, new SKSizeI (400, 300));
+        }
+
         [LibraryImport ("libc", EntryPoint = "dup")]
         private static partial int Duplicate (int descriptor);
     }

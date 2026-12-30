@@ -166,8 +166,9 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
   backgrounds; click one.
-- **Resolution:** on hardware, Settings changes the monitor's resolution and refresh rate. A new one goes back after
-  15 seconds unless you keep it.
+- **Resolution and size:** on hardware, Settings changes the resolution, the refresh rate and how large everything is,
+  for each monitor, and remembers them for when it is plugged in again. A new resolution goes back after 15 seconds
+  unless you keep it.
 - **Bluetooth:** the panel's Bluetooth menu connects paired devices and pairs new ones, asking for or showing a code
   where the device wants one.
 - **Default apps:** Settings chooses the web browser, file manager, mail and calendar programs.

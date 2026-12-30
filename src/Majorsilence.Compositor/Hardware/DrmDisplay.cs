@@ -7,7 +7,7 @@ namespace Majorsilence.Compositor.Hardware
     /// One monitor of a <see cref="DrmCard"/>, flipping between buffers from frame to frame: ones the GPU draws on,
     /// or, without a GPU, a pair in memory that the picture is copied into.
     /// </summary>
-    internal sealed unsafe class DrmDisplay : IGamma, IScreenModes, IDisposable
+    internal sealed unsafe class DrmDisplay : IGamma, IDisposable
     {
         private readonly int _card;
         private Monitor _monitor;
