@@ -64,7 +64,7 @@ const string usage = """
 
 var (width, height, scale) = (1280, 720, 1.0);
 string? socket = null, screenshot = null, run = null, modifier = null, inputMethod = null;
-var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : "foot";
+var terminal = Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred : null;
 Color? color = null;
 string? wallpaper = null;
 bool? desktopWanted = null;
@@ -216,6 +216,14 @@ if ((nested ? 1 : 0) + (direct ? 1 : 0) + (logind ? 1 : 0) > 1) {
     Console.Error.WriteLine (usage);
     return 2;
 }
+
+// Another desktop's programs, where they are installed, do for what this one has none of.
+var suite = Suites.Mine ().Use (Settings.Load (Settings.DefaultPath ()).Suite, DefaultApps.Mine ().FileManager);
+terminal ??= Terminals.Find (suite, Terminals.OnPath);
+// On another desktop that one has said all this already.
+if (!nested && !desktopOnly)
+    foreach (var (variable, told) in Suites.Variables (suite, Environment.GetEnvironmentVariable, File.Exists).ToArray ())
+        Environment.SetEnvironmentVariable (variable, told);
 
 if (desktopOnly) {
     try {

@@ -111,7 +111,27 @@ locked, and **Shut down**, which asks to be chosen a second time. Switching need
 someone else is logged in, if the system wants an administrator for that.
 
 `--wallpaper IMAGE` or `--color RRGGBB` changes the background. Applications that need a terminal are
-started in `$TERMINAL`, or `foot`.
+started in `$TERMINAL`, or `foot`, or the terminal of the desktop whose tools are used (below).
+
+### With KDE, GNOME, Xfce and others
+
+This desktop is small and leaves much to the programs of the larger ones. Where KDE Plasma, GNOME, Xfce, MATE,
+Cinnamon, LXQt, Budgie, COSMIC or Pantheon is installed too, it uses theirs:
+
+- **Settings, Apps** has buttons for their settings and tools: networks, printers, users, online accounts, date and
+  time, disks, software and so on. What the chosen desktop lacks comes from another that is installed, or from
+  programs that belong to none, such as `pavucontrol` and `system-config-printer`.
+- **The sound, Wi-Fi and Bluetooth menus** open their pages for the rest.
+- **The launcher** shows the applications they keep to themselves, such as KDE's Info Center or GNOME's Terminal.
+- **Plasma's widgets** (sticky notes, a timer, processor use, media player) are in the launcher as "Timer (widget)"
+  and the like, each in a window of its own. The applets of the other desktops run only in those desktops' panels.
+- **KDE's programs** follow light and dark, unless you have picked a colour scheme that is not one of Breeze's own
+  two. That is KDE's own setting, so a Plasma session on the same account will see it too. They also get KDE's icons
+  and file chooser, and "Open With" finds your applications.
+
+With several installed, it is the one whose file manager opens your folders, until you choose under **Use those of**.
+The terminal, and KDE's look in its programs, change with the next login. Their pages for displays, shortcuts, window
+effects and panels act on their own desktops, not on this one.
 
 ### Looks
 

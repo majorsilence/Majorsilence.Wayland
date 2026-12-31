@@ -28,6 +28,9 @@ namespace Majorsilence.Shell
 
         private Action? _changed;
 
+        /// <summary>Whether KDE's programs are kept in step, too.</summary>
+        public bool WithKde { get; init; }
+
         // Watched for only by someone who asks to hear: the lock screen looks once.
         public event Action? Changed {
             add {
@@ -51,8 +54,12 @@ namespace Majorsilence.Shell
                 return said is { Length: > 0 } ? said : null;
             }
             set {
-                if (value is not null)
-                    Set ("color-scheme", value);
+                if (value is null)
+                    return;
+
+                Set ("color-scheme", value);
+                if (WithKde)
+                    KdeColours.Follow (value);
             }
         }
 

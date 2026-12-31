@@ -63,6 +63,9 @@ namespace Majorsilence.Shell
             return choices.OrderBy (c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
         }
 
+        /// <summary>What opens folders, or null if nothing is named for it.</summary>
+        public string? FileManager => Current (Kinds.First (k => k.Types.Contains ("inode/directory")));
+
         /// <summary>The one named for it and installed, or null if the system is left to pick.</summary>
         public string? Current (AppKind kind)
         {
