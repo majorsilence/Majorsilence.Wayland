@@ -214,7 +214,8 @@ namespace Majorsilence.Shell
                     Look.Apply (Palette.For (Settings.Load (Settings.DefaultPath ()), appearance));
                 var (user, service) = (Environment.UserName, Pam.DefaultService);
                 var offered = machine
-                    ? Task.Run (() => LockActions.FindAsync (DBusAddress.System, Environment.GetEnvironmentVariable ("XDG_SEAT_PATH")))
+                    ? Task.Run (() => LockActions.FindAsync (DBusAddress.System, Environment.GetEnvironmentVariable ("XDG_SEAT_PATH"),
+                        Environment.GetEnvironmentVariable ("XDG_SESSION_ID")))
                     : null;
                 if (Locker.Run (password => Task.Run (() => Pam.Check (service, user, password)), offered))
                     return true;
