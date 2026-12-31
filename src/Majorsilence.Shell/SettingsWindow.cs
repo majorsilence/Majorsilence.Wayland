@@ -226,6 +226,8 @@ namespace Majorsilence.Shell
             _top += 2 * Row;
             Caption ("High contrast");
             Switch ("contrast", "High contrast", s => s.HighContrast, (s, on) => s with { HighContrast = on });
+            Caption ("Desktop icons");
+            Switch ("icons", "Desktop icons", s => s.DesktopIcons, (s, on) => s with { DesktopIcons = on });
         }
 
         /// <summary>The pictures offered, the desktop's own first.</summary>

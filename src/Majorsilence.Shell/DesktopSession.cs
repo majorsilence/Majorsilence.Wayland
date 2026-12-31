@@ -99,8 +99,39 @@ namespace Majorsilence.Shell
             {
                 var suite = Suite ();
                 var found = DesktopEntry.Load (DesktopEntry.Folders (), language, suite?.Desktops);
+                // Not there when run from where it was built.
+                if (!found.Any (e => e.Command.Contains (FilesArgument)) && Environment.ProcessPath is { } program)
+                    found = found.Append (new DesktopEntry ("Files", [program, FilesArgument], Terminal: false))
+                        .OrderBy (e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
                 return suite?.Id != "kde" ? found
                     : found.Concat (PlasmaWidgets.Find (Terminals.OnPath, Path.Exists)).OrderBy (e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
+            }
+
+            // Folders open in the file manager that was chosen, which is ours until one is.
+            void OpenFolder (string folder)
+            {
+                var ours = folder == Files.Places.Trash || apps.OpensFoldersItself;
+                if (Try (ours ? Ours (folder) : Files.FileOpener.Default (folder)) is { } failed)
+                    Console.Error.WriteLine ($"Could not open {folder}: {failed}");
+            }
+
+            string? Try (ProcessStartInfo start)
+            {
+                try {
+                    Start (start, display, xDisplay);
+                    return null;
+                } catch (Exception ex) when (ex is Win32Exception or IOException) {
+                    return ex.Message;
+                }
+            }
+
+            Files.DesktopIcons MakeIcons ()
+            {
+                var work = new Files.FileWork (Files.Trash.Mine (), question => question.Show (), Try, entry => entry.StartInfo (terminal));
+                // There is no line at the foot of the desktop to say it in.
+                work.Told += text => Console.WriteLine (text);
+                work.Failed += text => tell ("Files", text);
+                return new Files.DesktopIcons (Files.Places.Desktop, work, OpenFolder, () => shown?.OpenSettings ());
             }
 
             // Watched, so that "System" changes as the system does.
@@ -112,7 +143,8 @@ namespace Majorsilence.Shell
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
                 controls: new SystemControls (), more: More,
-                appearance: appearance, power: profiles, pairing: pairing, apps: apps, suites: suites);
+                appearance: appearance, power: profiles, pairing: pairing, apps: apps, suites: suites,
+                desktopIcons: MakeIcons);
             shown = desktop;
             // So that a screen reader can say what is on the panel and in the menus.
             using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Desktop");
@@ -190,11 +222,52 @@ namespace Majorsilence.Shell
             }
 
             desktop.Wallpaper?.Show ();
+            desktop.ShowIcons ();
             // The keys it speaks of are this compositor's.
             if (windows is not null)
                 desktop.Welcome ();
             // The panel is the main form: the desktop lasts as long as it does.
             Application.Run (desktop.Panel);
+        }
+
+        /// <summary>What makes this program the file manager.</summary>
+        public const string FilesArgument = "--files";
+
+        private static ProcessStartInfo Ours (string folder) => new (Environment.ProcessPath!) { ArgumentList = { FilesArgument, folder } };
+
+        /// <summary>Shows a folder until its window is closed.</summary>
+        /// <param name="what">A path or address of a folder, or of a file to show in its folder; null for home.</param>
+        public static bool ShowFiles (string? what)
+        {
+            try {
+                HarfBuzz.BindToItself ();
+                WaylandApplication.ApplicationId = Path.GetFileNameWithoutExtension (DefaultApps.OwnFiles);
+                WaylandApplication.Use ();
+                using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Files");
+                using var appearance = new GnomeAppearance ();
+                Palette Wanted () => Palette.For (Settings.Load (Settings.DefaultPath ()), appearance);
+                Look.Apply (Wanted ());
+                var suites = Suites.Mine ();
+                string Terminal () => Environment.GetEnvironmentVariable ("TERMINAL") is { Length: > 0 } preferred ? preferred
+                    : Terminals.Find (suites.Use (Settings.Load (Settings.DefaultPath ()).Suite, null), Terminals.OnPath);
+                using var window = new Files.FilesWindow (Files.Trash.Mine (), Files.FileOpener.Start, entry => entry.StartInfo (Terminal ()),
+                    Files.FilesOptions.Load (Files.FilesOptions.DefaultPath ()), options => options.Save (Files.FilesOptions.DefaultPath ()));
+                // Heard on the bus's thread.
+                var here = Platform.Backend;
+                appearance.Changed += () => here.Post (() => {
+                    if (window.IsDisposed || Wanted () is var palette && palette == Palette.Current)
+                        return;
+                    Look.Apply (Wanted ());
+                    window.Recolour ();
+                });
+                var (folder, choose) = Files.Places.Find (what);
+                window.Begin (folder, choose);
+                Application.Run (window);
+                return true;
+            } catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException) {
+                Console.Error.WriteLine ($"The file manager stopped: {ex.Message}");
+                return false;
+            }
         }
 
         /// <summary>Locks the screen until the password is typed. False if it could not.</summary>

@@ -1,0 +1,3 @@
+# What opens what in the Majorsilence session alone, until something else is chosen in Settings.
+[Default Applications]
+inode/directory=majorsilence-files.desktop

@@ -20,6 +20,21 @@ namespace Majorsilence.Shell.Tests
         }
 
         [Fact]
+        public void OurFileManagerOpensFoldersUntilAnotherIsChosenAndTheSuiteIsStillTheirs ()
+        {
+            static string Files (string name) => $"[Desktop Entry]\nType=Application\nName={name}\nExec=run\nMimeType=inode/directory;\n";
+            Write (DefaultApps.OwnFiles, Files ("Files"));
+            Write ("org.kde.dolphin.desktop", Files ("Dolphin"));
+            var session = Write ("majorsilence-mimeapps.list", $"[Default Applications]\ninode/directory={DefaultApps.OwnFiles}\n");
+            var system = Write ("system.list", "[Default Applications]\ninode/directory=org.kde.dolphin.desktop\n");
+            var apps = new DefaultApps ([session, system], [_directory.FullName], Path.Combine (_directory.FullName, "mimeapps.list"), "en");
+            Assert.True (apps.OpensFoldersItself);
+            Assert.Equal ("org.kde.dolphin.desktop", apps.FileManager);
+            apps.Choose (DefaultApps.Kinds.First (k => k.Name == "File manager"), "org.kde.dolphin.desktop");
+            Assert.False (apps.OpensFoldersItself);
+        }
+
+        [Fact]
         public void AnotherBrowserIsChosenInSettingsAndTheRestOfTheListStays ()
         {
             static string Browser (string name) => $"[Desktop Entry]\nType=Application\nName={name}\nExec=run %U\nMimeType=x-scheme-handler/https;text/html;\n";

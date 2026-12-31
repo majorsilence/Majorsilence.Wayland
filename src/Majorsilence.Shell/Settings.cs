@@ -55,6 +55,9 @@ namespace Majorsilence.Shell
         /// <summary>The panel has a button for the on-screen keyboard.</summary>
         public bool KeyboardButton { get; init; }
 
+        /// <summary>The Desktop folder is shown over the wallpaper.</summary>
+        public bool DesktopIcons { get; init; } = true;
+
         /// <summary>The colour temperature to warm the screen to at a time of day, or 0 not to.</summary>
         public int Kelvin (DateTime now)
             => NightLight == NightLight.On || NightLight == NightLight.Evenings && (now.Hour >= EveningBegins || now.Hour < EveningEnds)
@@ -132,6 +135,8 @@ namespace Majorsilence.Shell
                         settings = settings with { Welcomed = welcomed };
                     else if (name == "keyboard.on-screen" && bool.TryParse (value, out var onScreen))
                         settings = settings with { KeyboardButton = onScreen };
+                    else if (name == "desktop.icons" && bool.TryParse (value, out var icons))
+                        settings = settings with { DesktopIcons = icons };
                     else if (name == "keyboard.layout" && value.Length > 0)
                         settings = settings.With (p => p with { Layout = value });
                     else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
@@ -226,6 +231,8 @@ namespace Majorsilence.Shell
                 lines.Add ("welcome.seen = true");
             if (KeyboardButton)
                 lines.Add ("keyboard.on-screen = true");
+            if (!DesktopIcons)
+                lines.Add ("desktop.icons = false");
             if (Preferences.Layout is { } layout)
                 lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
             Switch ("touchpad.tap", Preferences.Tap);

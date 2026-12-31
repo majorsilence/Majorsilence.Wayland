@@ -16,7 +16,7 @@ namespace Majorsilence.Compositor
         // The kinds worth keeping: what other programs are likely to ask for.
         private static readonly string[] Kept = [
             "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT", "text/html", "text/uri-list",
-            "x-special/gnome-copied-files", "image/png", "image/jpeg", "image/svg+xml"
+            "x-special/gnome-copied-files", "application/x-kde-cutselection", "image/png", "image/jpeg", "image/svg+xml"
         ];
 
         // Our copy of the selection, so far.

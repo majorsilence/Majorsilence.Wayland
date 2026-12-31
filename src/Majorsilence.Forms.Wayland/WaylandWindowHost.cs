@@ -59,6 +59,9 @@ namespace Majorsilence.Forms.Wayland
         // Set for a form that is part of the desktop.
         internal LayerOptions? Layer { get; set; }
 
+        /// <summary>The window it is to stay over without holding that up.</summary>
+        internal WaylandWindowHost? Over { get; set; }
+
         // Set for a form that covers a screen while the session is locked.
         internal (SessionLock Session, Output Output)? Lock { get; set; }
 
@@ -215,7 +218,7 @@ namespace Majorsilence.Forms.Wayland
                     toplevel.Maximize ();
             }
 
-            toplevel.Parent = owner?._window as Toplevel;
+            toplevel.Parent = (owner ?? Over)?._window as Toplevel;
             toplevel.Modal = modal;
             toplevel.Show ();
         }
@@ -266,7 +269,7 @@ namespace Majorsilence.Forms.Wayland
         };
 
         private static string AppId ()
-            => Path.GetFileNameWithoutExtension (Environment.ProcessPath) ?? "majorsilence-forms";
+            => WaylandApplication.ApplicationId ?? Path.GetFileNameWithoutExtension (Environment.ProcessPath) ?? "majorsilence-forms";
 
         private void Apply (Window window)
         {

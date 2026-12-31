@@ -193,6 +193,13 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
   backgrounds; click one.
+- **Files:** the launcher's Files, or `Majorsilence.Compositor --files [FOLDER]`, is the desktop's own file manager:
+  icons or a list, picture thumbnails, places and drives at the side, search in the folders inside (Ctrl+F), hidden
+  files (Ctrl+H), a path to click or type (Ctrl+L), and copying to and from other programs. Deleted files go to the
+  same trash the other desktops use, and nothing copied or moved writes over what is there. It opens folders in this
+  session until you choose another under **Default apps**.
+- **Desktop icons:** your home, the trash and what is in your Desktop folder are over the wallpaper, down the left.
+  Settings, under Appearance, turns them off. A program's file from elsewhere is started only once you allow it.
 - **Resolution and size:** on hardware, Settings changes the resolution, the refresh rate and how large everything is,
   for each monitor, and remembers them for when it is plugged in again. A new resolution goes back after 15 seconds
   unless you keep it.
@@ -261,7 +268,7 @@ Or, on Ubuntu, without a package: install what it uses, unpack the download and 
 ```sh
 sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
     libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 libicu78 \
-    libssl3t64 xwayland dbus dbus-user-session
+    libssl3t64 xwayland xdg-utils dbus dbus-user-session
 tar xf majorsilence-desktop-*-linux-*.tar.gz
 ./majorsilence-desktop-*-linux-*/install-session.sh
 ```

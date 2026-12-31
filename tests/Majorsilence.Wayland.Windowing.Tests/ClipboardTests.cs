@@ -56,6 +56,28 @@ namespace Majorsilence.Wayland.Windowing.Tests
         }
 
         [Fact]
+        public void CopiedFilesAreOfferedAsEveryFileManagerReadsThem ()
+        {
+            using var harness = Focused ();
+            harness.System.Clipboard.SetFiles (new CopiedFiles (["/tmp/50% café #1.txt", "/tmp/b"], Move: true));
+            harness.Pump ();
+            var source = harness.Server.Object ("wl_data_source");
+            string Sent (string type) => Encoding.UTF8.GetString (ReadAll (harness, harness.Server.RequestData (source, type)));
+
+            const string first = "file:///tmp/50%25%20caf%C3%A9%20%231.txt";
+            Assert.Equal (first + "\r\nfile:///tmp/b\r\n", Sent ("text/uri-list"));
+            Assert.Equal ("cut\n" + first + "\nfile:///tmp/b", Sent ("x-special/gnome-copied-files"));
+            Assert.Equal ("1", Sent ("application/x-kde-cutselection"));
+            Assert.Equal ("/tmp/50% café #1.txt\n/tmp/b", Sent (Utf8));
+
+            var back = harness.System.Clipboard.GetFiles ()!;
+            Assert.Equal ((true, "/tmp/50% café #1.txt"), (back.Move, back.Paths[0]));
+            Assert.Equal (back.Paths, Clipboard.Paths ("cut\n# said\n" + first + "\r\nfile:///tmp/b\nhttps://example.org/"));
+            harness.System.Clipboard.SetText ("words");
+            Assert.Null (harness.System.Clipboard.GetFiles ());
+        }
+
+        [Fact]
         public void LargeTextIsSentInFull ()
         {
             using var harness = Focused ();

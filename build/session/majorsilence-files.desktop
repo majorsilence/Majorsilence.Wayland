@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Look through folders and work with files
+Exec=/usr/local/lib/majorsilence/Majorsilence.Compositor --files %u
+Icon=system-file-manager
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Terminal=false
