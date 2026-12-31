@@ -52,6 +52,10 @@ namespace Majorsilence.Shell
             ITray? tray = programs is null ? drives : drives is null ? programs : new JoinedTray (programs, drives);
             var path = Settings.DefaultPath ();
             Desktop? shown = null;
+            var (suites, apps) = (Suites.Mine (), DefaultApps.Mine ());
+            // Asked each time: another may have been chosen since.
+            Suite? Suite () => suites.Use ((shown?.Settings ?? Settings.Load (path)).Suite, apps.FileManager);
+
             void OpenCalendar ()
             {
                 try {
@@ -59,6 +63,8 @@ namespace Majorsilence.Shell
                         Start (new ProcessStartInfo ("/bin/sh") { ArgumentList = { "-c", command } }, display, xDisplay);
                     else if (Calendar.Default (Calendar.Lists (), DesktopEntry.Folders ().ToArray (), language) is { } chosen)
                         Start (chosen.StartInfo (terminal), display, xDisplay);
+                    else if (suites.Find (Tool.Calendar, Suite ()) is { } theirs)
+                        Start (theirs.StartInfo (terminal), display, xDisplay);
                     else
                         // Nothing to open: where to say what should be.
                         shown.OpenSettings ();
@@ -79,38 +85,34 @@ namespace Majorsilence.Shell
             // The full settings, from whichever desktop's programs are here for it.
             Action? More (StatusKind kind)
             {
-                string[][] choices = kind switch {
-                    StatusKind.Sound => [["pavucontrol"], ["gnome-control-center", "sound"]],
-                    StatusKind.Wifi => [["nm-connection-editor"], ["gnome-control-center", "wifi"]],
-                    _ => [["blueman-manager"], ["gnome-control-center", "bluetooth"]]
-                };
-                var folders = (Environment.GetEnvironmentVariable ("PATH") ?? string.Empty).Split (':', StringSplitOptions.RemoveEmptyEntries);
-                var chosen = choices.FirstOrDefault (c => folders.Any (f => File.Exists (Path.Combine (f, c[0]))));
-                return chosen is null ? null : () => {
-                    var start = new ProcessStartInfo (chosen[0]);
-                    foreach (var argument in chosen.Skip (1))
-                        start.ArgumentList.Add (argument);
-                    // GNOME's settings will not open for a desktop it does not know.
-                    if (chosen[0] == "gnome-control-center")
-                        start.Environment["XDG_CURRENT_DESKTOP"] = "GNOME";
+                var tool = kind switch { StatusKind.Sound => Tool.Sound, StatusKind.Wifi => Tool.Wifi, _ => Tool.Bluetooth };
+                return suites.Find (tool, Suite ()) is not { } entry ? null : () => {
                     try {
-                        Start (start, display, xDisplay);
+                        Start (entry.StartInfo (terminal), display, xDisplay);
                     } catch (Exception ex) when (ex is Win32Exception or IOException) {
-                        Console.Error.WriteLine ($"Could not start {chosen[0]}: {ex.Message}");
+                        Console.Error.WriteLine ($"Could not start {entry.Name}: {ex.Message}");
                     }
                 };
             }
 
+            IReadOnlyList<DesktopEntry> Applications ()
+            {
+                var suite = Suite ();
+                var found = DesktopEntry.Load (DesktopEntry.Folders (), language, suite?.Desktops);
+                return suite?.Id != "kde" ? found
+                    : found.Concat (PlasmaWidgets.Find (Terminals.OnPath, Path.Exists)).OrderBy (e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
+            }
+
             // Watched, so that "System" changes as the system does.
-            using var appearance = new GnomeAppearance ();
+            using var appearance = new GnomeAppearance { WithKde = Suite ()?.Id == "kde" };
             using var profiles = PowerProfiles.TryStart (DBusAddress.System);
             using var pairing = BluetoothPairing.TryStart (DBusAddress.System);
-            using var desktop = new Desktop (color, image, () => DesktopEntry.Load (DesktopEntry.Folders (), language),
+            using var desktop = new Desktop (color, image, Applications,
                 entry => Start (entry.StartInfo (terminal), display, xDisplay),
                 new SessionActions (lockScreen, System ("suspend"), logOut, System ("reboot"), System ("poweroff")),
                 windows, () => Battery.Describe (), wallpaper, tray, OpenCalendar, Settings.Load (path), Save,
                 controls: new SystemControls (), more: More,
-                appearance: appearance, power: profiles, pairing: pairing, apps: DefaultApps.Mine ());
+                appearance: appearance, power: profiles, pairing: pairing, apps: apps, suites: suites);
             shown = desktop;
             // So that a screen reader can say what is on the panel and in the menus.
             using var accessibility = AccessibilityBridge.Start (Environment.GetEnvironmentVariable ("DBUS_SESSION_BUS_ADDRESS"), "Desktop");

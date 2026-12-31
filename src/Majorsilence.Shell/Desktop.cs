@@ -35,6 +35,7 @@ namespace Majorsilence.Shell
         private readonly Func<StatusKind, Action?> _more;
         private readonly IBluetoothPairing? _pairing;
         private readonly DefaultApps? _apps;
+        private readonly Suites? _suites;
         private readonly ISystemControls? _controls;
         private Majorsilence.Forms.Timer? _levelShown;
         private Action _showStatus = () => { };
@@ -58,15 +59,17 @@ namespace Majorsilence.Shell
         /// <param name="settings">How the person has set it up.</param>
         /// <param name="save">Keeps what is changed in the settings; without it they are not offered.</param>
         /// <param name="controls">The sound and radios to show on the panel; without them there are no buttons for them.</param>
+        /// <param name="suites">The other desktops whose tools are here to be used.</param>
         /// <param name="more">What opens the full settings for one of those, if anything does.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
             ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null,
-            IBluetoothPairing? pairing = null, DefaultApps? apps = null)
+            IBluetoothPairing? pairing = null, DefaultApps? apps = null, Suites? suites = null)
         {
             _pairing = pairing;
             _apps = apps;
+            _suites = suites;
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
             _more = more ?? (_ => null);
@@ -527,7 +530,7 @@ namespace Majorsilence.Shell
 
             var window = new SettingsWindow (Settings, Change, _windows is null ? null : _windows.CaptureShortcut, _windows?.Machine,
                 _windows?.CanWarm == true, _power,
-                _windows is null ? null : Wallpapers.Folders (), _windows, _apps);
+                _windows is null ? null : Wallpapers.Folders (), _windows, _apps, _suites, Start);
             window.FormClosed += (_, _) => SettingsOpen = null;
             SettingsOpen = window;
             window.Show ();

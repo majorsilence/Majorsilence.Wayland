@@ -44,6 +44,28 @@ namespace Majorsilence.Shell.Tests
         [InlineData ("Name=A")]
         public void WhatIsNotForAMenuIsLeftOut (string body) => Assert.Null (Parse (body));
 
+        [Theory]
+        [InlineData ("OnlyShowIn=GNOME;KDE;", true)]
+        [InlineData ("OnlyShowIn=GNOME;", false)]
+        [InlineData ("NotShowIn=KDE;", false)]
+        [InlineData ("NotShowIn=GNOME;", true)]
+        [InlineData ("NotShowIn=Majorsilence;", false)]
+        [InlineData ("OnlyShowIn=KDE;\nNoDisplay=true", false)]
+        public void TheApplicationsOfTheDesktopLeantOnAreOffered (string body, bool offered)
+            => Assert.Equal (offered, DesktopEntry.Parse (("[Desktop Entry]\nType=Application\nName=A\nExec=a\n" + body).Split ('\n'), "en", ["KDE"]) is not null);
+
+        [Theory]
+        [InlineData ("foot", "foot top")]
+        [InlineData ("/usr/bin/konsole", "/usr/bin/konsole -e top")]
+        [InlineData ("gnome-terminal", "gnome-terminal -- top")]
+        [InlineData ("xfce4-terminal", "xfce4-terminal -x top")]
+        public void EachTerminalIsGivenACommandItsOwnWay (string terminal, string expected)
+        {
+            var start = new DesktopEntry ("Top", ["top"], Terminal: true).StartInfo (terminal);
+
+            Assert.Equal (expected, string.Join (' ', start.ArgumentList.Prepend (start.FileName)));
+        }
+
         [Fact]
         public void OtherSectionsDoNotCount ()
             => Assert.Equal (new[] { "a" }, Parse ("Name=A\nExec=a\n[Desktop Action new]\nName=B\nExec=b")!.Command);

@@ -28,10 +28,13 @@ namespace Majorsilence.Shell
         /// <param name="capture">
         /// Asks for the next keys pressed, or with null stops asking. Without it shortcuts are only shown.
         /// </param>
+        /// <param name="suites">The other desktops whose tools are offered, to be started by <paramref name="open"/>.</param>
+        /// <param name="open">Starts a program.</param>
         /// <param name="machine">What of the screen, pointer and keyboard can be changed, and how it was started.</param>
         public SettingsWindow (Settings settings, Action<Settings> changed, Action<Action<Chord?>?>? capture,
             Preferences? machine = null, bool warm = false, IPowerProfiles? power = null,
-            IReadOnlyList<string>? pictureFolders = null, IWindowList? monitor = null, DefaultApps? apps = null)
+            IReadOnlyList<string>? pictureFolders = null, IWindowList? monitor = null, DefaultApps? apps = null,
+            Suites? suites = null, Action<DesktopEntry>? open = null)
         {
             _machine = machine ?? new Preferences ();
             Current = settings;
@@ -121,7 +124,9 @@ namespace Majorsilence.Shell
             _top = Pad;
             if (apps is not null)
                 Opening (apps);
-            else
+            if (suites is not null && open is not null)
+                Borrowed (suites, apps, open);
+            if (apps is null && suites is null)
                 Pages[SettingsPage.Apps].Visible = false;
 
             // Without pictures to offer, the last tab moves up into their place.
@@ -337,6 +342,62 @@ namespace Majorsilence.Shell
                 less.Click += (_, _) => Step (-1);
                 more.Click += (_, _) => Step (1);
                 Say ();
+            }
+        }
+
+        private static readonly (Tool Tool, string Name)[] Tools = [
+            (Tool.Settings, "All settings"), (Tool.Network, "Network"), (Tool.Bluetooth, "Bluetooth"), (Tool.Sound, "Sound"),
+            (Tool.Printers, "Printers"), (Tool.Users, "Users"), (Tool.Accounts, "Online accounts"), (Tool.Time, "Date and time"),
+            (Tool.Region, "Language and region"), (Tool.Firewall, "Firewall"), (Tool.Disks, "Disks"), (Tool.Software, "Software"),
+            (Tool.Monitor, "System monitor"), (Tool.About, "About this computer")
+        ];
+
+        // What this desktop has no settings for, and another that is installed does.
+        private void Borrowed (Suites suites, DefaultApps? apps, Action<DesktopEntry> open)
+        {
+            const int columns = 3, width = 156;
+            Suite? Used () => suites.Use (Current.Suite, apps?.FileManager);
+            var found = Tools.Where (t => suites.Find (t.Tool, Used ()) is not null).ToArray ();
+            if (found.Length == 0)
+                return;
+
+            Heading ("Settings and tools");
+            if (suites.Installed.Count > 1) {
+                Caption ("Use those of");
+                var less = Choice ("−", Label_, 36);
+                var value = new Label { TextAlign = ContentAlignment.MiddleCenter };
+                value.SetBounds (Label_ + 40, _top, 200, Row - 6);
+                _page.Controls.Add (value);
+                var more = Choice ("+", Label_ + 244, 36);
+                _top += Row;
+                (Devices["tools"], Devices["tools.less"], Devices["tools.more"]) = (value, less, more);
+
+                void Step (int way)
+                {
+                    var at = suites.Installed.ToList ().IndexOf (Used ()!);
+                    Change (Current with { Suite = suites.Installed[(at + way + suites.Installed.Count) % suites.Installed.Count].Id });
+                }
+
+                less.Click += (_, _) => Step (-1);
+                more.Click += (_, _) => Step (1);
+                _shows.Add (_ => {
+                    value.Text = Used ()!.Name;
+                    less.AccessibleName = $"Settings and tools, previous, now {value.Text}";
+                    more.AccessibleName = $"Settings and tools, next, now {value.Text}";
+                });
+            }
+
+            for (var i = 0; i < found.Length; i++) {
+                var (tool, name) = found[i];
+                var button = Choice (name, Pad + i % columns * (width + 6), width);
+                // Looked for when it is wanted: another desktop's may have been chosen since.
+                button.Click += (_, _) => {
+                    if (suites.Find (tool, Used ()) is { } entry)
+                        open (entry);
+                };
+                Devices["tool." + tool] = button;
+                if (i % columns == columns - 1 || i == found.Length - 1)
+                    _top += Row;
             }
         }
 

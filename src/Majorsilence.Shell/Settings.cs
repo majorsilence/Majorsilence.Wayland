@@ -63,6 +63,9 @@ namespace Majorsilence.Shell
         /// <summary>The command the clock runs; empty for the system's calendar application.</summary>
         public string Calendar { get; init; } = string.Empty;
 
+        /// <summary>The <see cref="Shell.Suite.Id"/> of the desktop whose tools are used; null to go by what there is.</summary>
+        public string? Suite { get; init; }
+
         /// <summary>What each shortcut's keys are. One that is not here has none.</summary>
         public IReadOnlyDictionary<Shortcut, Chord> Keys { get; init; } = Shortcuts.Defaults ();
 
@@ -157,6 +160,8 @@ namespace Majorsilence.Shell
                         settings = settings.With (p => p with { SuspendPluggedIn = Math.Min (plugged, 1440) });
                     else if (name == "keyboard.sticky-keys" && bool.TryParse (value, out var sticky))
                         settings = settings.With (p => p with { StickyKeys = sticky });
+                    else if (name == "tools" && Suites.All.Any (s => s.Id == value))
+                        settings = settings with { Suite = value };
                     else if (name == "calendar")
                         settings = settings with { Calendar = value };
                     else if (name.StartsWith ("shortcut.", StringComparison.Ordinal)
@@ -205,6 +210,8 @@ namespace Majorsilence.Shell
                 lines.Add ("accent = " + accent);
             if (SystemScheme is { } scheme)
                 lines.Add ("appearance.system-was = " + scheme);
+            if (Suite is { } suite)
+                lines.Add ("tools = " + suite);
             if (DoNotDisturb)
                 lines.Add ("notifications.do-not-disturb = true");
             if (NightLight != NightLight.Off)

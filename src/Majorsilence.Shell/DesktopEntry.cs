@@ -14,7 +14,8 @@ namespace Majorsilence.Shell
         /// The applications to offer, by name. Folders come in order of preference: a file in an earlier one
         /// replaces, or hides, one of the same name later.
         /// </summary>
-        public static IReadOnlyList<DesktopEntry> Load (IEnumerable<string> folders, string language)
+        /// <param name="desktops">The desktop whose own applications are offered too, by its names in OnlyShowIn.</param>
+        public static IReadOnlyList<DesktopEntry> Load (IEnumerable<string> folders, string language, IReadOnlyList<string>? desktops = null)
         {
             var seen = new HashSet<string> (StringComparer.Ordinal);
             var entries = new List<DesktopEntry> ();
@@ -29,7 +30,7 @@ namespace Majorsilence.Shell
                         continue;
 
                     try {
-                        if (Parse (File.ReadLines (file), language) is { } entry)
+                        if (Parse (File.ReadLines (file), language, desktops) is { } entry)
                             entries.Add (entry);
                     } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                         // A broken link or the like: one application fewer.
@@ -55,7 +56,7 @@ namespace Majorsilence.Shell
                 if (File.Exists (path))
                     // Named as the one to use, it is used, listed or not.
                     return Parse (File.ReadLines (path).Where (l => !l.StartsWith ("NoDisplay", StringComparison.Ordinal)
-                        && !l.StartsWith ("OnlyShowIn", StringComparison.Ordinal)), language);
+                        && !l.StartsWith ("OnlyShowIn", StringComparison.Ordinal) && !l.StartsWith ("NotShowIn", StringComparison.Ordinal)), language);
             }
 
             return null;
@@ -75,7 +76,8 @@ namespace Majorsilence.Shell
         }
 
         /// <summary>The entry a file describes, or null if it is not for showing in a menu.</summary>
-        public static DesktopEntry? Parse (IEnumerable<string> lines, string language)
+        /// <param name="desktops">The desktop whose own applications count as for here.</param>
+        public static DesktopEntry? Parse (IEnumerable<string> lines, string language, IReadOnlyList<string>? desktops = null)
         {
             var values = new Dictionary<string, string> (StringComparer.Ordinal);
             var inside = false;
@@ -92,8 +94,12 @@ namespace Majorsilence.Shell
 
             bool Is (string key) => values.GetValueOrDefault (key) == "true";
 
-            // Ones only for particular desktops are for their settings and the like, and we are none of them.
-            if (values.GetValueOrDefault ("Type") != "Application" || Is ("NoDisplay") || Is ("Hidden") || values.ContainsKey ("OnlyShowIn"))
+            // Ones only for particular desktops are for their settings and the like, which are wanted only from the
+            // one we lean on.
+            bool Ours (string key) => values.GetValueOrDefault (key)?.Split (';', StringSplitOptions.TrimEntries)
+                .Any (d => d == "Majorsilence" || desktops?.Contains (d) == true) == true;
+            if (values.GetValueOrDefault ("Type") != "Application" || Is ("NoDisplay") || Is ("Hidden")
+                || values.ContainsKey ("OnlyShowIn") && !Ours ("OnlyShowIn") || Ours ("NotShowIn"))
                 return null;
 
             var short_ = language.Split ('_', '.', '@')[0];
@@ -137,10 +143,13 @@ namespace Majorsilence.Shell
         /// <summary>How to start it, in <paramref name="terminal"/> if it needs one.</summary>
         public ProcessStartInfo StartInfo (string terminal)
         {
-            var command = Terminal ? Command.Prepend (terminal) : Command;
+            var command = Terminal ? Terminals.Before (terminal).Prepend (terminal).Concat (Command) : Command;
             var start = new ProcessStartInfo (command.First ());
             foreach (var argument in command.Skip (1))
                 start.ArgumentList.Add (argument);
+            // These will not open for a desktop they do not know.
+            if (Path.GetFileName (Command[0]) is "gnome-control-center" or "budgie-control-center")
+                start.Environment["XDG_CURRENT_DESKTOP"] = Path.GetFileName (Command[0]) == "gnome-control-center" ? "GNOME" : "Budgie:GNOME";
             start.WorkingDirectory = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
             return start;
         }

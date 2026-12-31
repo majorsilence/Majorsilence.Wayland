@@ -38,12 +38,13 @@ fi
 # A portal that failed in an earlier session, for want of a display, is forgiven first: left failed, it holds up
 # the one that asks for it until that fails too, and there are no screenshots.
 "$here/Majorsilence.Compositor" --hardware "$@" \
-    --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE &&
+    --run "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+            XDG_MENU_PREFIX QT_QPA_PLATFORMTHEME &&
         { systemctl --user reset-failed 'xdg-desktop-portal*'; systemctl --user start majorsilence-session.target; }"
 status=$?
 
 # The portal with it, or it asks for its helpers again while they are being stopped, and with no display to use.
 systemctl --user stop xdg-desktop-portal.service majorsilence-session.target
 # Or the next desktop you log in to would be told of a display that is gone.
-systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_MENU_PREFIX QT_QPA_PLATFORMTHEME
 exit $status
