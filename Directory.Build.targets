@@ -1,0 +1,15 @@
+<Project>
+  <ItemGroup Condition=" '$(IsPackable)' == 'true' ">
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- The packages use one another's internal members, so each asks for exactly the others it was built with. NuGet
+       has no setting for it: a reference to a project is written as "this version or later". -->
+  <Target Name="ExactProjectVersions" AfterTargets="_GetProjectReferenceVersions" Condition=" '$(IsPackable)' == 'true' ">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+</Project>

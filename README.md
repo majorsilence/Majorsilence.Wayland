@@ -8,8 +8,8 @@ compositors in .NET.
 
 ## Try it
 
-Download the [latest release](https://github.com/majorsilence/Majorsilence.Wayland/releases/latest), built for x86-64
-Ubuntu 26.04 and Fedora 44, and follow [Starting it from the login screen](#starting-it-from-the-login-screen).
+Download the [latest release](https://github.com/majorsilence/Majorsilence.Wayland/releases/latest), built for
+Ubuntu 26.04 and Fedora 44 on x86-64 and ARM64, and follow [Starting it from the login screen](#starting-it-from-the-login-screen).
 
 It is an early release. It has:
 
@@ -21,6 +21,7 @@ It is an early release. It has:
 
 What to know first:
 
+- **ARM64** builds are tested on ARM servers, without a screen. They have not been tried with a monitor on an ARM computer.
 - **Several monitors** are all on, side by side. Settings chooses the main one, which is at the left with the panel.
 - **Touch screens** are supported, but have only been tried with simulated touches.
 
@@ -49,6 +50,7 @@ dotnet test -c Release                            # the dialog tests need dbus-d
 dotnet run --project samples/Gallery.Wayland      # the Majorsilence.Forms control gallery
 dotnet run --project samples/Demo                 # the windowing layer alone
 dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo   # needs clang and zlib1g-dev
+# On an ARM64 machine, linux-arm64 in place of linux-x64, here and below.
 # The compositor links Skia and HarfBuzz into itself, and so needs libfontconfig-dev and libfreetype-dev too.
 build/smoke.sh publish/demo/Demo                  # runs it under headless Weston and Sway
 dotnet run --project src/Majorsilence.Compositor -- --nested --socket inner    # our compositor, in a window
@@ -246,8 +248,8 @@ is locked.
 
 ## Starting it from the login screen
 
-From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), which is built for x86-64, nothing
-needs building. Install the package for your system, which brings what it uses with it:
+From a [release](https://github.com/majorsilence/Majorsilence.Wayland/releases), nothing needs building. Install the
+package for your system, which brings what it uses with it. On ARM64 they end in `_arm64.deb` and `.aarch64.rpm`:
 
 ```sh
 sudo apt install ./majorsilence-desktop_*_amd64.deb      # Ubuntu 26.04
@@ -259,9 +261,9 @@ Or, on Ubuntu, without a package: install what it uses, unpack the download and 
 ```sh
 sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
     libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 libicu78 \
-    xwayland dbus dbus-user-session
-tar xf majorsilence-desktop-*-linux-x64.tar.gz
-./majorsilence-desktop-*-linux-x64/install-session.sh
+    libssl3t64 xwayland dbus dbus-user-session
+tar xf majorsilence-desktop-*-linux-*.tar.gz
+./majorsilence-desktop-*-linux-*/install-session.sh
 ```
 
 From a source checkout:
@@ -414,9 +416,14 @@ These are client classes. For the ones a compositor uses, add `WaylandRole="Serv
 ## Releasing
 
 A tag starting with `v` on a commit of `main`, such as `v0.1.0`, builds the desktop and drafts a release with
-the download and its checksum. Nothing is public until the draft is published on GitHub. Make the tag on a merge
-commit, which GitHub has signed, so that it shows as verified.
+the downloads for x86-64 and ARM64 and their checksums. Nothing is public until the draft is published on GitHub.
+Make the tag on a merge commit, which GitHub has signed, so that it shows as verified.
 
 Before drafting, `build/clean-check.sh` runs each download on a bare system: the `.tar.gz` on Ubuntu with only the
 packages this README lists, the `.deb` on Ubuntu and the `.rpm` on Fedora with only what they ask for. It stops the
 release if the desktop does not stay up or a library it may later need is missing.
+
+Publishing the draft also puts `Majorsilence.Wayland`, `Majorsilence.Wayland.Windowing` and
+`Majorsilence.Forms.Wayland` on nuget.org, as a preview of the same version: `v0.3.0` gives `0.3.0-preview`.
+`.github/workflows/publish-nuget.yml` says what has to be set up there first. `build/pack-nuget.sh 0.0.0-test` makes
+the packages, and `build/check-nuget.sh 0.0.0-test` builds and runs the samples with them; CI does both.

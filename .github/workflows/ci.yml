@@ -14,7 +14,14 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x64 }
+          - { runner: ubuntu-26.04-arm, arch: arm64 }
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -30,7 +37,14 @@ jobs:
   # against headless Weston and Sway and
   # our own compositor.
   aot-smoke:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x64 }
+          - { runner: ubuntu-26.04-arm, arch: arm64 }
+    name: aot-smoke (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -38,11 +52,14 @@ jobs:
           dotnet-version: 10.0.x
       - run: build/checkout-forms.sh "$MajorsilenceFormsRoot"
       - run: sudo apt-get update && sudo apt-get install -y weston sway libwayland-server0 dbus clang zlib1g-dev libfontconfig-dev libfreetype-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
-      - run: dotnet publish samples/Spike -c Release -r linux-x64 -o publish/spike
-      - run: dotnet publish samples/Demo -c Release -r linux-x64 -o publish/demo
-      - run: dotnet publish samples/FormsSmoke -c Release -r linux-x64 -o publish/forms
-      - run: dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+      - run: dotnet publish samples/Spike -c Release -r linux-${{ matrix.arch }} -o publish/spike
+      - run: dotnet publish samples/Demo -c Release -r linux-${{ matrix.arch }} -o publish/demo
+      - run: dotnet publish samples/FormsSmoke -c Release -r linux-${{ matrix.arch }} -o publish/forms
+      - run: dotnet publish src/Majorsilence.Compositor -c Release -r linux-${{ matrix.arch }} -o publish/compositor
       - run: echo "MAJORSILENCE_COMPOSITOR=publish/compositor/Majorsilence.Compositor" >> "$GITHUB_ENV"
       - run: build/smoke.sh publish/spike/Spike
       - run: build/smoke.sh publish/demo/Demo
       - run: build/smoke.sh publish/forms/FormsSmoke
+      # The NuGet packages, made against the released Majorsilence.Forms and not the checkout.
+      - run: build/pack-nuget.sh 0.0.0-ci publish/nuget
+      - run: build/check-nuget.sh 0.0.0-ci publish/nuget

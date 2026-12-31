@@ -3,8 +3,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Kept in step with ../Majorsilence.Forms. -->
-    <PackageVersion Include="Majorsilence.Forms" Version="26.13.0" />
+    <!-- Exactly this one, for whoever uses our package too: the backend uses internal members of both. -->
+    <PackageVersion Include="Majorsilence.Forms" Version="[26.13.1]" />
+    <PackageVersion Include="Majorsilence.Forms.Drawing.Common" Version="[26.13.1]" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />

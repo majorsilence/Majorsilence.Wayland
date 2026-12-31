@@ -42,7 +42,8 @@ else
         exit 1
     fi
 
-    dotnet publish src/Majorsilence.Compositor -c Release -r linux-x64 -o publish/compositor
+    case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x64 ;; esac
+    dotnet publish src/Majorsilence.Compositor -c Release -r "linux-$arch" -o publish/compositor
     binary=publish/compositor/Majorsilence.Compositor
     session=build/session
 fi

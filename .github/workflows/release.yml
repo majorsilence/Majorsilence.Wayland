@@ -23,9 +23,16 @@ env:
 
 jobs:
   package:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x64 }
+          - { runner: ubuntu-26.04-arm, arch: arm64 }
+    name: package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -54,10 +61,29 @@ jobs:
           for download in publish/release/*.tar.gz publish/release/*.deb publish/release/*.rpm; do
             build/clean-check.sh "$download"
           done
-      - name: Draft the release
+      - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: release-${{ matrix.arch }}
+          path: publish/release/*
+          if-no-files-found: error
+
+  # Only with the downloads for every kind of processor.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: publish/release
+          merge-multiple: true
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: >
           gh release create "$GITHUB_REF_NAME" publish/release/* --draft --verify-tag --generate-notes
           --title "Majorsilence Desktop ${GITHUB_REF_NAME#v}"
