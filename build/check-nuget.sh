@@ -24,6 +24,7 @@ cat > "$work/nuget.config" <<XML
   </packageSourceMapping>
 </configuration>
 XML
+case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x64 ;; esac
 skia="$(sed -n 's/.*Include="SkiaSharp" Version="\([^"]*\)".*/\1/p' Directory.Packages.props)"
 
 project() { # name, package, other packages...
@@ -57,7 +58,7 @@ samples="Spike Demo FormsSmoke"
 building=()
 for sample in $samples; do
     cp "samples/$sample"/*.cs "$work/$sample/"
-    dotnet publish "$work/$sample" -c Release -r linux-x64 -o "$work/out/$sample" > "$work/$sample.log" 2>&1 &
+    dotnet publish "$work/$sample" -c Release -r "linux-$arch" -o "$work/out/$sample" > "$work/$sample.log" 2>&1 &
     building+=($!)
 done
 for package in Majorsilence.Wayland Majorsilence.Wayland.Windowing Majorsilence.Forms.Wayland; do
