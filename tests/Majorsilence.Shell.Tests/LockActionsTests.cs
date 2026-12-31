@@ -49,10 +49,66 @@ namespace Majorsilence.Shell.Tests
 
             public string Path => "/org/freedesktop/login1";
 
-            public bool HandlesChildPaths => false;
+            public bool HandlesChildPaths => true;
+
+            /// <summary>The login screens there are, by when they came; the session asked from came at 100.</summary>
+            public ConcurrentDictionary<string, ulong> Greeters { get; } = new ();
+
+            private void Sessions (MethodContext context)
+            {
+                // Not to be copied, or disposed as two.
+                var writer = context.CreateReplyWriter ("a(susso)");
+                var sessions = writer.WriteArrayStart (DBusType.Struct);
+                foreach (var id in Greeters.Keys.Prepend ("mine")) {
+                    writer.WriteStructureStart ();
+                    writer.WriteString (id);
+                    writer.WriteUInt32 (1000);
+                    writer.WriteString ("someone");
+                    writer.WriteString ("seat0");
+                    writer.WriteObjectPath ($"{Path}/session/{id}");
+                }
+
+                writer.WriteArrayEnd (sessions);
+                context.Reply (writer.CreateMessage ());
+            }
+
+            private void Session (MethodContext context, string id)
+            {
+                if (id != "mine" && !Greeters.ContainsKey (id)) {
+                    context.ReplyError ("org.freedesktop.DBus.Error.UnknownObject", "Gone.");
+                    return;
+                }
+
+                var writer = context.CreateReplyWriter ("a{sv}");
+                var values = writer.WriteDictionaryStart ();
+                writer.WriteDictionaryEntryStart ();
+                writer.WriteString ("Class");
+                writer.WriteVariantString (id == "mine" ? "user" : "greeter");
+                writer.WriteDictionaryEntryStart ();
+                writer.WriteString ("Seat");
+                writer.WriteSignature ("(so)");
+                writer.WriteStructureStart ();
+                writer.WriteString ("seat0");
+                writer.WriteObjectPath ($"{Path}/seat/seat0");
+                writer.WriteDictionaryEntryStart ();
+                writer.WriteString ("Timestamp");
+                writer.WriteVariantUInt64 (id == "mine" ? 100 : Greeters[id]);
+                writer.WriteDictionaryEnd (values);
+                context.Reply (writer.CreateMessage ());
+            }
 
             public ValueTask HandleMethodAsync (MethodContext context)
             {
+                if (context.Request.MemberAsString == "ListSessions") {
+                    Sessions (context);
+                    return default;
+                }
+
+                if (context.Request.MemberAsString == "GetAll") {
+                    Session (context, context.Request.PathAsString!.Split ('/')[^1]);
+                    return default;
+                }
+
                 if (context.Request.MemberAsString == "CanPowerOff") {
                     using var reply = context.CreateReplyWriter ("s");
                     reply.WriteString (Answer);
@@ -104,6 +160,20 @@ namespace Majorsilence.Shell.Tests
                 Assert.Null (await actions.ShutDown ());
                 // Never asking for a password: that would be behind the lock.
                 Assert.Equal (["SwitchToGreeter", "PowerOff False", "PowerOff False"], calls);
+
+                // Just logged in: the login screen that was used is still going, and is waited for.
+                calls.Clear ();
+                logind.Greeters["old"] = 50;
+                var switching = (await LockActions.FindAsync (address, Seat, "mine")).SwitchUser! ();
+                await Task.Delay (600, cancel);
+                Assert.Empty (calls);
+                logind.Greeters.Clear ();
+                Assert.Null (await switching.WaitAsync (TimeSpan.FromSeconds (5), cancel));
+                Assert.Equal (["SwitchToGreeter"], calls);
+                // One that has come since is there to be gone to.
+                logind.Greeters["new"] = 150;
+                Assert.Null (await (await LockActions.FindAsync (address, Seat, "mine")).SwitchUser! ().WaitAsync (TimeSpan.FromSeconds (5), cancel));
+                Assert.Equal (["SwitchToGreeter", "SwitchToGreeter"], calls);
 
                 logind.Answer = "no";
                 Assert.Null ((await LockActions.FindAsync (address, Seat)).ShutDown);
