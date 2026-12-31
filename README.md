@@ -420,3 +420,8 @@ commit, which GitHub has signed, so that it shows as verified.
 Before drafting, `build/clean-check.sh` runs each download on a bare system: the `.tar.gz` on Ubuntu with only the
 packages this README lists, the `.deb` on Ubuntu and the `.rpm` on Fedora with only what they ask for. It stops the
 release if the desktop does not stay up or a library it may later need is missing.
+
+Publishing the draft also puts `Majorsilence.Wayland`, `Majorsilence.Wayland.Windowing` and
+`Majorsilence.Forms.Wayland` on nuget.org, as a preview of the same version: `v0.3.0` gives `0.3.0-preview`.
+`.github/workflows/publish-nuget.yml` says what has to be set up there first. `build/pack-nuget.sh 0.0.0-test` makes
+the packages, and `build/check-nuget.sh 0.0.0-test` builds and runs the samples with them; CI does both.

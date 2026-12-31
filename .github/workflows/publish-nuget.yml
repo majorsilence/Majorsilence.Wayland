@@ -1,0 +1,52 @@
+# Puts the three libraries on nuget.org when a person publishes a release: a tag alone does nothing there. They
+# are previews of the release's version, v0.3.0 giving 0.3.0-preview. A version on nuget.org cannot be replaced.
+#
+# To be set up once, by an owner of the packages:
+#   - nuget.org, Trusted Publishing, a policy for: owner majorsilence, repository Majorsilence.Wayland, workflow
+#     publish-nuget.yml, no environment. No key is kept here.
+#   - this repository's variable NUGET_USER: the nuget.org user name.
+name: Publish to nuget.org
+
+on:
+  release:
+    types: [published]
+  # For a published release whose packages did not get there.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v0.3.0
+        required: true
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: sudo apt-get update && sudo apt-get install -y weston sway dbus clang zlib1g-dev libxkbcommon0 xkb-data fonts-dejavu-core libfontconfig1
+      - run: echo "VERSION=${RELEASE_TAG#v}-preview" >> "$GITHUB_ENV"
+      - run: build/pack-nuget.sh "$VERSION" publish/nuget
+      - run: build/check-nuget.sh "$VERSION" publish/nuget
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push "publish/nuget/*.nupkg" --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json --skip-duplicate

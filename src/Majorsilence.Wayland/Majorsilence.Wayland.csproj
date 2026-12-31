@@ -4,7 +4,9 @@
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <Description>Wayland client bindings for .NET: a connection and typed protocol classes over the system's libwayland-client. Works with Native AOT.</Description>
+    <PackageTags>wayland linux libwayland bindings protocol aot</PackageTags>
     <!-- Needs libwayland-client.so.0 at run time. -->
   </PropertyGroup>
 
@@ -24,6 +26,8 @@
 
   <ItemGroup>
     <WaylandProtocol Include="..\..\protocols\*.xml" />
+    <!-- What the bindings are made from; each has the notice that is to go with copies of it. -->
+    <None Include="..\..\protocols\*" Pack="true" PackagePath="protocols" Visible="false" />
   </ItemGroup>
 
   <!-- Turns WaylandProtocol items into generator input. Other projects import the same file to add

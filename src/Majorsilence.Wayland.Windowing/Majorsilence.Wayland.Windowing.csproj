@@ -4,7 +4,9 @@
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <Description>Windows on Wayland for .NET: an event loop, windows, popups, keyboard, pointer and touch input, input methods, clipboard, drag and drop, cursors and scaling. Works with Native AOT.</Description>
+    <PackageTags>wayland linux window windowing input clipboard aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

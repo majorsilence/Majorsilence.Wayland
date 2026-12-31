@@ -3,7 +3,9 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <Description>Runs Majorsilence.Forms applications directly on Wayland, without X11. Works with Native AOT.</Description>
+    <PackageTags>wayland linux winforms windows-forms majorsilence-forms gui desktop aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +19,7 @@
   </ItemGroup>
   <ItemGroup Condition=" !Exists('$(MajorsilenceFormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj') ">
     <PackageReference Include="Majorsilence.Forms" />
+    <PackageReference Include="Majorsilence.Forms.Drawing.Common" />
   </ItemGroup>
 
   <ItemGroup>

@@ -10,6 +10,11 @@
     <NoWarn>$(NoWarn);NU1507</NoWarn>
     <Authors>Majorsilence</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://majorsilence.github.io/Majorsilence.Wayland/</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- A Majorsilence.Forms checkout beside this one is built from source; without one the package is used. -->
     <MajorsilenceFormsRoot Condition=" '$(MajorsilenceFormsRoot)' == '' ">$(MSBuildThisFileDirectory)../Majorsilence.Forms</MajorsilenceFormsRoot>
   </PropertyGroup>
