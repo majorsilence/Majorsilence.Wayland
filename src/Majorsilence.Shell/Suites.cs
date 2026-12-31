@@ -173,10 +173,10 @@ namespace Majorsilence.Shell
 
             // Its colours, icons and file chooser, in its own programs.
             if (string.IsNullOrEmpty (set ("QT_QPA_PLATFORMTHEME")) && suite?.Id switch {
-                "kde" => ("kde", "KDEPlasmaPlatformTheme6.so"),
-                "lxqt" => ("lxqt", "libqtlxqt.so"),
+                "kde" => ("kde", "platformthemes/KDEPlasmaPlatformTheme6.so"),
+                "lxqt" => ("lxqt", "platformthemes/libqtlxqt.so"),
                 _ => default
-            } is ({ } theme, { } plugin) && QtFolders.Any (f => exists ($"{f}/platformthemes/{plugin}")))
+            } is ({ } theme, { } plugin) && QtFolders.Any (f => exists ($"{f}/{plugin}")))
                 yield return ("QT_QPA_PLATFORMTHEME", theme);
         }
 
