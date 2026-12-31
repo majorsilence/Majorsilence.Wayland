@@ -1,0 +1,61 @@
+/* The desktop's own colours, and the contour lines of its wallpaper. */
+:root {
+  --ground: #f4f7f8; --card: #ffffff; --words: #1a212c; --mist: #54616f; --line: #d5dde2;
+  --tide: #0f7a6a; --code: #e8eef0;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #151922; --card: #1c2330; --words: #eef1f7; --mist: #9aa5b8; --line: #2b3444;
+    --tide: #6fd3c1; --code: #10141b;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 72px; }
+body { margin: 0; background: var(--ground); color: var(--words); font: 16px/1.6 "Ubuntu Sans", Ubuntu, Cantarell, Inter, system-ui, sans-serif; }
+a { color: var(--tide); }
+a:focus-visible { outline: 2px solid var(--tide); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+.top { position: sticky; top: 0; z-index: 1; background: #151922; }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding-top: 12px; padding-bottom: 12px; }
+.top a { color: #c3ccda; text-decoration: none; }
+.top a:hover, .top a[aria-current] { color: #fff; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; margin-right: auto; }
+.top .brand { color: #fff; }
+.top nav { display: flex; gap: 20px; }
+
+.hero {
+  color: #eef1f7; padding: 72px 0 64px;
+  background: repeating-radial-gradient(circle at 78% 115%, transparent 0 86px, rgb(111 211 193 / 22%) 87px 88px), linear-gradient(#131826, #1f4a57);
+}
+.hero h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 300; line-height: 1.12; margin: 0 0 18px; max-width: 15em; text-wrap: balance; }
+.hero p { font-size: 1.15rem; color: #c9d4e0; max-width: 38em; margin: 0 0 28px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 48px; }
+.actions a { padding: 10px 20px; border-radius: 9px; text-decoration: none; font-weight: 600; color: #eef1f7; border: 1px solid rgb(255 255 255 / 30%); }
+.actions a:first-child { background: #6fd3c1; border-color: #6fd3c1; color: #10241f; }
+.actions a:focus-visible { outline-color: #fff; }
+.hero img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid rgb(255 255 255 / 14%); box-shadow: 0 24px 60px rgb(0 0 0 / 40%); }
+
+section.wrap { padding-top: 56px; padding-bottom: 8px; }
+section h2 { font-size: 1.7rem; font-weight: 500; margin: 0 0 8px; }
+section > p { max-width: 42em; color: var(--mist); margin-top: 0; }
+.has { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 28px 40px; margin: 28px 0 0; }
+.has dt { font-weight: 600; }
+.has dd { margin: 4px 0 0; color: var(--mist); }
+
+.guide { padding-top: 32px; padding-bottom: 48px; }
+.guide > * { max-width: 736px; }
+.guide h1 { font-weight: 400; font-size: 2.3rem; }
+.guide h2 { margin-top: 2.4em; padding-top: .6em; border-top: 1px solid var(--line); font-weight: 500; }
+.guide img { max-width: 100%; height: auto; border-radius: 10px; }
+#markdown-toc { columns: 2 240px; padding: 18px 18px 18px 36px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+#markdown-toc ul { padding-left: 18px; }
+code { font: .9em "Ubuntu Sans Mono", "Ubuntu Mono", ui-monospace, monospace; background: var(--code); padding: .1em .35em; border-radius: 5px; overflow-wrap: anywhere; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { padding: 0; background: none; overflow-wrap: normal; }
+.guide table { display: block; overflow-x: auto; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+
+footer { margin-top: 64px; border-top: 1px solid var(--line); color: var(--mist); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 22px; padding-bottom: 22px; }

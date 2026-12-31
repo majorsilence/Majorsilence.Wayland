@@ -1,0 +1,22 @@
+# The project's site, at https://majorsilence.github.io/Majorsilence.Wayland/.
+#
+# build/stage-site.sh puts this folder together with README.md, which becomes the guide, so that it is written
+# once. .github/workflows/pages.yml then builds it with Jekyll and publishes it.
+title: Majorsilence Desktop
+description: >-
+  A small Wayland desktop for Linux, written in C#: compositor, panel, launcher and lock screen in one
+  program. Uses the settings and applications of KDE, GNOME, Xfce and others where they are installed.
+repository: majorsilence/Majorsilence.Wayland
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  toc_levels: 2..3
+  syntax_highlighter: rouge
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

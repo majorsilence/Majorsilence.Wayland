@@ -1,0 +1,54 @@
+# Builds the project's site, from site/ and README.md, and publishes it from main. On a pull request it is
+# only built.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - docs/desktop.png
+      - site/**
+      - build/stage-site.sh
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - README.md
+      - docs/desktop.png
+      - site/**
+      - build/stage-site.sh
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: build/stage-site.sh _staged "/${{ github.event.repository.name }}"
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./_staged
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
