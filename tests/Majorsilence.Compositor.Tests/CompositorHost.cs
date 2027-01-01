@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Majorsilence.Wayland;
@@ -28,6 +29,12 @@ namespace Majorsilence.Compositor.Tests
         public Compositor Compositor { get; }
 
         public ConcurrentQueue<Exception> Failures { get; } = new ();
+
+        // Frames of which only a part was drawn again, and those of them that then were not as if all had been.
+        private int _partial, _wrong;
+
+        /// <summary>How many frames were drawn again only in part.</summary>
+        public int PartialFrames => Volatile.Read (ref _partial);
 
         private string Socket => Path.Combine (_directory.FullName, "wayland-test");
 
@@ -86,6 +93,20 @@ namespace Majorsilence.Compositor.Tests
             _stopping = true;
             _thread.Join (3000);
             _directory.Delete (recursive: true);
+            if (_wrong > 0)
+                throw new InvalidOperationException ($"{_wrong} of {_partial} frames drawn in part differ from the whole.");
+        }
+
+        private void Check (Compositor compositor, Output output, Damage part)
+        {
+            // What is fading in has moved on by the time it is drawn again.
+            if (part.IsWhole || compositor.AllToplevels.Any (w => w.Appeared != 0 && Stopwatch.GetElapsedTime (w.Appeared) < TimeSpan.FromMilliseconds (400)))
+                return;
+
+            Interlocked.Increment (ref _partial);
+            using var whole = compositor.DrawnAfresh (output);
+            if (!whole.GetPixelSpan ().SequenceEqual (output.Picture!.GetPixelSpan ()))
+                _wrong++;
         }
 
         private void Run (int width, int height, double scale, WaylandConnection? connection, Func<IGpu?>? gpu, bool composeOnGpu)
@@ -98,6 +119,7 @@ namespace Majorsilence.Compositor.Tests
                 compositor = new Compositor (width, height, scale, card, composeOnGpu);
                 compositor.Server.HandlerFailed += (_, ex) => Failures.Enqueue (ex);
                 compositor.Server.AddSocket (Socket);
+                compositor.Painted += (output, part) => Check (compositor, output, part);
                 _ready.SetResult (compositor);
             } catch (Exception ex) {
                 _ready.SetException (ex);

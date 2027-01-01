@@ -226,23 +226,67 @@ namespace Majorsilence.Compositor
         /// <summary>When it appeared, if that is to be shown.</summary>
         public long Appeared { get; set; }
 
+        // Drawn by us with round corners and a shadow, rather than filling its place.
+        private bool Floating => _compositor.Effects && Decorated && !IsTiled;
+
+        /// <summary>The pixels of a screen where it hides everything under it, as far as that is sure.</summary>
+        public IEnumerable<SKRectI> Solid (Output output)
+        {
+            // While it arrives it is see-through and not in its place.
+            if (!Surface.IsOpaque || Effect.Arriving (Appeared))
+                return [];
+
+            var size = Surface.Size;
+            var all = SKRect.Create (Origin.X, Origin.Y, size.Width, size.Height);
+            if (!Floating)
+                return [output.PixelsOf (all, margin: -2)];
+
+            // Without the corners: what is as wide as the window, and what is as high.
+            var bounds = Bounds;
+            var (wide, high) = ((SKRect) bounds, (SKRect) bounds);
+            wide.Inflate (0, -Compositor.WindowRadius);
+            high.Inflate (-Compositor.WindowRadius, 0);
+            wide.Intersect (all);
+            high.Intersect (all);
+            return [output.PixelsOf (wide, margin: -2), output.PixelsOf (high, margin: -2)];
+        }
+
         public override void Draw (SKCanvas canvas)
         {
             var active = _compositor.Active == this;
             var bounds = SKRect.Create (Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height);
             var (restore, moving) = Effect.Arrive (canvas, Appeared, bounds, grow: 0.05f, drop: 0);
-            // A window of our framing that floats; one that fills its place keeps its corners.
-            var floating = _compositor.Effects && Decorated && !IsTiled;
+            var floating = Floating;
             if (floating) {
-                Effect.Shadow (canvas, bounds, Compositor.WindowRadius, near: active);
                 canvas.Save ();
+                // Not where the window then covers it: most of it, and it is slow to draw. One that is arriving is faded
+                // together with its shadow, so that holds for it too.
+                if (Surface.IsOpaque) {
+                    var covered = (SKRect) Contents;
+                    covered.Inflate (-Compositor.WindowRadius - 1, -Compositor.WindowRadius - 1);
+                    canvas.ClipRect (covered, SKClipOperation.Difference);
+                }
+
+                Effect.Shadow (canvas, bounds, Compositor.WindowRadius, near: active);
+                canvas.Restore ();
+                // Only the corners are cut round. Were the middle drawn through the same clip it would be as slow as
+                // they are, and it is nearly all of the window.
+                var middle = SKRect.Inflate (bounds, 0, -Compositor.WindowRadius);
+                if (middle.Height > 0) {
+                    canvas.Save ();
+                    canvas.ClipRect (middle);
+                    DrawFramed ();
+                    canvas.Restore ();
+                }
+
+                canvas.Save ();
+                if (middle.Height > 0)
+                    canvas.ClipRect (middle, SKClipOperation.Difference);
                 using var corners = new SKRoundRect (bounds, Compositor.WindowRadius);
                 canvas.ClipRoundRect (corners, antialias: true);
             }
 
-            if (Decorated)
-                TitleBar.Draw (canvas, Contents, Title, active, Urgent, _icon, _compositor.Seat.HoveredOn (this));
-            base.Draw (canvas);
+            DrawFramed ();
             if (floating) {
                 canvas.Restore ();
                 // A hairline, so that dark windows do not run into one another.
@@ -259,7 +303,15 @@ namespace Majorsilence.Compositor
 
             canvas.RestoreToCount (restore);
             if (moving)
-                _compositor.ScheduleFrame ();
+                // With its shadow, which reaches some way beyond it.
+                _compositor.AreaChanged (SKRect.Inflate (bounds, 48, 48));
+
+            void DrawFramed ()
+            {
+                if (Decorated)
+                    TitleBar.Draw (canvas, Contents, Title, active, Urgent, _icon, _compositor.Seat.HoveredOn (this));
+                base.Draw (canvas);
+            }
         }
 
         /// <summary>Asks the application to close the window; it may ask its user first, or not at all.</summary>

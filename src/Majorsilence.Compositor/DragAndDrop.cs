@@ -175,6 +175,11 @@ namespace Majorsilence.Compositor
                 icon.Surface.Draw (canvas, (int) x + icon.Offset.X, (int) y + icon.Offset.Y);
         }
 
+        /// <summary>Where that is, if there is one.</summary>
+        public SKRect? DragIconArea (double x, double y)
+            => _drag?.Icon is { Surface: { Resource.IsDestroyed: false, Content: not null } } icon
+                ? SKRect.Create ((int) x + icon.Offset.X, (int) y + icon.Offset.Y, icon.Surface.Size.Width, icon.Surface.Size.Height) : null;
+
         private void SourceGone (WlDataSource source)
         {
             if (_drag?.Source is not WaylandDragSource gone || gone.Resource != source)

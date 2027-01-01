@@ -78,6 +78,7 @@ int? blankAfter = null, lockAfter = null;
 var inputSettings = new InputSettings ();
 var (nested, direct, logind, useGpu) = (false, false, false, true);
 var effects = true;
+NativeHeap.KeepSmall ();
 if (args.Contains ("--help")) {
     Console.WriteLine (usage);
     return 0;
@@ -389,6 +390,10 @@ try {
 
     using var composer = inputMethod is null ? null : Start (inputMethod, socket, x?.Display);
     using var program = run is null ? null : Start (run, socket, x?.Display);
+
+    // By now the desktop is up, and its fonts and icons have been read.
+    using var settled = compositor.Server.CreateTimer (NativeHeap.Trim);
+    settled.Start (TimeSpan.FromSeconds (4));
 
     if (outer is null) {
         while (!Volatile.Read (ref stopping))

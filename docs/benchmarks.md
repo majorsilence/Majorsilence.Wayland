@@ -1,6 +1,6 @@
 # Benchmarks
 
-What the desktop needs, measured on 31 December 2026 on the code after version 0.2.0 that added tiling.
+What the desktop needs, measured on 1 January 2027 on the code after version 0.2.0 that draws only what has changed.
 
 ## Results
 
@@ -8,28 +8,43 @@ What the desktop needs, measured on 31 December 2026 on the code after version 0
 |---|---|
 | Size of the program | 30 MB |
 | Start, until it answers a client, without the desktop | 22 ms |
-| Start, until the panel is up | 135 ms |
+| Start, until the panel is up | 147 ms |
 | Memory at rest, without the desktop | 25 MB |
-| Memory at rest, with the desktop | 95 MB |
-| Memory with 20 windows of 640×480 open | 150 MB |
+| Memory at rest, with the desktop | 81 MB |
+| Memory with 20 windows of 640×480 open | 141 MB |
 | Processor at rest, without the desktop | 0.02% of one core |
-| Processor at rest, with the desktop | 0.1% to 0.2% of one core |
-| A question and its answer (round trip) | 14 to 22 µs |
-| Opening a window, until it has the keyboard | 2.6 ms (most between 1.6 and 96) |
-| Drawing a window of 1920×1000 without pause | 31 frames a second, 16 ms of processor time each |
-| Drawing a window of 320×240 without pause | 47 frames a second, 5 ms of processor time each |
+| Processor at rest, with the desktop | 0.1% of one core |
+| A question and its answer (round trip) | 16 to 18 µs |
+| Opening a window, until it has the keyboard | 3.2 ms (most between 2.8 and 85) |
+| Drawing a window of 1920×1000 without pause | 60 frames a second, 9 ms of processor time each |
+| Drawing a window of 320×240 without pause | 60 frames a second, 0.4 ms of processor time each |
 
 "The desktop" is the panel, wallpaper, desktop icons and notifications. Without it, only the compositor runs. Times
-are the middle one of 15 starts, 2000 round trips and 20 windows. The whole was run twice: where the two differed by
+are the middle one of 15 starts (45 for the panel), 2000 round trips and 20 windows. The whole was run twice: where the two differed by
 more than rounding, both are given.
 
 ## What the numbers say
 
-- **Most of the memory is the desktop, not the compositor**: 70 of the 95 MB.
+- **Most of the memory is the desktop, not the compositor**: 56 of the 81 MB. Some 26 MB of the whole is the program
+  file itself, which the system can drop and read again when it needs the room.
 - **At rest it does next to nothing.** With the panel up it uses less than a five-hundredth of one core.
-- **Drawing in memory is the slow part.** The whole screen is drawn again for every change, so even a small window
-  that never stops moving costs 5 ms a frame, and one that fills the screen 16 ms. The next frame then waits
-  another 16 ms, which is why the rate stays under 60.
+- **A small change costs little.** Only what has changed is drawn again, and not where another window hides it. A
+  window that fills the screen and changes all over, all the time, is the most there can be: 9 ms of every 16.
+
+## Before only changes were drawn
+
+Until then every change had the whole screen drawn again, and the next frame waited from the end of the last. On the
+same computer:
+
+| Measurement | Before | Now |
+|---|---|---|
+| Drawing a window of 320×240 without pause | 47 frames a second, 5 ms each | 60 frames a second, 0.4 ms each |
+| Drawing a window of 1920×1000 without pause | 31 frames a second, 16 ms each | 60 frames a second, 9 ms each |
+| Memory at rest, with the desktop | 95 MB | 81 MB |
+| Start, until the panel is up | 136 ms | 147 ms |
+
+The memory is what large pictures left behind when they were let go, which now goes back to the system at once. That
+is the likely reason for the slower start.
 
 ## What they do not say
 
