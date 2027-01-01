@@ -1,7 +1,7 @@
 # The project's site, at https://majorsilence.github.io/Majorsilence.Wayland/.
 #
-# build/stage-site.sh puts this folder together with README.md, which becomes the guide, so that it is written
-# once. .github/workflows/pages.yml then builds it with Jekyll and publishes it.
+# build/stage-site.sh puts this folder together with README.md, which becomes the guide, and two pages of docs/, so
+# that they are written once. .github/workflows/pages.yml then builds it with Jekyll and publishes it.
 title: Majorsilence Desktop
 description: >-
   A small Wayland desktop for Linux, written in C#: compositor, panel, launcher and lock screen in one

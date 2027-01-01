@@ -1,5 +1,5 @@
-# Builds the project's site, from site/ and README.md, and publishes it from main. On a pull request it is
-# only built.
+# Builds the project's site, from site/, README.md and two pages of docs/, and publishes it from main. On a
+# pull request it is only built.
 name: Pages
 
 on:
@@ -8,6 +8,8 @@ on:
     paths:
       - README.md
       - docs/desktop.png
+      - docs/desktop.md
+      - docs/benchmarks.md
       - site/**
       - build/stage-site.sh
       - .github/workflows/pages.yml
@@ -15,6 +17,8 @@ on:
     paths:
       - README.md
       - docs/desktop.png
+      - docs/desktop.md
+      - docs/benchmarks.md
       - site/**
       - build/stage-site.sh
       - .github/workflows/pages.yml
