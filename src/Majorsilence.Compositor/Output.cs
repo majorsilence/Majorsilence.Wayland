@@ -25,6 +25,24 @@ namespace Majorsilence.Compositor
         /// <summary>There is something newer to show than <see cref="Picture"/>.</summary>
         public bool Stale { get; set; } = true;
 
+        /// <summary>What of <see cref="Picture"/> is out of date. Only kept up where it is drawn in memory.</summary>
+        public Damage Damage { get; set; } = new ();
+
+        /// <summary>The pointer may have moved or changed since the picture was drawn.</summary>
+        public bool PointerChanged { get; set; }
+
+        /// <summary>Where the pointer is in the picture, in pixels; empty if it is not.</summary>
+        public SKRectI Pointer { get; set; }
+
+        /// <summary>The pixels that an area of the desktop touches, and some more around them.</summary>
+        public SKRectI PixelsOf (SKRect area, int margin)
+        {
+            var scale = (float) Scale;
+            return new SKRectI (
+                (int) MathF.Floor ((area.Left - Location.X) * scale) - margin, (int) MathF.Floor ((area.Top - Location.Y) * scale) - margin,
+                (int) MathF.Ceiling ((area.Right - Location.X) * scale) + margin, (int) MathF.Ceiling ((area.Bottom - Location.Y) * scale) + margin);
+        }
+
         /// <summary>Who is waiting to hear that what was sent to this screen is on it.</summary>
         public List<WpPresentationFeedback> InFlight { get; } = new ();
 

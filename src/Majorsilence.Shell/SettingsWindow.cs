@@ -1,5 +1,6 @@
 using System.Globalization;
 using Majorsilence.Forms;
+using Majorsilence.Forms.Wayland;
 using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
@@ -142,7 +143,10 @@ namespace Majorsilence.Shell
             foreach (var sheet in Sheets.Values)
                 sheet.SetBounds (0, Tabs, Width_, height);
             ClientSize = new Size (Width_, Tabs + height);
-            FormClosed += (_, _) => StopAwaiting ();
+            FormClosed += (_, _) => {
+                StopAwaiting ();
+                Colours?.Close ();
+            };
             if (power is not null) {
                 // The mode can be changed by other programs too, and is heard of on their thread.
                 var here = Majorsilence.Forms.Backends.Platform.Backend;
@@ -184,11 +188,32 @@ namespace Majorsilence.Shell
 
         public Dictionary<string, Swatch> Accents { get; } = new ();
 
+        /// <summary>Opens <see cref="Colours"/>, for an accent of the person's own.</summary>
+        public Swatch OwnAccent { get; } = new (null);
+
+        /// <summary>The window that picks any colour, while it is open.</summary>
+        public ColourWindow? Colours { get; private set; }
+
+        private void PickAccent ()
+        {
+            if (Colours is { } open) {
+                open.Activate ();
+                return;
+            }
+
+            // From the one there is, as it was picked and not as it is shown.
+            var accent = Accent.Named (Current.Accent ?? Accent.Own);
+            Colours = new ColourWindow (Accent.ParseColour (accent.Name) ?? accent.OnDark, colour => Change (Current with { Accent = Accent.Number (colour) }));
+            Colours.FormClosed += (_, _) => Colours = null;
+            WaylandApplication.ShowOver (Colours, this);
+        }
+
         /// <summary>The colours have changed under it.</summary>
         public void Recolour ()
         {
             Show (Current);
             Invalidate (true);
+            Colours?.Invalidate (true);
         }
 
         public Button Smaller { get; }
@@ -222,12 +247,15 @@ namespace Majorsilence.Shell
             for (var i = 0; i < Accent.All.Count; i++) {
                 var accent = Accent.All[i];
                 var swatch = new Swatch (accent);
-                swatch.SetBounds (Label_ + i % 5 * 40, _top + i / 5 * Row, 28, 28);
+                swatch.SetBounds (Label_ + i % 6 * 40, _top + i / 6 * Row, 28, 28);
                 swatch.Click += (_, _) => Change (Current with { Accent = accent.Name });
                 _page.Controls.Add (swatch);
                 Accents[accent.Name] = swatch;
             }
 
+            OwnAccent.SetBounds (Label_ + Accent.All.Count % 6 * 40, _top + Accent.All.Count / 6 * Row, 28, 28);
+            OwnAccent.Click += (_, _) => PickAccent ();
+            _page.Controls.Add (OwnAccent);
             _top += 2 * Row;
             Caption ("High contrast");
             Switch ("contrast", "High contrast", s => s.HighContrast, (s, on) => s with { HighContrast = on });
@@ -903,6 +931,14 @@ namespace Majorsilence.Shell
                 swatch.AccessibleName = $"Accent: {(name == Accent.Own ? "Tide" : char.ToUpperInvariant (name[0]) + name[1..])}{(swatch.Chosen ? ", chosen" : "")}";
                 swatch.Invalidate ();
             }
+
+            var chosenAccent = Accent.Named (settings.Accent ?? Accent.Own);
+            OwnAccent.Chosen = chosenAccent.IsOwn;
+            // Kept in sight when another is tried, to go back to.
+            if (chosenAccent.IsOwn)
+                OwnAccent.Own = chosenAccent;
+            OwnAccent.AccessibleName = chosenAccent.IsOwn ? $"Accent: your own, {chosenAccent.Name}, chosen" : "Accent: your own…";
+            OwnAccent.Invalidate ();
 
             _showMachine (settings.Preferences);
             foreach (var (position, button) in Positions)

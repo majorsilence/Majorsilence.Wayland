@@ -35,7 +35,7 @@ namespace Majorsilence.Shell
                 Placeholder = "Search applications", AccessibleName = "Search applications", Padding = new Padding (12, 0, 12, 0)
             };
             Search.SetBounds (12, 12, 336, 34);
-            List = new ListBox { ItemHeight = 40, DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = "Applications" };
+            List = new ListBox { ItemHeight = 48, DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = "Applications" };
             List.DrawItem += DrawApplication;
             List.SetBounds (8, 56, 344, 374);
             card.Controls.Add (List);
@@ -80,7 +80,7 @@ namespace Majorsilence.Shell
             e.SuppressKeyPress = true;
         }
 
-        // A row: a tile with the name's first letter, then the name. What is drawn here is in screen pixels.
+        // A row: a tile with the name's first letter, then the name with what it is for under it. What is drawn here is in screen pixels.
         private void DrawApplication (object? sender, DrawItemEventArgs e)
         {
             if (e.Index < 0 || e.Index >= List.Items.Count || List.Items[e.Index] is not DesktopEntry entry)
@@ -110,7 +110,15 @@ namespace Majorsilence.Shell
             using var left = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
             var first = entry.Name.Length > 0 ? StringInfo.GetNextTextElement (entry.Name).ToUpper (CultureInfo.CurrentCulture) : string.Empty;
             graphics.DrawString (first, font, letter, new RectangleF (x + 10, y + (height - 26) / 2, 26, 26), middle);
-            graphics.DrawString (entry.Name, font, words, new RectangleF (x + 48, y, width - 54, height), left);
+            if (entry.Description.Length == 0) {
+                graphics.DrawString (entry.Name, font, words, new RectangleF (x + 48, y, width - 54, height), left);
+            } else {
+                using var small = new Majorsilence.Forms.Drawing.Font (List.Font.FontFamily, 8.5f);
+                using var faint = new SolidBrush (Palette.Current.Faint);
+                graphics.DrawString (entry.Name, font, words, new RectangleF (x + 48, y + 5, width - 54, 20), left);
+                graphics.DrawString (entry.Description, small, faint, new RectangleF (x + 48, y + 25, width - 54, 17), left);
+            }
+
             graphics.Restore (state);
         }
 

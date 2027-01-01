@@ -101,7 +101,7 @@ namespace Majorsilence.Shell
                 var found = DesktopEntry.Load (DesktopEntry.Folders (), language, suite?.Desktops);
                 // Not there when run from where it was built.
                 if (!found.Any (e => e.Command.Contains (FilesArgument)) && Environment.ProcessPath is { } program)
-                    found = found.Append (new DesktopEntry ("Files", [program, FilesArgument], Terminal: false))
+                    found = found.Append (new DesktopEntry ("Files", [program, FilesArgument], Terminal: false, "Look through folders and work with files"))
                         .OrderBy (e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
                 return suite?.Id != "kde" ? found
                     : found.Concat (PlasmaWidgets.Find (Terminals.OnPath, Path.Exists)).OrderBy (e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
@@ -252,14 +252,11 @@ namespace Majorsilence.Shell
                     : Terminals.Find (suites.Use (Settings.Load (Settings.DefaultPath ()).Suite, null), Terminals.OnPath);
                 using var window = new Files.FilesWindow (Files.Trash.Mine (), Files.FileOpener.Start, entry => entry.StartInfo (Terminal ()),
                     Files.FilesOptions.Load (Files.FilesOptions.DefaultPath ()), options => options.Save (Files.FilesOptions.DefaultPath ()));
-                // Heard on the bus's thread.
+                // What is chosen in the settings, and, where they follow the system, what it says. That is heard on
+                // another thread.
+                window.Follow (Path.GetDirectoryName (Settings.DefaultPath ())!, Wanted);
                 var here = Platform.Backend;
-                appearance.Changed += () => here.Post (() => {
-                    if (window.IsDisposed || Wanted () is var palette && palette == Palette.Current)
-                        return;
-                    Look.Apply (Wanted ());
-                    window.Recolour ();
-                });
+                appearance.Changed += () => here.Post (() => window.Wear (Wanted ()));
                 var (folder, choose) = Files.Places.Find (what);
                 window.Begin (folder, choose);
                 Application.Run (window);

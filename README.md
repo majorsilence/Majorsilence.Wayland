@@ -20,7 +20,7 @@ It is an early release. It has:
 - screen reader support, high contrast, sticky keys and an on-screen keyboard.
 
 [The desktop](docs/desktop.md) has the whole list, what it is for, what it does not do and where it is going.
-[Benchmarks](docs/benchmarks.md) has what it needs: 95 MB of memory at rest, and 135 ms to start.
+[Benchmarks](docs/benchmarks.md) has what it needs: 81 MB of memory at rest, and 147 ms to start.
 
 What to know first:
 
@@ -144,7 +144,8 @@ The panel, menus, notifications and lock screen are styled by
 [`Theme.css`](src/Majorsilence.Shell/Theme.css). Rules of your own in `~/.config/majorsilence/theme.css` are
 applied over it, in the [CSS that Majorsilence.Forms understands](https://github.com/majorsilence/Majorsilence.Forms/blob/main/docs/theming.md).
 
-The settings choose light, dark or the system's own, and an accent colour; they apply at once to the desktop,
+The settings choose light, dark or the system's own, and an accent colour, which can be any you pick (it is lightened or
+darkened where it would be hard to see, and GNOME's programs get the nearest of theirs); they apply at once to the desktop,
 the title bars and the wallpaper. They are also written to GNOME's `color-scheme` and `accent-color`, so that
 GTK applications and browsers follow, which a GNOME session on the same account will see too.
 The compositor rounds the corners of the windows it frames and gives them shadows, and new windows fade in;
@@ -317,7 +318,7 @@ back once and composited in memory like any other.
 
 On hardware (`--hardware`, `--direct`) the card that drives the monitor also does the compositing, and the
 display controller shows its buffers directly: nothing is copied through the processor. Without such a card,
-and in the headless and nested modes, the picture is drawn in memory. A window is always composited, even one
+and in the headless and nested modes, the picture is drawn in memory, and there only what has changed. A window is always composited, even one
 that fills the screen.
 
 `--no-gpu` turns all of this off, and programs then draw in software. This is about programs using the system's own Wayland libraries; the windowing layer here draws

@@ -148,6 +148,10 @@ namespace Majorsilence.Compositor.XWayland
         {
             var buffer = stackalloc byte[64];
             var read = Read (_display, buffer, 64);
+            // The number and the end of its line are written apart, and it gives up if nobody is there for the second.
+            if (read > 0 && !new ReadOnlySpan<byte> (buffer, (int) read).Contains ((byte) '\n'))
+                return;
+
             _ready?.Dispose ();
             _ready = null;
             _ = Close (_display);
@@ -161,7 +165,15 @@ namespace Majorsilence.Compositor.XWayland
             try {
                 var wm = _wm;
                 _wm = -1;
-                Windows = new XWindowManager (_compositor, new Xcb (wm), Stopped);
+                var windows = new XWindowManager (_compositor, new Xcb (wm), Stopped);
+                // It may have gone while it was being asked.
+                if (_process is null) {
+                    windows.Dispose ();
+                    return;
+                }
+
+                Windows = windows;
+                _stops = 0;
             } catch (IOException ex) {
                 Console.Error.WriteLine ($"X11 windows cannot be shown: {ex.Message}");
                 Stopped ();
@@ -191,10 +203,20 @@ namespace Majorsilence.Compositor.XWayland
             }
 
             // One that never got going would only be started again for the same waiting connection.
-            if (!_disposed && process is not null && ++_stops < 5)
+            if (_disposed)
+                return;
+
+            if (process is not null && ++_stops < 5) {
                 Watch ();
+                return;
+            }
+
+            // Or programs would connect and wait for ever for an answer. Refused, they say so or use Wayland.
+            Console.Error.WriteLine ("Xwayland does not start, so X11 programs cannot be shown.");
+            _listener.Dispose ();
         }
 
+        // In a row, without one that started.
         private int _stops;
 
         public void Dispose ()

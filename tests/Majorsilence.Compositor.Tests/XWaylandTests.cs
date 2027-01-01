@@ -92,6 +92,31 @@ namespace Majorsilence.Compositor.Tests
             Assert.Empty (_host.Failures);
         }
 
+        // What comes while the server is being asked something is not announced by the socket afterwards.
+        [Fact]
+        public void AWindowThatAsksToBeShownWhileTheServerIsBeingAskedSomethingIsShown ()
+        {
+            if (_server is null)
+                return;
+
+            using var program = Connect ();
+            program.Map (program.CreateWindow ());
+            program.Flush ();
+            Until (() => On (c => c.Toplevels.Count == 1));
+            // Until nothing more is being said about the first.
+            Thread.Sleep (300);
+
+            var second = program.CreateWindow ();
+            _host.Do (c => {
+                program.Map (second);
+                program.Flush ();
+                Thread.Sleep (100);
+                _ = ((X11Window) c.Toplevels[0]).ProcessId;
+            });
+            Until (() => On (c => c.Toplevels.Count == 2));
+            Assert.Empty (_host.Failures);
+        }
+
         [Fact]
         public void AMenuThatPlacesItselfIsLeftWhereItIs ()
         {

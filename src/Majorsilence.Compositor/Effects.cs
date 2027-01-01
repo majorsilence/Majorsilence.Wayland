@@ -25,6 +25,9 @@ namespace Majorsilence.Compositor
             canvas.DrawRoundRect (over, radius, radius, paint);
         }
 
+        /// <summary>Whether something that appeared then is still on its way.</summary>
+        public static bool Arriving (long appeared) => appeared != 0 && Stopwatch.GetElapsedTime (appeared) < Arrival;
+
         /// <summary>
         /// Begins drawing something that appeared a moment ago, faded and not yet in place. Returns what to
         /// restore the canvas to, and whether there is more of the arrival to come.

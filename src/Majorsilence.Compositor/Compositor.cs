@@ -11,7 +11,6 @@ namespace Majorsilence.Compositor
     /// </summary>
     internal sealed partial class Compositor : IDisposable
     {
-        private const int FrameMilliseconds = 16;
         private const int CascadeStep = 32;
 
         private readonly WaylandTimer _frame;
@@ -142,8 +141,13 @@ namespace Majorsilence.Compositor
             // Drawn on the GPU, it is only fetched when somebody wants it.
             var picture = output.TakePicture ();
             if (output.Stale) {
-                output.Stale = false;
-                Render (output, picture, cursor: true);
+                if (Renderer is null) {
+                    Repaint (output);
+                } else {
+                    output.Stale = false;
+                    Render (output, picture, cursor: true);
+                    Painted?.Invoke (output, new Damage ());
+                }
             }
 
             return picture;
@@ -260,16 +264,6 @@ namespace Majorsilence.Compositor
                 InputPopup candidates => candidates.Origin,
                 _ => default
             };
-        }
-
-        /// <summary>Asks for a frame: something on screen changed, or a client is waiting to draw.</summary>
-        public void ScheduleFrame ()
-        {
-            if (_frameScheduled)
-                return;
-
-            _frameScheduled = true;
-            _frame.Start (TimeSpan.FromMilliseconds (FrameMilliseconds));
         }
 
         /// <summary>Where applications' windows were; without it every new window is placed afresh.</summary>
@@ -466,7 +460,8 @@ namespace Majorsilence.Compositor
             }
         }
 
-        private void PaintDrawn (Output output, SKCanvas canvas, bool cursor)
+        // With a region, only that of it is wanted, and the canvas is held to it. What is hidden is then left out.
+        private void PaintDrawn (Output output, SKCanvas canvas, bool cursor, SKRegion? region = null)
         {
             var scale = (float) output.Scale;
             canvas.Save ();
@@ -486,12 +481,33 @@ namespace Majorsilence.Compositor
                 canvas.Scale ((float) Zoom);
             }
 
-            if (!IsLocked)
+            // Magnified, what hides what is not where it says it is.
+            var uncovered = region is not null && Zoom <= 1 ? Uncovered (Scene ().ToList (), output, region) : null;
+            if (!IsLocked && (uncovered is null || !region!.IsEmpty)) {
+                canvas.Save ();
+                if (uncovered is not null)
+                    canvas.ClipRegion (region!);
                 _wallpaper?.Draw (canvas, output.Pixels, output.Scale, keep: Renderer is null);
+                canvas.Restore ();
+            }
+
             canvas.Scale (scale);
             canvas.Translate (-output.Location.X, -output.Location.Y);
-            foreach (var item in Scene ())
-                item.Draw (canvas);
+            if (uncovered is null)
+                foreach (var item in Scene ())
+                    item.Draw (canvas);
+            else
+                foreach (var (item, seen) in uncovered) {
+                    using (seen) {
+                        if (seen.IsEmpty)
+                            continue;
+
+                        canvas.Save ();
+                        canvas.ClipRegion (seen);
+                        item.Draw (canvas);
+                        canvas.Restore ();
+                    }
+                }
             if (!IsLocked) {
                 DrawSnapping (canvas);
                 DrawArea (canvas);
@@ -504,17 +520,21 @@ namespace Majorsilence.Compositor
         private void Present ()
         {
             _frameScheduled = false;
+            var begun = Stopwatch.GetTimestamp ();
+            CountFrame ();
             _frames++;
             // Whatever moved has asked for this frame.
             foreach (var surface in _surfaces)
                 surface.FollowOutputs ();
             ShownAtOnce ();
             foreach (var output in _outputs) {
-                output.Stale = true;
                 if (Renderer is null)
-                    _ = PictureOf (output);
+                    Repaint (output);
+                else
+                    output.Stale = true;
             }
 
+            RestAfter (begun);
             // Every client that asked is told to draw its next frame.
             var time = (uint) Stopwatch.GetElapsedTime (_started).TotalMilliseconds;
             // Those out of sight are not: they can rest until they are shown.

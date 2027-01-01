@@ -848,6 +848,32 @@ namespace Majorsilence.Compositor
                 DrawShape (canvas, FrameShape ());
         }
 
+        /// <summary>Where <see cref="DrawCursor"/> draws on a screen, or null if it draws nothing.</summary>
+        public SKRect? PointerArea (Output output)
+        {
+            if (!_pointerPresent)
+                return null;
+
+            SKRect? area = null;
+            if (_compositor.Clipboard.DragIconArea (_x, _y) is { } icon)
+                area = icon;
+            if (_cursorSet && _shape is null) {
+                if (_cursor is { Content: not null } cursor)
+                    Join (SKRect.Create ((int) _x - _hotspot.X, (int) _y - _hotspot.Y, cursor.Size.Width, cursor.Size.Height));
+            } else if (_cursorSet || DrawsPointer) {
+                var scale = (float) output.Scale;
+                if (_compositor.Cursors.Find (_cursorSet ? _shape! : FrameShape (), (int) MathF.Ceiling (CursorSize * scale)) is { } picture)
+                    Join (SKRect.Create ((float) _x - picture.Hotspot.X / scale, (float) _y - picture.Hotspot.Y / scale, picture.Pixels.Width / scale, picture.Pixels.Height / scale));
+                else
+                    // The arrow, with its outline.
+                    Join (new SKRect ((float) _x - 2, (float) _y - 2, (float) _x + 14, (float) _y + 22));
+            }
+
+            return area;
+
+            void Join (SKRect other) => area = area is { } before ? SKRect.Union (before, other) : other;
+        }
+
         // Over a window's edge, or while dragging one, the pointer says which way it resizes.
         private string FrameShape ()
         {
@@ -1020,7 +1046,7 @@ namespace Majorsilence.Compositor
         private void Done ()
         {
             if (_cursor is not null || _shape is not null || DrawsPointer)
-                _compositor.ScheduleFrame ();
+                _compositor.PointerChanged ();
             _compositor.Server.Flush ();
         }
     }

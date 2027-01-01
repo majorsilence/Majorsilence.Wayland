@@ -28,8 +28,11 @@ namespace Majorsilence.Compositor
             return _memory;
         }
 
-        public void Written ()
+        /// <summary>The pixels are all there.</summary>
+        /// <param name="opaque">Nothing shows through any of them.</param>
+        public void Written (bool opaque)
         {
+            IsOpaque = opaque;
             _memory!.NotifyPixelsChanged ();
             _texture?.Dispose ();
             _texture = null;
@@ -38,11 +41,15 @@ namespace Majorsilence.Compositor
         /// <summary>Takes a picture that is already on the GPU, and owns it.</summary>
         public void Adopt (SKImage texture)
         {
+            IsOpaque = false;
             _memory?.Dispose ();
             _memory = null;
             _texture?.Dispose ();
             _texture = texture;
         }
+
+        /// <summary>Known to hide what is under it. Not asked of what is only on the GPU.</summary>
+        public bool IsOpaque { get; private set; }
 
         public void Draw (SKCanvas canvas, SKRect from, SKRect where, SKSamplingOptions sampling, IGpuRenderer? renderer)
         {
@@ -54,7 +61,8 @@ namespace Majorsilence.Compositor
                 return;
             }
 
-            using var image = SKImage.FromPixels (_memory!.PeekPixels ());
+            // Said to be opaque it is copied, and not blended.
+            using var image = SKImage.FromPixels (IsOpaque ? _memory!.Info.WithAlphaType (SKAlphaType.Opaque) : _memory!.Info, _memory.GetPixels (), _memory.RowBytes);
             canvas.DrawImage (image, from, where, sampling);
         }
 

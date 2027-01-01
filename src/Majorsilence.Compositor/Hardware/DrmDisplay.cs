@@ -94,6 +94,13 @@ namespace Majorsilence.Compositor.Hardware
         /// <summary>The picture to show, when it is drawn in memory.</summary>
         public Func<SKBitmap>? Picture { get; set; }
 
+        /// <summary>Part of the picture drawn in memory has changed, and has to be copied to both buffers.</summary>
+        public void Changed (Damage part)
+        {
+            foreach (var buffer in _buffers)
+                buffer.Behind?.Add (part);
+        }
+
         /// <summary>A frame has been sent to the monitor.</summary>
         public event Action? Sent;
 
@@ -482,7 +489,7 @@ namespace Majorsilence.Compositor.Hardware
         {
             var dumb = new Drm.DumbBuffer { Width = (uint) Width, Height = (uint) Height, BitsPerPixel = 32 };
             Native.Control (_card, Drm.CreateDumb, &dumb, "Creating a buffer");
-            var buffer = new Buffer { Handle = dumb.Handle, Pitch = (int) dumb.Pitch, Size = (nuint) dumb.Size };
+            var buffer = new Buffer { Behind = new Damage (), Handle = dumb.Handle, Pitch = (int) dumb.Pitch, Size = (nuint) dumb.Size };
 
             var framebuffer = new Drm.Framebuffer {
                 Width = dumb.Width, Height = dumb.Height, Pitch = dumb.Pitch, BitsPerPixel = 32, Depth = 24, Handle = dumb.Handle
@@ -518,8 +525,13 @@ namespace Majorsilence.Compositor.Hardware
             var width = Math.Min (picture.Width, Width) * 4;
             var height = Math.Min (picture.Height, Height);
             var source = (byte*) picture.GetPixels ();
-            for (var y = 0; y < height; y++)
-                System.Buffer.MemoryCopy (source + y * picture.RowBytes, (byte*) target.Pixels + y * target.Pitch, width, width);
+            using var behind = target.Behind!.Within (new SKSizeI (width / 4, height));
+            using (var parts = behind.CreateRectIterator ())
+                while (parts.Next (out var part))
+                    for (var y = part.Top; y < part.Bottom; y++)
+                        System.Buffer.MemoryCopy (source + y * picture.RowBytes + part.Left * 4, (byte*) target.Pixels + y * target.Pitch + part.Left * 4,
+                            part.Width * 4, part.Width * 4);
+            target.Behind.Clear ();
         }
 
         /// <summary>A connected monitor and how it would be driven.</summary>
@@ -531,6 +543,8 @@ namespace Majorsilence.Compositor.Hardware
 
         private struct Buffer
         {
+            // What of the picture it does not have yet.
+            public Damage? Behind;
             public uint Handle, Framebuffer;
             public int Pitch;
             public nuint Size;

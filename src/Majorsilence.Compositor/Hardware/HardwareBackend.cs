@@ -250,6 +250,10 @@ namespace Majorsilence.Compositor.Hardware
         {
             _outputs[display] = output;
             display.Picture = () => Compositor.PictureOf (output);
+            Compositor.Painted += (painted, part) => {
+                if (painted == output)
+                    display.Changed (part);
+            };
             display.Paint = canvas => Compositor.Paint (output, canvas, cursor: true);
             display.Sent += () => Compositor.FrameSent (output);
             // The time, then how it is known: in step with the screen, and by the hardware's own clock.

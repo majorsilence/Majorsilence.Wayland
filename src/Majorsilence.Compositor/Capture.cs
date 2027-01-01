@@ -99,7 +99,7 @@ namespace Majorsilence.Compositor
                 // One that is behind the screen, or has never seen it, is not made to wait for something to
                 // happen on a quiet desktop.
                 if (!_captured.TryGetValue (capture.Frame.Client, out var seen) || seen.Value != _frames)
-                    ScheduleFrame ();
+                    Wake ();
             } else
                 Complete (capture);
         }

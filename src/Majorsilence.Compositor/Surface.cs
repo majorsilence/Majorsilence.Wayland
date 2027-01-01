@@ -38,6 +38,8 @@ namespace Majorsilence.Compositor
         private bool _held;
         private bool _heldAttach;
         private SurfaceContent? _heldContent;
+        // What the client says differs from what it last committed, in its own units and in the buffer's pixels.
+        private readonly List<SKRectI> _damage = new (), _bufferDamage = new ();
         private SurfaceContent? _spare;
 
         // What wp_viewport says of how the buffer is shown: a part of it, at a size of its own.
@@ -57,6 +59,8 @@ namespace Majorsilence.Compositor
                 _pendingBuffer = buffer;
                 _pendingAttach = true;
             };
+            resource.Damage += (x, y, width, height) => Differs (_damage, x, y, width, height);
+            resource.DamageBuffer += (x, y, width, height) => Differs (_bufferDamage, x, y, width, height);
             resource.Offset += (x, y) => _offset = new SKPointI (x, y);
             resource.Frame += _pendingCallbacks.Add;
             resource.SetBufferScale += scale => {
@@ -238,6 +242,9 @@ namespace Majorsilence.Compositor
             }
         }
 
+        /// <summary>Its own pixels hide whatever is under them.</summary>
+        public bool IsOpaque => Content is { IsOpaque: true };
+
         private void DrawContent (SKCanvas canvas, int x, int y)
         {
             var size = Size;
@@ -294,6 +301,7 @@ namespace Majorsilence.Compositor
                 return;
 
             _held = false;
+            var before = Looks;
             var attached = _heldAttach;
             _heldAttach = false;
             if (attached) {
@@ -331,6 +339,7 @@ namespace Majorsilence.Compositor
             _heldFeedback.Clear ();
             _callbacks.AddRange (_heldCallbacks);
             _heldCallbacks.Clear ();
+            var restacked = !Stack.SequenceEqual (PendingStack);
             Stack.Clear ();
             Stack.AddRange (PendingStack);
             Applied?.Invoke ();
@@ -341,7 +350,57 @@ namespace Majorsilence.Compositor
                     child.ParentApplied ();
             if (IsOnOutput)
                 EnterChildren ();
-            _compositor.ScheduleFrame ();
+            if (restacked || Looks != before)
+                _compositor.ScheduleFrame ();
+            else if (attached && Content is not null)
+                _compositor.ContentChanged (this, Changed ());
+            else
+                _compositor.Wake ();
+            _damage.Clear ();
+            _bufferDamage.Clear ();
+        }
+
+        // Everything about how it is shown, but for its pixels.
+        private (bool, SKSizeI, SKRect?, SKSizeI?, int, SKPointI, SKRectI?) Looks
+            => (Content is not null, Size, _source, _destination, BufferScale, _compositor.OriginOf (this), (Root.Role as IWindowRole)?.Window is Toplevel window ? window.Bounds : null);
+
+        private static void Differs (List<SKRectI> parts, int x, int y, int width, int height)
+        {
+            // Many ask for as much as the numbers will hold, to mean all of it.
+            var part = new SKRectI (Math.Clamp (x, 0, MaxSize), Math.Clamp (y, 0, MaxSize),
+                (int) Math.Clamp ((long) x + width, 0, MaxSize), (int) Math.Clamp ((long) y + height, 0, MaxSize));
+            if (part.Width <= 0 || part.Height <= 0)
+                return;
+
+            // A bound on what a client can make us keep.
+            if (parts.Count == 16) {
+                foreach (var other in parts)
+                    part.Union (other);
+                parts.Clear ();
+            }
+
+            parts.Add (part);
+        }
+
+        // What differs in the picture just committed, in logical units from the top left.
+        private List<SKRect> Changed ()
+        {
+            var size = Size;
+            var whole = SKRect.Create (size.Width, size.Height);
+            // Some clients say nothing, and mean all of it.
+            if (_source is not null || _damage.Count + _bufferDamage.Count == 0)
+                return [whole];
+
+            var (across, down) = ((float) size.Width / Content!.Width, (float) size.Height / Content.Height);
+            // Stretched, a pixel is smoothed into its neighbours.
+            var (wide, high) = (across * BufferScale > 1 ? across : 0, down * BufferScale > 1 ? down : 0);
+            var units = (float) Units;
+            var parts = new List<SKRect> ();
+            foreach (var part in _bufferDamage)
+                parts.Add (SKRect.Intersect (whole, new SKRect (part.Left * across - wide, part.Top * down - high, part.Right * across + wide, part.Bottom * down + high)));
+            foreach (var part in _damage)
+                parts.Add (SKRect.Intersect (whole, new SKRect (part.Left / units - wide, part.Top / units - high, part.Right / units + wide, part.Bottom / units + high)));
+            return parts;
         }
 
         public void Dispose ()
@@ -383,6 +442,20 @@ namespace Majorsilence.Compositor
             _held = true;
             if (Role is not Subsurface { IsSynchronized: true })
                 ApplyHeld ();
+        }
+
+        // Whether nothing shows through any of them.
+        private static bool AllOpaque (ReadOnlySpan<uint> pixels)
+        {
+            const uint Alpha = 0xff000000;
+            var vectors = MemoryMarshal.Cast<uint, Vector<uint>> (pixels);
+            var all = new Vector<uint> (Alpha);
+            foreach (var vector in vectors)
+                all &= vector;
+            var rest = Alpha;
+            foreach (var pixel in pixels[(vectors.Length * Vector<uint>.Count)..])
+                rest &= pixel;
+            return all == new Vector<uint> (Alpha) && rest == Alpha;
         }
 
         private static void MakeOpaque (Span<uint> pixels)
@@ -427,7 +500,7 @@ namespace Majorsilence.Compositor
             // Not left to the driver: see the same for shared memory below.
             if (opaque)
                 MakeOpaque (new Span<uint> ((void*) memory.GetPixels (), memory.Width * memory.Height));
-            holder.Written ();
+            holder.Written (opaque);
             return true;
         }
 
@@ -464,6 +537,8 @@ namespace Majorsilence.Compositor
 
                 var row = access.Width * 4;
                 var target = (byte*) memory.GetPixels ();
+                // Most windows are, whatever format they come in, and then hide what is under them.
+                var opaque = true;
                 for (var y = 0; y < access.Height; y++) {
                     var copy = new Span<byte> (target + y * memory.RowBytes, row);
                     access.Pixels.Slice (y * access.Stride, row).CopyTo (copy);
@@ -471,9 +546,11 @@ namespace Majorsilence.Compositor
                     // and leave a hole in the picture.
                     if (alpha == SKAlphaType.Opaque)
                         MakeOpaque (MemoryMarshal.Cast<byte, uint> (copy));
+                    else
+                        opaque = opaque && AllOpaque (MemoryMarshal.Cast<byte, uint> (copy));
                 }
 
-                holder.Written ();
+                holder.Written (opaque);
             }
 
             buffer.Release ();

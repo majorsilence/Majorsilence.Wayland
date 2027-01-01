@@ -29,8 +29,10 @@ namespace Majorsilence.Compositor.XWayland
         private readonly WaylandDescriptorSource _source;
         private readonly uint _check;
         private readonly XSelections? _selections;
+        // Runs out at once, to look for what came while something was being sent or asked.
+        private readonly WaylandTimer _again;
         private uint _focused;
-        private bool _disposed;
+        private bool _reading, _disposed;
 
         public XWindowManager (Compositor compositor, Xcb x, Action lost)
         {
@@ -55,6 +57,11 @@ namespace Majorsilence.Compositor.XWayland
             x.Flush ();
 
             _source = compositor.Server.WatchDescriptor (x.FileDescriptor, WaylandDescriptorEvents.Readable, _ => Read ());
+            _again = compositor.Server.CreateTimer (Read);
+            x.Talked += () => {
+                if (!_reading && !_disposed)
+                    _again.Start (TimeSpan.FromMilliseconds (1));
+            };
             compositor.XRescaled += Rescaled;
             compositor.Presented += Sync;
             compositor.SurfaceSerial += Named;
@@ -72,6 +79,7 @@ namespace Majorsilence.Compositor.XWayland
             _compositor.Presented -= Sync;
             _compositor.SurfaceSerial -= Named;
             _source.Dispose ();
+            _again.Dispose ();
             _selections?.Dispose ();
             foreach (var window in _windows.Values.ToArray ())
                 Hide (window);
@@ -81,15 +89,24 @@ namespace Majorsilence.Compositor.XWayland
 
         private void Read ()
         {
-            while (!_disposed && _x.Poll (_event))
-                Handle (_event);
-            if (_disposed)
+            if (_disposed || _reading)
                 return;
 
-            if (_x.Broken)
+            _reading = true;
+            _x.Flush ();
+            while (!_disposed && _x.Poll (_event)) {
+                do
+                    Handle (_event);
+                while (!_disposed && _x.Poll (_event));
+
+                // More may come in as this goes out, so it is looked for once again.
+                if (!_disposed)
+                    _x.Flush ();
+            }
+
+            _reading = false;
+            if (!_disposed && _x.Broken)
                 _lost ();
-            else
-                _x.Flush ();
         }
 
         private void Handle (ReadOnlySpan<byte> e)

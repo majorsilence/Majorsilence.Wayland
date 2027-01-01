@@ -38,6 +38,19 @@ namespace Majorsilence.Shell.Tests
         }
 
         [Theory]
+        [InlineData ("Comment=Edit text\nComment[fr]=Modifier du texte\nGenericName=Editor", "Edit text")]
+        [InlineData ("GenericName=Editor", "Editor")]
+        [InlineData ("Comment=a\nGenericName=Editor", "Editor")]
+        [InlineData ("Comment=", "")]
+        [InlineData ("", "")]
+        public void WhatItIsForIsTheCommentOrElseTheKindOfProgram (string body, string expected)
+            => Assert.Equal (expected, Parse ("Name=A\nExec=a\n" + body)!.Description);
+
+        [Fact]
+        public void WhatItIsForIsInTheUsersLanguage ()
+            => Assert.Equal ("Modifier", Parse ("Name=A\nExec=a\nComment=Edit\nComment[fr]=Modifier", "fr_CA.UTF-8")!.Description);
+
+        [Theory]
         [InlineData ("Name=A\nExec=a\nNoDisplay=true")]
         [InlineData ("Name=A\nExec=a\nHidden=true")]
         [InlineData ("Name=A\nExec=a\nOnlyShowIn=GNOME;")]
