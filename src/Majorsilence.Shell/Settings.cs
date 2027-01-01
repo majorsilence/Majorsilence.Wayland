@@ -58,6 +58,9 @@ namespace Majorsilence.Shell
         /// <summary>The Desktop folder is shown over the wallpaper.</summary>
         public bool DesktopIcons { get; init; } = true;
 
+        /// <summary>Windows laid out to fill the screen by themselves.</summary>
+        public Tiling Tiling { get; init; } = new ();
+
         /// <summary>The colour temperature to warm the screen to at a time of day, or 0 not to.</summary>
         public int Kelvin (DateTime now)
             => NightLight == NightLight.On || NightLight == NightLight.Evenings && (now.Hour >= EveningBegins || now.Hour < EveningEnds)
@@ -99,7 +102,7 @@ namespace Majorsilence.Shell
                 if (!File.Exists (path))
                     return settings;
 
-                var keys = Shortcuts.Defaults ();
+                var (keys, named) = (Shortcuts.Defaults (), new HashSet<Shortcut> ());
                 foreach (var line in File.ReadLines (path)) {
                     var equals = line.IndexOf ('=', StringComparison.Ordinal);
                     if (equals < 0 || line.StartsWith ('#'))
@@ -137,6 +140,14 @@ namespace Majorsilence.Shell
                         settings = settings with { KeyboardButton = onScreen };
                     else if (name == "desktop.icons" && bool.TryParse (value, out var icons))
                         settings = settings with { DesktopIcons = icons };
+                    else if (name == "tiling" && bool.TryParse (value, out var tiling))
+                        settings = settings with { Tiling = settings.Tiling with { On = tiling } };
+                    else if (name == "tiling.layout" && Enum.TryParse<TileLayout> (value, ignoreCase: true, out var layout) && Enum.IsDefined (layout))
+                        settings = settings with { Tiling = settings.Tiling with { Layout = layout } };
+                    else if (name == "tiling.main" && Number (out var main))
+                        settings = settings with { Tiling = settings.Tiling with { Main = Math.Clamp (main, Tiling.SmallestMain, Tiling.LargestMain) } };
+                    else if (name == "tiling.gap" && Number (out var gap))
+                        settings = settings with { Tiling = settings.Tiling with { Gap = Math.Min (gap, Tiling.LargestGap) } };
                     else if (name == "keyboard.layout" && value.Length > 0)
                         settings = settings.With (p => p with { Layout = value });
                     else if (name == "touchpad.tap" && bool.TryParse (value, out var tap))
@@ -171,6 +182,7 @@ namespace Majorsilence.Shell
                         settings = settings with { Calendar = value };
                     else if (name.StartsWith ("shortcut.", StringComparison.Ordinal)
                         && Enum.TryParse<Shortcut> (name["shortcut.".Length..], ignoreCase: true, out var does) && Enum.IsDefined (does)) {
+                        named.Add (does);
                         if (value.Length == 0)
                             keys.Remove (does);
                         else if (Chord.Parse (value) is { } chord)
@@ -178,6 +190,9 @@ namespace Majorsilence.Shell
                     }
                 }
 
+                // A shortcut newer than the file does not take the keys of one the person has chosen.
+                foreach (var does in keys.Keys.Where (k => !named.Contains (k) && named.Any (n => keys.TryGetValue (n, out var taken) && taken == keys[k])).ToArray ())
+                    keys.Remove (does);
                 return settings with { Keys = keys };
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 Console.Error.WriteLine ($"{path} could not be read: {ex.Message}");
@@ -233,6 +248,14 @@ namespace Majorsilence.Shell
                 lines.Add ("keyboard.on-screen = true");
             if (!DesktopIcons)
                 lines.Add ("desktop.icons = false");
+            // All of it, once any has been chosen.
+            if (Tiling != new Tiling ()) {
+                Switch ("tiling", Tiling.On);
+                lines.Add ("tiling.layout = " + Tiling.Layout.ToString ().ToLowerInvariant ());
+                Chosen ("tiling.main", Tiling.Main);
+                Chosen ("tiling.gap", Tiling.Gap);
+            }
+
             if (Preferences.Layout is { } layout)
                 lines.Add ("keyboard.layout = " + layout.ReplaceLineEndings (" "));
             Switch ("touchpad.tap", Preferences.Tap);

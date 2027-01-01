@@ -41,6 +41,10 @@ namespace Majorsilence.Compositor
         /// <summary>The zone a window dropped with the pointer here would go into.</summary>
         public SnapZone ZoneAt (double x, double y)
         {
+            // Where windows are laid out by themselves, only a window's own buttons and keys fill the screen with it.
+            if (_tiled[Workspace])
+                return SnapZone.None;
+
             var output = OutputAt (new SKPointI ((int) x, (int) y));
             var (width, height) = (output.Width, output.Height);
             (x, y) = (x - output.Location.X, y - output.Location.Y);
@@ -148,10 +152,10 @@ namespace Majorsilence.Compositor
             Overview?.Draw (canvas);
             DrawingSmall = false;
 
-            if (_preview == SnapZone.None)
+            if (_preview == SnapZone.None && _dropOn is null)
                 return;
 
-            SKRect tile = TileOf (_preview, _previewOn!);
+            SKRect tile = _dropOn ?? TileOf (_preview, _previewOn!);
             tile.Inflate (-4, -4);
             using var paint = new SKPaint { Color = Palette.Current.Mark.ToSk ().WithAlpha (0x38), IsAntialias = true };
             canvas.DrawRoundRect (tile, 14, 14, paint);

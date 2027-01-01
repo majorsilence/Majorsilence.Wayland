@@ -33,6 +33,9 @@ namespace Majorsilence.Compositor.XWayland
 
         public override bool Decorated => _x.WantsFrame && !IsFullscreen;
 
+        // A dialog may not say whose it is.
+        public override bool CanTile => base.CanTile && !_x.IsDialog;
+
         /// <summary>Takes up what the program has since said of the window.</summary>
         public void Refresh ()
         {
@@ -103,10 +106,9 @@ namespace Majorsilence.Compositor.XWayland
             var size = Logical (_x.Box.Size);
             if (IsFullscreen)
                 size = new SKSizeI (Home.Width, Home.Height);
-            else if (Zone != SnapZone.None) {
-                var place = _compositor.TileOf (Zone, Home);
+            else if (Held is { } place)
                 size = new SKSizeI (place.Width, place.Height - BarHeight);
-            } else if (_maximized)
+            else if (_maximized)
                 size = new SKSizeI (area.Width, area.Height - BarHeight);
             else if (_resizing is { } resizing)
                 size = resizing;

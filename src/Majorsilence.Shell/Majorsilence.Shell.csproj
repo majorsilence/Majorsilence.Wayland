@@ -26,6 +26,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Compositor" />
     <InternalsVisibleTo Include="Majorsilence.Shell.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.Compositor.Tests" />
   </ItemGroup>
 
 </Project>

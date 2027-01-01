@@ -13,11 +13,14 @@ Ubuntu 26.04 and Fedora 44 on x86-64 and ARM64, and follow [Starting it from the
 
 It is an early release. It has:
 
-- windows with title bars, snapping to halves and quarters, and workspaces;
+- windows with title bars, snapping to halves and quarters, optional tiling, and workspaces;
 - a panel with a dock of open windows, tray icons, sound, Wi-Fi, Bluetooth and battery;
 - notifications, screenshots, a lock screen, and light, dark and accent colours;
 - X11 programs through Xwayland, and screen sharing through `xdg-desktop-portal-wlr`;
 - screen reader support, high contrast, sticky keys and an on-screen keyboard.
+
+[The desktop](docs/desktop.md) has the whole list, what it is for, what it does not do and where it is going.
+[Benchmarks](docs/benchmarks.md) has what it needs: 95 MB of memory at rest, and 135 ms to start.
 
 What to know first:
 
@@ -229,6 +232,13 @@ Drag a window by its title bar to the side of the screen for half of it, into a 
 the top to maximize it. The other open windows are then shown in the room that is left: click one to put it
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
 does the same. Double-clicking a title bar maximizes a window, or puts it back.
+
+## Tiling
+
+Windows can also lay themselves out to fill the screen as they open and close. This is off until you turn it on, for
+every workspace under **Settings, Windows**, or for the one you are on with Super+T. Super with the arrows then goes
+from window to window, with Shift moves the window and with Ctrl sizes it. [The desktop](docs/desktop.md#tiling)
+has the layouts and the rest of the keys.
 
 ## Passwords, the battery and autostart
 

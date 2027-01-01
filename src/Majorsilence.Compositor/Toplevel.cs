@@ -41,8 +41,45 @@ namespace Majorsilence.Compositor
         /// <summary>Which part of the screen it is snapped to, if any.</summary>
         public SnapZone Zone => _zone;
 
-        /// <summary>Held in place by the compositor, by maximizing or snapping.</summary>
-        public bool IsTiled => _maximized || _zone != SnapZone.None;
+        /// <summary>Held in place by the compositor, by maximizing, snapping or tiling.</summary>
+        public bool IsTiled => _maximized || _zone != SnapZone.None || Cell is not null;
+
+        public bool IsMaximized => _maximized;
+
+        /// <summary>Its place among the windows automatic tiling lays out, title bar and all; null if it has none.</summary>
+        public SKRectI? Cell { get; private set; }
+
+        /// <summary>How much of its column it has, beside what the others there have.</summary>
+        public double TileWeight { get; set; } = 1;
+
+        /// <summary>The person has taken it out of the tiling.</summary>
+        public bool Floats { get; set; }
+
+        /// <summary>False for what a tile would not suit: dialogs, and windows of one size.</summary>
+        public virtual bool CanTile => !Floats && Parent is null
+            && !(_maximum.Width > 0 && _maximum.Width <= _minimum.Width) && !(_maximum.Height > 0 && _maximum.Height <= _minimum.Height);
+
+        /// <summary>The part of the screen it is held to, by tiling or snapping, unless it has the whole of it.</summary>
+        protected SKRectI? Held => _maximized ? null : Cell ?? (_zone != SnapZone.None ? _compositor.TileOf (_zone, Home) : null);
+
+        /// <summary>Gives it a tile, or with null lets it float again.</summary>
+        public void Tile (SKRectI? cell)
+        {
+            if (cell == Cell)
+                return;
+
+            if (Cell is null) {
+                // Taken up from wherever it was; maximized, it would hide the rest.
+                Remember ();
+                (_zone, _maximized) = (SnapZone.None, false);
+                _anchorRight = _anchorBottom = null;
+            }
+
+            Cell = cell;
+            if (IsConfigured)
+                Configure ();
+            _compositor.ScheduleFrame ();
+        }
 
         /// <summary>Put away: see <see cref="Compositor.Minimize"/>.</summary>
         public bool Minimized { get; set; }
@@ -74,6 +111,7 @@ namespace Majorsilence.Compositor
                         return;
 
                 _parent = value;
+                _compositor.Retile ();
                 _compositor.ScheduleFrame ();
             }
         }
@@ -101,10 +139,8 @@ namespace Majorsilence.Compositor
                 if (_fullscreen)
                     return Home.Location;
                 var area = Home.WorkArea;
-                if (_zone != SnapZone.None) {
-                    var tile = _compositor.TileOf (_zone, Home);
+                if (Held is { } tile)
                     return new SKPointI (tile.Left, tile.Top + BarHeight);
-                }
 
                 if (_maximized)
                     return new SKPointI (area.Left, area.Top + BarHeight);
@@ -153,7 +189,7 @@ namespace Majorsilence.Compositor
         /// <summary>From now on the size is the application's own affair again.</summary>
         public void Settle ()
         {
-            if (_zone == SnapZone.None && !_maximized)
+            if (!IsTiled)
                 _restore = null;
         }
 
@@ -166,7 +202,7 @@ namespace Majorsilence.Compositor
             var before = memory.Find (AppId);
             if (IsTiled || _fullscreen) {
                 // Where it floats is what it was before; only that it was maximized is new.
-                if (before is { } floating && _zone == SnapZone.None && !_fullscreen)
+                if (before is { } floating && _zone == SnapZone.None && Cell is null && !_fullscreen)
                     memory.Keep (AppId, floating with { Maximized = _maximized });
                 return;
             }
@@ -284,6 +320,10 @@ namespace Majorsilence.Compositor
 
         public void ResizeTo (int width, int height, XdgToplevelResizeEdge edges, SKRectI start)
         {
+            // A tile is sized with its neighbours: see Compositor.SizeTile.
+            if (Cell is not null)
+                return;
+
             // Sized by hand, it is no longer snapped, and this is now its size.
             _zone = SnapZone.None;
             _restore = null;
@@ -349,7 +389,8 @@ namespace Majorsilence.Compositor
         /// <summary>Panels came or went: a maximized window takes the room there now is.</summary>
         public void WorkAreaChanged ()
         {
-            if (IsTiled && IsConfigured)
+            // One with a tile hears of it when the tiles have been laid out again.
+            if ((_maximized || _zone != SnapZone.None) && IsConfigured)
                 Configure ();
         }
 

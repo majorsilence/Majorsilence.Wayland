@@ -225,6 +225,8 @@ namespace Majorsilence.Compositor
                 if (_heldButtons.Count == 0) {
                     var zone = dragged.Edges == XdgToplevelResizeEdge.None && Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None;
                     var title = Dragged ? null : _titlePress;
+                    if (_compositor.IsLifted (dragged.Window))
+                        _compositor.DropTile (_x, _y);
                     (_titlePress, _titleClick) = (null, null);
                     EndDrag ();
                     if (zone != SnapZone.None)
@@ -742,7 +744,11 @@ namespace Majorsilence.Compositor
             var position = window.Position;
             var geometry = window.Geometry;
             // From where the button went down: a client may ask only once the pointer has moved some way.
-            _drag = (window, edges, _pressX, _pressY, SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height));
+            var start = SKRectI.Create (position.X, position.Y, geometry.Width, geometry.Height);
+            // A tile is sized by its edges, which its contents may not quite reach.
+            if (edges != XdgToplevelResizeEdge.None && window.Cell is { } cell)
+                start = cell;
+            _drag = (window, edges, _pressX, _pressY, start);
             // The pointer is the compositor's for the length of the drag.
             var buttons = _heldButtons.ToArray ();
             _heldButtons.Clear ();
@@ -767,18 +773,28 @@ namespace Majorsilence.Compositor
                 var size = window.FloatingSize;
                 var along = drag.Start.Width > 0 ? Math.Clamp ((drag.X - drag.Start.Left) / drag.Start.Width, 0, 1) : 0;
                 var start = SKRectI.Create ((int) Math.Round (drag.X - along * size.Width), drag.Start.Top, size.Width, size.Height);
+                _compositor.Lift (window);
                 window.Snap (SnapZone.None);
                 _drag = drag = (window, drag.Edges, drag.X, drag.Y, start);
             }
 
             Drag (window, drag.Edges, (int) Math.Round (_x - drag.X), (int) Math.Round (_y - drag.Y), drag.Start);
-            _compositor.Preview (Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None, _x, _y);
+            if (_compositor.IsLifted (window))
+                _compositor.PreviewTile (_x, _y);
+            else
+                _compositor.Preview (Dragged ? _compositor.ZoneAt (_x, _y) : SnapZone.None, _x, _y);
         }
 
-        private static void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
+        private void Drag (Toplevel window, XdgToplevelResizeEdge edges, int x, int y, SKRectI start)
         {
             if (edges == XdgToplevelResizeEdge.None) {
                 window.MoveTo (new SKPointI (start.Left + x, start.Top + y));
+                return;
+            }
+
+            if (window.Cell is not null) {
+                if (!window.IsMaximized && !window.IsFullscreen)
+                    _compositor.SizeTile (window, edges, x, y, start);
                 return;
             }
 
@@ -793,6 +809,7 @@ namespace Majorsilence.Compositor
             if (_drag is { } drag && drag.Edges != XdgToplevelResizeEdge.None)
                 drag.Window.EndResize ();
             _drag = null;
+            _compositor.PutBack ();
             _compositor.Preview (SnapZone.None);
         }
 

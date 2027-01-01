@@ -80,7 +80,9 @@ namespace Majorsilence.Compositor
             IEnumerable<Toplevel> With (Toplevel window)
                 => Toplevels.Where (t => t.Parent == window).SelectMany (With).Prepend (window);
 
-            return Toplevels.Where (t => t.Parent is not { } parent || !Toplevels.Contains (parent)).SelectMany (With);
+            // Tiles lie under what floats, or a click on one would hide the rest.
+            return Toplevels.Where (t => t.Parent is not { } parent || !Toplevels.Contains (parent))
+                .OrderBy (t => LiesUnder (t) ? 0 : 1).SelectMany (With);
         }
 
         // What a window belongs to comes up with it.

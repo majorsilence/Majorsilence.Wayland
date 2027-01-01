@@ -78,6 +78,27 @@ namespace Majorsilence.Shell.Tests
                 Press ("lock.less");
                 Assert.Equal ("60 minutes", window.Devices["lock"].Text);
 
+                // Tiling is turned on from its own page, and reaches the compositor.
+                window.ShowPage (SettingsPage.Windows);
+                Press ("tiling");
+                Press ("tiling.layout.2");
+                Press ("tiling.main.more");
+                Press ("tiling.gap.less");
+                Until (() => host.Invoke (() => host.Compositor.Tiling) == new Tiling { On = true, Layout = TileLayout.Grid, Main = 55, Gap = 4 });
+                Assert.Equal (("On", "55%", "4"), (window.Devices["tiling"].Text, window.Devices["tiling.main"].Text, window.Devices["tiling.gap"].Text));
+                if (Environment.GetEnvironmentVariable ("PANEL_PICTURES") is { } pictures) {
+                    for (var i = 0; i < 60; i++) {
+                        backend.DoEvents ();
+                        Thread.Sleep (10);
+                    }
+
+                    host.Do (compositor => {
+                        using var file = File.Create (Path.Combine (pictures, "tiling.png"));
+                        compositor.Picture.Encode (file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+                    });
+                }
+
+                window.ShowPage (SettingsPage.Computer);
                 if (Environment.GetEnvironmentVariable ("PANEL_PICTURES") is { } folder) {
                     for (var i = 0; i < 60; i++) {
                         backend.DoEvents ();

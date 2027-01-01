@@ -56,6 +56,7 @@ namespace Majorsilence.Compositor
             screen.WorkArea = area;
             foreach (var window in AllToplevels.Where (w => w.Home == screen))
                 window.WorkAreaChanged ();
+            Retile ();
         }
 
         /// <summary>A popup made without a parent is given a layer surface as one.</summary>

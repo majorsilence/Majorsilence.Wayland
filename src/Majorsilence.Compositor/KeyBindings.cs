@@ -103,17 +103,32 @@ namespace Majorsilence.Compositor
                 return true;
             }
 
+            var window = compositor.Active;
+            if (held == (Modifier | Control) && key is (Left or Right or Up or Down) && compositor.IsTiling (compositor.Workspace)) {
+                if (window is { IsFullscreen: false, IsMaximized: false })
+                    compositor.GrowTile (window, Way (key));
+                return true;
+            }
+
             if (held != Modifier && held != (Modifier | Shift))
                 return false;
 
             var shift = held != Modifier;
-            var window = compositor.Active;
             switch (key) {
                 case >= Key1 and <= Key9:
                     if (shift)
                         compositor.MoveToWorkspace ((int) (key - Key1));
                     else
                         compositor.SwitchWorkspace ((int) (key - Key1));
+                    return true;
+                case Left or Right or Up or Down when compositor.IsTiling (compositor.Workspace):
+                    // Among tiles the arrows go from one to the next, and with Shift take the window along.
+                    if (window is null or { IsFullscreen: true })
+                        return true;
+                    if (shift)
+                        compositor.MoveTile (window, Way (key));
+                    else
+                        compositor.FocusBeside (window, Way (key));
                     return true;
                 case Left or Right or Up or Down when !shift:
                     if (window is { IsFullscreen: false })
@@ -173,6 +188,13 @@ namespace Majorsilence.Compositor
                 case Shortcut.ZoomOut:
                     compositor.Magnify (-1);
                     return true;
+                case Shortcut.Tile:
+                    compositor.ToggleTiling ();
+                    return true;
+                case Shortcut.Float:
+                    if (window is not null)
+                        compositor.ToggleFloating (window);
+                    return true;
                 case Shortcut.Maximize:
                     window?.ToggleMaximized ();
                     return true;
@@ -217,6 +239,9 @@ namespace Majorsilence.Compositor
             compositor.Seat.StartDrag (window, edges);
             return true;
         }
+
+        private static Direction Way (uint key)
+            => key switch { Left => Direction.Left, Right => Direction.Right, Up => Direction.Up, _ => Direction.Down };
 
         // Sideways to a half, keeping to the top or bottom if it has a quarter; up and down between a half,
         // its quarters and the whole screen.

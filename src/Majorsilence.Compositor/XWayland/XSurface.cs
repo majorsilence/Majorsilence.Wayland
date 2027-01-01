@@ -44,6 +44,9 @@ namespace Majorsilence.Compositor.XWayland
         /// <summary>False for one that draws its own title bar, or wants none.</summary>
         public bool WantsFrame { get; set; } = true;
 
+        /// <summary>It says it is something other than an ordinary window: a dialog, a splash screen, a tool box.</summary>
+        public bool IsDialog { get; set; }
+
         public SKSizeI Minimum { get; set; }
 
         public SKSizeI Maximum { get; set; }

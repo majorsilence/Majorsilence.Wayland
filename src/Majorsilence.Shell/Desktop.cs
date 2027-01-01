@@ -571,6 +571,8 @@ namespace Majorsilence.Shell
             _windows?.Bind (settings.Keys);
             if (settings.Preferences != before.Preferences)
                 _windows?.Configure (settings.Preferences);
+            if (settings.Tiling != before.Tiling)
+                _windows?.Tile (settings.Tiling);
             if (settings.Wallpaper != before.Wallpaper)
                 _windows?.SetWallpaper (settings.Wallpaper);
             if ((before.NightLight, before.Warmth) != (settings.NightLight, settings.Warmth))
@@ -740,6 +742,7 @@ namespace Majorsilence.Shell
 
             _windows?.Bind (Settings.Keys);
             _windows?.Configure (Settings.Preferences);
+            _windows?.Tile (Settings.Tiling);
             _windows?.SetWallpaper (Settings.Wallpaper);
             Fill (form);
             return form;

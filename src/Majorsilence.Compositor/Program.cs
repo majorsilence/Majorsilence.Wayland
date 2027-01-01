@@ -60,7 +60,9 @@ const string usage = """
       1-9    show a workspace (Shift: send the window there)
       Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window;
                                         with Shift, of a part you drag out
-      arrows snap the window to a half or quarter of the screen, or maximize it
+      T      lay out the workspace's windows side by side by themselves, or stop (Shift: let the window float)
+      arrows snap the window to a half or quarter of the screen, or maximize it; among tiles they
+             go to the next one (Shift: change places with it; Ctrl: make the window larger or smaller)
       drag with the left button to move a window, with the right one to resize it
     """;
 
