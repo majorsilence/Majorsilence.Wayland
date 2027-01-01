@@ -14,6 +14,7 @@ namespace Majorsilence.Shell.Files
         private readonly Panel _side = new ();
         private readonly Panel _bar = new ();
         private readonly Label _status = new ();
+        private FolderWatch? _settings;
         private readonly FolderWatch _watch;
         private readonly Action<FilesOptions> _save;
         private readonly Stack<string> _back = new (), _forward = new ();
@@ -86,6 +87,7 @@ namespace Majorsilence.Shell.Files
             FormClosed += (_, _) => {
                 _looking?.Cancel ();
                 _watch.Dispose ();
+                _settings?.Dispose ();
                 Work.Dispose ();
                 _menu?.Dispose ();
             };
@@ -177,7 +179,29 @@ namespace Majorsilence.Shell.Files
         public void Recolour ()
         {
             _side.BackColor = Palette.Current.Slate;
+            View.BackColor = Palette.Current.Ink;
             Invalidate (true);
+        }
+
+        /// <summary>Keeps to the colours that are <paramref name="wanted"/> as what is in the folder of settings changes.</summary>
+        public void Follow (string folder, Func<Palette> wanted)
+        {
+            _settings?.Dispose ();
+            _settings = new FolderWatch (() => Wear (wanted ()));
+            _settings.Watch (folder);
+        }
+
+        /// <summary>Changes to these colours, if they are not those it has.</summary>
+        public void Wear (Palette palette)
+        {
+            if (IsDisposed || palette == Palette.Current)
+                return;
+
+            Look.Apply (palette);
+            Recolour ();
+            // What it is asking, or its own menu.
+            foreach (var other in Application.OpenForms.OfType<Form> ().Where (f => f != this).ToArray ())
+                other.Invalidate (true);
         }
 
         // The places at the side, as they are now: drives come and go.

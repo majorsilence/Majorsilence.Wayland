@@ -22,7 +22,10 @@ namespace Majorsilence.Shell.Tests
             backend.Initialize ();
 
             var saved = new List<Settings> ();
-            using var desktop = new Desktop (Color.Black, null, () => [], _ => { }, windows: link,
+            using var desktop = new Desktop (Color.Black, null, () => [
+                new ("Calendar", ["a"], false, "Access and manage your calendars"), new ("Plain", ["b"], false),
+                new ("Typography", ["c"], false, "Look at every font there is, and a good deal more than fits in one line here")
+            ], _ => { }, windows: link,
                 battery: () => "On battery 80%", save: saved.Add);
             desktop.Show ();
 

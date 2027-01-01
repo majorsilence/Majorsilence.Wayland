@@ -663,7 +663,7 @@ namespace Majorsilence.Shell
             return settings;
         }
 
-        private static string GnomeName (string accent) => accent == Accent.Own ? "teal" : accent;
+        private static string GnomeName (string accent) => Accent.Named (accent).Gnome;
 
         // False if the colours are what they were.
         private bool Recolour ()

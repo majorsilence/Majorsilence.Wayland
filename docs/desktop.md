@@ -38,12 +38,12 @@ another one installed beside it: the login screen lets you choose each time.
 | Feature | How |
 |---|---|
 | Panel | On any edge: workspaces, open windows, tray icons, sound, Wi-Fi, Bluetooth, battery, clock, notifications |
-| Launcher | Type to find an application, including those of other desktops |
+| Launcher | Type to find an application, with what each is for under its name, including those of other desktops |
 | Notifications | With a list of the ones missed, and do not disturb |
 | Files | Icons or a list, thumbnails, search, the trash, drives, and icons on the desktop |
 | Lock screen | Password by PAM, switching user, shutting down; the screen stays locked if its program fails |
 | Screenshots | The screen, a window or a part of it |
-| Looks | Light, dark, ten accents, wallpaper, night light, or a style sheet of your own |
+| Looks | Light, dark, ten accents or a colour of your own, wallpaper, night light, or a style sheet of your own |
 | Accessibility | Screen reader, high contrast, magnifier, sticky keys, on-screen keyboard |
 
 ### The computer

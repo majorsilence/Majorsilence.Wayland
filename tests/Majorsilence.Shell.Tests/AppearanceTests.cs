@@ -4,6 +4,7 @@ using Majorsilence.Compositor.Tests;
 using Majorsilence.Forms.Backends;
 using Majorsilence.Forms.Wayland;
 using Xunit;
+using Color = System.Drawing.Color;
 
 namespace Majorsilence.Shell.Tests
 {
@@ -90,6 +91,22 @@ namespace Majorsilence.Shell.Tests
                 saved[^1].Save (file);
                 var kept = Settings.Load (file);
                 Assert.Equal ((Appearance.Light, "orange", "default"), (kept.Appearance, kept.Accent, kept.SystemScheme));
+
+                // One of their own, by its number, which GNOME is told the nearest of.
+                window.OwnAccent.PerformClick ();
+                Settle ();
+                window.Colours!.Number.Text = "#1020ff";
+                Assert.Equal (Color.FromArgb (0x10, 0x20, 0xff), window.Colours.Colour.ToColor ());
+                Picture ("picker");
+                window.Colours.Use.PerformClick ();
+                Settle ();
+                Assert.Null (window.Colours);
+                Assert.Equal ("#1020ff", Palette.Current.Accent.Name);
+                Assert.True (window.OwnAccent.Chosen && !window.Accents["orange"].Chosen);
+                Assert.Equal (["orange", "blue"], system.Accents);
+                saved[^1].Save (file);
+                Assert.Equal ("#1020ff", Settings.Load (file).Accent);
+                Picture ("own");
 
                 // Following the system gives it back what it had, and then goes where it goes.
                 window.Modes[Appearance.System].PerformClick ();

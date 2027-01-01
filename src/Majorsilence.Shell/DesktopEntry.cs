@@ -8,7 +8,8 @@ namespace Majorsilence.Shell
     /// <param name="Name">What to call it, in the user's language if the file says it.</param>
     /// <param name="Command">The program and its arguments.</param>
     /// <param name="Terminal">True for a program that needs a terminal around it.</param>
-    internal sealed record DesktopEntry (string Name, IReadOnlyList<string> Command, bool Terminal)
+    /// <param name="Description">What it is for, in a few words, or empty if the file does not say.</param>
+    internal sealed record DesktopEntry (string Name, IReadOnlyList<string> Command, bool Terminal, string Description = "")
     {
         /// <summary>
         /// The applications to offer, by name. Folders come in order of preference: a file in an earlier one
@@ -103,10 +104,14 @@ namespace Majorsilence.Shell
                 return null;
 
             var short_ = language.Split ('_', '.', '@')[0];
-            var name = values.GetValueOrDefault ($"Name[{language.Split ('.', '@')[0]}]") ?? values.GetValueOrDefault ($"Name[{short_}]")
-                ?? values.GetValueOrDefault ("Name");
+            string? Said (string key) => values.GetValueOrDefault ($"{key}[{language.Split ('.', '@')[0]}]")
+                ?? values.GetValueOrDefault ($"{key}[{short_}]") ?? values.GetValueOrDefault (key);
+            var name = Said ("Name");
+            // Some say only what kind of program it is, and some only their name again.
+            var description = new[] { Said ("Comment"), Said ("GenericName") }
+                .FirstOrDefault (d => !string.IsNullOrEmpty (d) && !string.Equals (d, name, StringComparison.CurrentCultureIgnoreCase));
             var command = Split (values.GetValueOrDefault ("Exec") ?? string.Empty);
-            return name is { Length: > 0 } && command.Count > 0 ? new DesktopEntry (name, command, Is ("Terminal")) : null;
+            return name is { Length: > 0 } && command.Count > 0 ? new DesktopEntry (name, command, Is ("Terminal"), description ?? string.Empty) : null;
         }
 
         // Exec is split on spaces outside double quotes; %f and the like stand for files we have none of.

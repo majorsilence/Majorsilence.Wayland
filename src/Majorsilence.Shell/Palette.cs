@@ -1,3 +1,4 @@
+using System.Globalization;
 using Color = System.Drawing.Color;
 
 namespace Majorsilence.Shell
@@ -5,7 +6,7 @@ namespace Majorsilence.Shell
     internal enum Appearance { System, Light, Dark }
 
     /// <summary>A colour that may be chosen to mark what is chosen, in a shade for each background.</summary>
-    /// <param name="Name">How it is kept in the settings, and what GNOME calls it.</param>
+    /// <param name="Name">How it is kept in the settings: what GNOME calls it, or the number of a colour of the person's own.</param>
     internal sealed record Accent (string Name, Color OnDark, Color OnLight)
     {
         /// <summary>The desktop's own, which GNOME has no name for.</summary>
@@ -22,7 +23,74 @@ namespace Majorsilence.Shell
             One ("slate", 0x9fb0c4, 0x526477)
         ];
 
-        public static Accent Named (string name) => All.FirstOrDefault (a => a.Name == name) ?? All[0];
+        public static Accent Named (string name) => Find (name) ?? All[0];
+
+        /// <summary>The one kept as <paramref name="name"/>, or null if that makes no sense.</summary>
+        public static Accent? Find (string name)
+            => All.FirstOrDefault (a => a.Name == name) ?? (ParseColour (name) is { } colour ? Of (colour) : null);
+
+        /// <summary>One of the person's own, moved towards white or black as far as it must be to be seen on each background.</summary>
+        public static Accent Of (Color colour)
+            => new (Number (colour), Until (colour, Color.White, Rgb (0x2a3345)), Until (colour, Color.Black, Rgb (0xf3f5f9)));
+
+        /// <summary>It is not one of those offered.</summary>
+        public bool IsOwn => Name.StartsWith ('#');
+
+        /// <summary>The nearest that GNOME has, which takes no others.</summary>
+        public string Gnome {
+            get {
+                if (!IsOwn)
+                    return Name == Own ? "teal" : Name;
+
+                var colour = ParseColour (Name)!.Value;
+                if (Hsv.From (colour).Strength < 0.25f)
+                    return "slate";
+                float Apart (Accent other)
+                {
+                    var between = Math.Abs (other.OnLight.GetHue () - colour.GetHue ());
+                    return Math.Min (between, 360 - between);
+                }
+
+                return All.Where (a => a.Name is not (Own or "slate")).MinBy (Apart)!.Name;
+            }
+        }
+
+        /// <summary>A colour written as <c>#rrggbb</c>, with or without the sign; null if it is not one.</summary>
+        public static Color? ParseColour (string text)
+        {
+            var digits = text.StartsWith ('#') ? text[1..] : text;
+            return digits.Length == 6 && int.TryParse (digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value) ? Rgb (value) : null;
+        }
+
+        public static string Number (Color colour) => $"#{colour.R:x2}{colour.G:x2}{colour.B:x2}";
+
+        // As readable as small text should be.
+        private const double Readable = 4.5;
+
+        private static Color Until (Color colour, Color end, Color ground)
+        {
+            for (var part = 0; part < 100; part += 2) {
+                int Mix (int from, int to) => from + (to - from) * part / 100;
+                var mixed = Color.FromArgb (Mix (colour.R, end.R), Mix (colour.G, end.G), Mix (colour.B, end.B));
+                if (Contrast (mixed, ground) >= Readable)
+                    return mixed;
+            }
+
+            return end;
+        }
+
+        /// <summary>How far apart two colours are in lightness, from 1 to 21, as the web's guidelines count it.</summary>
+        public static double Contrast (Color one, Color other)
+        {
+            static double Light (Color c)
+            {
+                static double Part (byte value) => value / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow ((v + 0.055) / 1.055, 2.4);
+                return 0.2126 * Part (c.R) + 0.7152 * Part (c.G) + 0.0722 * Part (c.B);
+            }
+
+            var (a, b) = (Light (one), Light (other));
+            return (Math.Max (a, b) + 0.05) / (Math.Min (a, b) + 0.05);
+        }
     }
 
     /// <summary>

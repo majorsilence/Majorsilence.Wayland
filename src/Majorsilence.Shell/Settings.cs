@@ -120,7 +120,7 @@ namespace Majorsilence.Shell
                         settings = settings with { Floating = floating };
                     else if (name == "appearance" && Enum.TryParse<Appearance> (value, ignoreCase: true, out var look) && Enum.IsDefined (look))
                         settings = settings with { Appearance = look };
-                    else if (name == "accent" && Shell.Accent.All.Any (a => a.Name == value))
+                    else if (name == "accent" && Shell.Accent.Find (value) is not null)
                         settings = settings with { Accent = value };
                     else if (name == "appearance.system-was" && value is "default" or "prefer-light" or "prefer-dark")
                         settings = settings with { SystemScheme = value };

@@ -243,6 +243,14 @@ namespace Majorsilence.Shell.Tests
             Picture ("files-list");
             Look.Apply (new Palette (false, Accent.Named ("blue")));
             window.Recolour ();
+            Assert.Equal (Palette.Current.Ink, window.View.BackColor);
+            // A colour chosen in the settings is taken up by a window that is open.
+            var settings = Path.Combine (Directory.CreateDirectory (Path.Combine (home, ".chosen")).FullName, "settings");
+            window.Follow (Path.GetDirectoryName (settings)!, () => Palette.For (Settings.Load (settings), null));
+            new Settings { Appearance = Appearance.Light, Accent = "#ff8800" }.Save (settings);
+            Until (() => Palette.Current.Accent.Name == "#ff8800", "the accent");
+            new Settings { Appearance = Appearance.Light, Accent = "orange" }.Save (settings);
+            Until (() => Palette.Current.Accent.Name == "orange", "another accent");
             window.View.Arrangement = FileLayout.Icons;
             Picture ("files-light");
 

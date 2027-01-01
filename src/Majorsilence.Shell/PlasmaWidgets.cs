@@ -32,6 +32,6 @@ namespace Majorsilence.Shell
         public static IEnumerable<DesktopEntry> Find (Func<string, bool> installed, Func<string, bool> exists)
             => !installed (Program) ? [] : Known
                 .Where (w => exists ($"/usr/share/plasma/plasmoids/{w.Id}") || Suites.QtFolders.Any (f => exists ($"{f}/plasma/applets/{w.Id}.so")))
-                .Select (w => new DesktopEntry ($"{w.Name} (widget)", [Program, w.Id], false));
+                .Select (w => new DesktopEntry ($"{w.Name} (widget)", [Program, w.Id], false, "Plasma widget"));
     }
 }
