@@ -203,6 +203,7 @@ namespace Majorsilence.Compositor
                 if (Effects)
                     window.Appeared = Stopwatch.GetTimestamp ();
                 window.Surface.EnterOutput ();
+                Retile ();
             }
 
             previous?.Configure ();
@@ -293,6 +294,7 @@ namespace Majorsilence.Compositor
             Toplevels.Add (window);
             if (Effects)
                 window.Appeared = Stopwatch.GetTimestamp ();
+            Retile ();
             previous?.Configure ();
             window.Configure ();
             window.CentreOnParent ();
@@ -312,9 +314,11 @@ namespace Majorsilence.Compositor
             var wasActive = list[^1] == window;
             window.RememberPlace ();
             list.Remove (window);
+            ForgetTile (window);
             // Its dialogs belong to whatever it belonged to.
             foreach (var child in AllToplevels.Where (t => t.Parent == window).ToArray ())
                 child.Parent = window.Parent;
+            Retile ();
             if (wasActive && list == Toplevels)
                 Active?.Configure ();
             Seat.Refresh ();

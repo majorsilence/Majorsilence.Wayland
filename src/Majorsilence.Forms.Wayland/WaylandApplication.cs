@@ -26,9 +26,21 @@ namespace Majorsilence.Forms.Wayland
         }
 
         /// <summary>
+        /// What windows say they belong to, which is the name of a desktop file; null for this program's own name.
+        /// Set it before showing any.
+        /// </summary>
+        public static string? ApplicationId { get; set; }
+
+        /// <summary>
         /// What the key with this evdev code types in the layout in use, with or without Shift, or null if nothing.
         /// </summary>
         public static string? KeyLabel (uint keyCode, bool shift) => Backend ().System.KeyLabel (keyCode, shift);
+
+        /// <summary>The files and folders on the clipboard, or null if it has none.</summary>
+        public static CopiedFiles? GetClipboardFiles () => Backend ().System.Clipboard.GetFiles ();
+
+        /// <summary>Puts files and folders on the clipboard, for this or another application to paste.</summary>
+        public static void SetClipboardFiles (CopiedFiles files) => Backend ().System.Clipboard.SetFiles (files);
 
         /// <summary>Whether the compositor can lock the session.</summary>
         public static bool CanLock => Backend ().System.SupportsSessionLock;
@@ -85,6 +97,18 @@ namespace Majorsilence.Forms.Wayland
             ArgumentNullException.ThrowIfNull (form);
             ArgumentNullException.ThrowIfNull (options);
             Host (form).Layer = options;
+        }
+
+        /// <summary>
+        /// Shows <paramref name="form"/> in front of <paramref name="over"/>, in its middle, and returns at once:
+        /// unlike a dialog, it leaves the other window in use.
+        /// </summary>
+        public static void ShowOver (Form form, Form over)
+        {
+            ArgumentNullException.ThrowIfNull (form);
+            ArgumentNullException.ThrowIfNull (over);
+            Host (form).Over = Host (over);
+            form.Show ();
         }
     }
 }

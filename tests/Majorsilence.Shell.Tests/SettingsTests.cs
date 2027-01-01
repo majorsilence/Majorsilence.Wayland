@@ -59,6 +59,35 @@ namespace Majorsilence.Shell.Tests
         }
 
         [Fact]
+        public void HowWindowsAreTiledIsKeptAndIsOffUntilChosen ()
+        {
+            var path = Path.Combine (_directory.FullName, "settings");
+            new Settings ().Save (path);
+            Assert.DoesNotContain ("tiling", File.ReadAllText (path).Replace ("shortcut.tile", string.Empty));
+            Assert.False (Settings.Load (path).Tiling.On);
+
+            var chosen = new Tiling { On = true, Layout = TileLayout.Grid, Main = 65, Gap = 0 };
+            new Settings { Tiling = chosen }.Save (path);
+            Assert.Equal (chosen, Settings.Load (path).Tiling);
+
+            File.WriteAllText (path, "tiling.main = 99\ntiling.gap = 500\ntiling.layout = 7\n");
+            Assert.Equal (new Tiling { Main = Tiling.LargestMain, Gap = Tiling.LargestGap }, Settings.Load (path).Tiling);
+        }
+
+        [Fact]
+        public void ANewShortcutDoesNotTakeKeysThePersonHasGivenToAnother ()
+        {
+            var path = Path.Combine (_directory.FullName, "settings");
+            File.WriteAllText (path, "shortcut.terminal = Super+T\n");
+
+            var keys = Settings.Load (path).Keys;
+
+            Assert.Equal ("Super+T", keys[Shortcut.Terminal].ToString ());
+            Assert.False (keys.ContainsKey (Shortcut.Tile));
+            Assert.Equal ("Super+Shift+T", keys[Shortcut.Float].ToString ());
+        }
+
+        [Fact]
         public void WhatMakesNoSenseIsPassedOver ()
         {
             var path = Path.Combine (_directory.FullName, "settings");

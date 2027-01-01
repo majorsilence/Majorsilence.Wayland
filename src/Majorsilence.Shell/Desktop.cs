@@ -37,6 +37,7 @@ namespace Majorsilence.Shell
         private readonly DefaultApps? _apps;
         private readonly Suites? _suites;
         private readonly ISystemControls? _controls;
+        private readonly Func<Files.DesktopIcons>? _makeIcons;
         private Majorsilence.Forms.Timer? _levelShown;
         private Action _showStatus = () => { };
         private Action? _onTray;
@@ -60,16 +61,19 @@ namespace Majorsilence.Shell
         /// <param name="save">Keeps what is changed in the settings; without it they are not offered.</param>
         /// <param name="controls">The sound and radios to show on the panel; without them there are no buttons for them.</param>
         /// <param name="suites">The other desktops whose tools are here to be used.</param>
+        /// <param name="desktopIcons">Makes the icons over the wallpaper, where there are to be any.</param>
         /// <param name="more">What opens the full settings for one of those, if anything does.</param>
         public Desktop (Color? color, string? image, Func<IReadOnlyList<DesktopEntry>> applications, Action<DesktopEntry> start,
             SessionActions? session = null, IWindowList? windows = null, Func<string?>? battery = null, bool wallpaper = true,
             ITray? tray = null, Action? calendar = null, Settings? settings = null, Action<Settings>? save = null, AppIcons? icons = null,
             ISystemControls? controls = null, Func<StatusKind, Action?>? more = null, ISystemAppearance? appearance = null, IPowerProfiles? power = null, Func<DateTime>? now = null,
-            IBluetoothPairing? pairing = null, DefaultApps? apps = null, Suites? suites = null)
+            IBluetoothPairing? pairing = null, DefaultApps? apps = null, Suites? suites = null,
+            Func<Files.DesktopIcons>? desktopIcons = null)
         {
             _pairing = pairing;
             _apps = apps;
             _suites = suites;
+            _makeIcons = desktopIcons;
             _status = controls is null ? null : new StatusMonitor (controls);
             _controls = controls;
             _more = more ?? (_ => null);
@@ -154,6 +158,25 @@ namespace Majorsilence.Shell
         }
 
         public Form? Wallpaper { get; }
+
+        /// <summary>The icons over the wallpaper, if they are wanted.</summary>
+        public Files.DesktopIcons? Icons { get; private set; }
+
+        public void ShowIcons ()
+        {
+            if (Settings.DesktopIcons == Icons is not null || _makeIcons is null)
+                return;
+
+            if (Icons is { } gone) {
+                Icons = null;
+                gone.Close ();
+                gone.Dispose ();
+                return;
+            }
+
+            Icons = _makeIcons ();
+            Icons.Show ();
+        }
 
         public Form Panel { get; }
 
@@ -283,6 +306,7 @@ namespace Majorsilence.Shell
         public void Show ()
         {
             Wallpaper?.Show ();
+            ShowIcons ();
             Panel.Show ();
         }
 
@@ -543,9 +567,12 @@ namespace Majorsilence.Shell
             settings = Publish (before, settings with { SystemScheme = before.SystemScheme, DoNotDisturb = before.DoNotDisturb, Welcomed = before.Welcomed });
             Settings = settings;
             _save!.Invoke (settings);
+            ShowIcons ();
             _windows?.Bind (settings.Keys);
             if (settings.Preferences != before.Preferences)
                 _windows?.Configure (settings.Preferences);
+            if (settings.Tiling != before.Tiling)
+                _windows?.Tile (settings.Tiling);
             if (settings.Wallpaper != before.Wallpaper)
                 _windows?.SetWallpaper (settings.Wallpaper);
             if ((before.NightLight, before.Warmth) != (settings.NightLight, settings.Warmth))
@@ -648,6 +675,7 @@ namespace Majorsilence.Shell
             Look.Apply (palette);
             _windows?.Restyle ();
             Wallpaper?.Invalidate (true);
+            Icons?.Invalidate (true);
             SettingsOpen?.Recolour ();
             WelcomeOpen?.Recolour ();
             return true;
@@ -714,6 +742,7 @@ namespace Majorsilence.Shell
 
             _windows?.Bind (Settings.Keys);
             _windows?.Configure (Settings.Preferences);
+            _windows?.Tile (Settings.Tiling);
             _windows?.SetWallpaper (Settings.Wallpaper);
             Fill (form);
             return form;
@@ -966,6 +995,7 @@ namespace Majorsilence.Shell
                 _notices.Changed -= ShowBell;
             Menu?.Dispose ();
             Launcher?.Dispose ();
+            Icons?.Dispose ();
             Panel.Dispose ();
             if (_appearance is not null)
                 _appearance.Changed -= _onAppearance;

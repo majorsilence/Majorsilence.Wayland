@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 namespace Majorsilence.Shell
 {
     /// <summary>The pictures on the desktop's buttons, drawn rather than loaded.</summary>
-    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth, Bell, Keyboard, User }
+    internal enum Glyph { None, Applications, Power, Lock, Sleep, LogOut, Restart, Close, Settings, Speaker, Wifi, Bluetooth, Bell, Keyboard, User, Back, Forward, Up, List, NewFolder, More, Find }
 
     /// <summary>
     /// A button with something drawn on it: a picture, in its middle if it has no text and otherwise before it,
@@ -42,7 +42,8 @@ namespace Majorsilence.Shell
             if (Glyph != Glyph.None) {
                 var x = Text.Length == 0 ? (Width - Picture) / 2 : 12;
                 // The same colour as the words, whatever state the button is in.
-                Draw (graphics, Glyph, x, (Height - Picture) / 2, CurrentStyle.GetForegroundColor (), Level, Struck);
+                var colour = CurrentStyle.GetForegroundColor ();
+                Draw (graphics, Glyph, x, (Height - Picture) / 2, Enabled ? colour : Color.FromArgb (80, colour), Level, Struck);
             }
 
             graphics.Restore (state);
@@ -139,6 +140,44 @@ namespace Majorsilence.Shell
                     graphics.DrawLine (pen, x + 12, y + 4.5f, x + 4, y + 11.5f);
                     graphics.DrawLine (pen, x + 4, y + 4.5f, x + 12, y + 11.5f);
                     graphics.DrawLine (pen, x + 12, y + 11.5f, x + 8, y + 15);
+                    break;
+                case Glyph.Back:
+                    graphics.DrawLine (pen, x + 10, y + 3, x + 5, y + 8);
+                    graphics.DrawLine (pen, x + 5, y + 8, x + 10, y + 13);
+                    break;
+                case Glyph.Forward:
+                    graphics.DrawLine (pen, x + 6, y + 3, x + 11, y + 8);
+                    graphics.DrawLine (pen, x + 11, y + 8, x + 6, y + 13);
+                    break;
+                case Glyph.Up:
+                    graphics.DrawLine (pen, x + 8, y + 3, x + 8, y + 14);
+                    graphics.DrawLine (pen, x + 3.5f, y + 7.5f, x + 8, y + 3);
+                    graphics.DrawLine (pen, x + 12.5f, y + 7.5f, x + 8, y + 3);
+                    break;
+                case Glyph.List:
+                    for (var i = 0; i < 3; i++) {
+                        graphics.FillEllipse (brush, x + 1, y + 2.5f + i * 4.5f, 2.4f, 2.4f);
+                        graphics.DrawLine (pen, x + 5.5f, y + 3.7f + i * 4.5f, x + 15, y + 3.7f + i * 4.5f);
+                    }
+
+                    break;
+                case Glyph.NewFolder:
+                    graphics.DrawLine (pen, x + 1, y + 13, x + 1, y + 3);
+                    graphics.DrawLine (pen, x + 1, y + 3, x + 6, y + 3);
+                    graphics.DrawLine (pen, x + 6, y + 3, x + 7.5f, y + 5);
+                    graphics.DrawLine (pen, x + 7.5f, y + 5, x + 15, y + 5);
+                    graphics.DrawLine (pen, x + 15, y + 5, x + 15, y + 13);
+                    graphics.DrawLine (pen, x + 15, y + 13, x + 1, y + 13);
+                    graphics.DrawLine (pen, x + 8, y + 6.8f, x + 8, y + 11.4f);
+                    graphics.DrawLine (pen, x + 5.7f, y + 9.1f, x + 10.3f, y + 9.1f);
+                    break;
+                case Glyph.Find:
+                    graphics.DrawEllipse (pen, x + 1.5f, y + 1.5f, 9, 9);
+                    graphics.DrawLine (pen, x + 9.3f, y + 9.3f, x + 14.5f, y + 14.5f);
+                    break;
+                case Glyph.More:
+                    for (var i = 0; i < 3; i++)
+                        graphics.FillEllipse (brush, x + 6.7f, y + 2 + i * 4.8f, 2.6f, 2.6f);
                     break;
                 case Glyph.Close:
                     graphics.DrawLine (pen, x + 4, y + 4, x + 12, y + 12);

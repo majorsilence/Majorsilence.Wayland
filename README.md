@@ -13,11 +13,14 @@ Ubuntu 26.04 and Fedora 44 on x86-64 and ARM64, and follow [Starting it from the
 
 It is an early release. It has:
 
-- windows with title bars, snapping to halves and quarters, and workspaces;
+- windows with title bars, snapping to halves and quarters, optional tiling, and workspaces;
 - a panel with a dock of open windows, tray icons, sound, Wi-Fi, Bluetooth and battery;
 - notifications, screenshots, a lock screen, and light, dark and accent colours;
 - X11 programs through Xwayland, and screen sharing through `xdg-desktop-portal-wlr`;
 - screen reader support, high contrast, sticky keys and an on-screen keyboard.
+
+[The desktop](docs/desktop.md) has the whole list, what it is for, what it does not do and where it is going.
+[Benchmarks](docs/benchmarks.md) has what it needs: 95 MB of memory at rest, and 135 ms to start.
 
 What to know first:
 
@@ -193,6 +196,13 @@ A form becomes part of the desktop with `WaylandApplication.ShowAsLayer (form, o
   programs: where).
 - **Wallpaper:** Settings shows the pictures in `Pictures/Wallpapers`, your pictures folder and the system's
   backgrounds; click one.
+- **Files:** the launcher's Files, or `Majorsilence.Compositor --files [FOLDER]`, is the desktop's own file manager:
+  icons or a list, picture thumbnails, places and drives at the side, search in the folders inside (Ctrl+F), hidden
+  files (Ctrl+H), a path to click or type (Ctrl+L), and copying to and from other programs. Deleted files go to the
+  same trash the other desktops use, and nothing copied or moved writes over what is there. It opens folders in this
+  session until you choose another under **Default apps**.
+- **Desktop icons:** your home, the trash and what is in your Desktop folder are over the wallpaper, down the left.
+  Settings, under Appearance, turns them off. A program's file from elsewhere is started only once you allow it.
 - **Resolution and size:** on hardware, Settings changes the resolution, the refresh rate and how large everything is,
   for each monitor, and remembers them for when it is plugged in again. A new resolution goes back after 15 seconds
   unless you keep it.
@@ -222,6 +232,13 @@ Drag a window by its title bar to the side of the screen for half of it, into a 
 the top to maximize it. The other open windows are then shown in the room that is left: click one to put it
 there, or press Escape. Dragging a snapped window away gives it back its size. Super with the arrow keys
 does the same. Double-clicking a title bar maximizes a window, or puts it back.
+
+## Tiling
+
+Windows can also lay themselves out to fill the screen as they open and close. This is off until you turn it on, for
+every workspace under **Settings, Windows**, or for the one you are on with Super+T. Super with the arrows then goes
+from window to window, with Shift moves the window and with Ctrl sizes it. [The desktop](docs/desktop.md#tiling)
+has the layouts and the rest of the keys.
 
 ## Passwords, the battery and autostart
 
@@ -261,7 +278,7 @@ Or, on Ubuntu, without a package: install what it uses, unpack the download and 
 ```sh
 sudo apt install libwayland-server0 libwayland-client0 libxkbcommon0 xkb-data libinput10 libgbm1 libegl1 \
     libgles2 libpam0g libfontconfig1 libcairo2 librsvg2-2 libxcb1 libxcb-composite0 libxcb-xfixes0 libicu78 \
-    libssl3t64 xwayland dbus dbus-user-session
+    libssl3t64 xwayland xdg-utils dbus dbus-user-session
 tar xf majorsilence-desktop-*-linux-*.tar.gz
 ./majorsilence-desktop-*-linux-*/install-session.sh
 ```

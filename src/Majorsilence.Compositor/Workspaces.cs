@@ -62,12 +62,14 @@ namespace Majorsilence.Compositor
             Seat.CancelDrag ();
             CloseAssist ();
             DismissPopups ();
+            ForgetTile (window);
             _workspaces[source].Remove (window);
             _workspaces[workspace].Add (window);
             if (source == Workspace)
                 window.Surface.LeaveOutput ();
             else if (workspace == Workspace && !window.Minimized)
                 window.Surface.EnterOutput ();
+            Retile ();
             window.Configure ();
             Active?.Configure ();
             Seat.Refresh ();

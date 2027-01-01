@@ -142,6 +142,7 @@ namespace Majorsilence.Compositor
             DismissPopups ();
             foreach (var (window, home, _) in windows)
                 window.OutputChanged (moved: !_outputs.Contains (home));
+            Retile ();
             RescaleX11 (units);
             // Now, so that there is a picture of the new size to show.
             _frame.Stop ();
@@ -158,6 +159,7 @@ namespace Majorsilence.Compositor
 
             window.MoveWith (output, output.Location - home.Location);
             window.OutputChanged (moved: true);
+            Retile ();
             Seat.Refresh ();
             ScheduleFrame ();
         }

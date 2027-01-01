@@ -7,6 +7,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
+    <!-- CA1416: calls that Windows lacks. This is for Linux alone. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +26,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.Compositor" />
     <InternalsVisibleTo Include="Majorsilence.Shell.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.Compositor.Tests" />
   </ItemGroup>
 
 </Project>

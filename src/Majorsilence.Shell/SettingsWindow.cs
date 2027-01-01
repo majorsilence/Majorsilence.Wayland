@@ -4,7 +4,7 @@ using Size = System.Drawing.Size;
 
 namespace Majorsilence.Shell
 {
-    internal enum SettingsPage { General, Computer, Shortcuts, Wallpaper, Apps }
+    internal enum SettingsPage { General, Windows, Computer, Shortcuts, Wallpaper, Apps }
 
     /// <summary>
     /// The desktop's settings: where the panel is and how it looks, what the clock opens, and the shortcuts.
@@ -12,7 +12,7 @@ namespace Majorsilence.Shell
     /// </summary>
     internal sealed class SettingsWindow : Form
     {
-        private const int Width_ = 520, Row = 34, Pad = 20, Label_ = 190, Tabs = 44;
+        private const int Width_ = 600, Row = 34, Pad = 20, Label_ = 190, Tabs = 44, TabPitch = 94;
         private static readonly int[] Waits = [0, 1, 2, 5, 10, 15, 30, 60];
 
         private readonly Action<Settings> _changed;
@@ -45,7 +45,7 @@ namespace Majorsilence.Shell
             foreach (var page in Enum.GetValues<SettingsPage> ()) {
                 var tab = new GlyphButton (Glyph.None) { Text = page.ToString () };
                 tab.StyleClasses.Add ("chip");
-                tab.SetBounds (Pad + (int) page * 98, 10, 94, Row - 4);
+                tab.SetBounds (Pad + (int) page * TabPitch, 10, TabPitch - 4, Row - 4);
                 tab.Click += (_, _) => ShowPage (page);
                 Controls.Add (tab);
                 Pages[page] = tab;
@@ -91,6 +91,11 @@ namespace Majorsilence.Shell
             Looks ();
             var tallest = _top;
 
+            _page = Sheets[SettingsPage.Windows];
+            _top = Pad;
+            Tiles_ ();
+            tallest = Math.Max (tallest, _top);
+
             _page = Sheets[SettingsPage.Computer];
             _top = Pad;
             Computer (warm, power, monitor);
@@ -131,7 +136,7 @@ namespace Majorsilence.Shell
 
             // Without pictures to offer, the last tab moves up into their place.
             if (pictureFolders is null)
-                Pages[SettingsPage.Apps].Left = Pad + (int) SettingsPage.Wallpaper * 98;
+                Pages[SettingsPage.Apps].Left = Pad + (int) SettingsPage.Wallpaper * TabPitch;
 
             var height = Math.Max (tallest, _top) + Pad;
             foreach (var sheet in Sheets.Values)
@@ -226,6 +231,49 @@ namespace Majorsilence.Shell
             _top += 2 * Row;
             Caption ("High contrast");
             Switch ("contrast", "High contrast", s => s.HighContrast, (s, on) => s with { HighContrast = on });
+            Caption ("Desktop icons");
+            Switch ("icons", "Desktop icons", s => s.DesktopIcons, (s, on) => s with { DesktopIcons = on });
+        }
+
+        // Windows that lay themselves out, for those who like that.
+        private void Tiles_ ()
+        {
+            Heading ("Tiling");
+            Caption ("Tile windows");
+            Switch ("tiling", "Tile windows", s => s.Tiling.On, (s, on) => s with { Tiling = s.Tiling with { On = on } });
+            Caption ("Layout");
+            Choose ("tiling.layout", [(TileLayout.Main, "Main and stack"), (TileLayout.Columns, "Columns"), (TileLayout.Grid, "Grid")], 120,
+                s => s.Tiling.Layout, layout => Change (Current with { Tiling = Current.Tiling with { Layout = layout } }));
+            _top += Row;
+            Steps ("tiling.main", "Main window's width", t => $"{t.Main}%",
+                (t, way) => t with { Main = Math.Clamp (t.Main + way * Tiling.MainStep, Tiling.SmallestMain, Tiling.LargestMain) });
+            Steps ("tiling.gap", "Gaps", t => t.Gap == 0 ? "None" : t.Gap.ToString (CultureInfo.CurrentCulture),
+                (t, way) => t with { Gap = Math.Clamp (t.Gap + way * Tiling.GapStep, 0, Tiling.LargestGap) });
+
+            foreach (var line in (string[]) [
+                "Windows fill the screen side by side as they open and close. Dialogs float.",
+                "With Super: T tiles one workspace, and Shift+T floats one window.",
+                "The arrows go between tiles, with Shift move them, and with Ctrl size them."
+            ]) {
+                var hint = new Label { Text = line };
+                hint.StyleClasses.Add ("muted");
+                hint.SetBounds (Pad, _top, Width_ - 2 * Pad, 20);
+                _page.Controls.Add (hint);
+                _top += 22;
+            }
+
+            void Steps (string key, string name, Func<Tiling, string> say, Func<Tiling, int, Tiling> step)
+            {
+                var (less, value, more) = Stepper (name, () => Step (-1), () => Step (1));
+                (Devices[key], Devices[key + ".less"], Devices[key + ".more"]) = (value, less, more);
+                _shows.Add (settings => {
+                    value.Text = say (settings.Tiling);
+                    less.AccessibleName = $"{name}, less, now {value.Text}";
+                    more.AccessibleName = $"{name}, more, now {value.Text}";
+                });
+
+                void Step (int way) => Change (Current with { Tiling = step (Current.Tiling, way) });
+            }
         }
 
         /// <summary>The pictures offered, the desktop's own first.</summary>

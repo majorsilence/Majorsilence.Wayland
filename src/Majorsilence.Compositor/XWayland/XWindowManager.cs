@@ -209,7 +209,7 @@ namespace Majorsilence.Compositor.XWayland
                 if (Named ("_NET_WM_STATE_FULLSCREEN"))
                     managed.SetFullscreen (Now (managed.IsFullscreen));
                 if (Named ("_NET_WM_STATE_MAXIMIZED_VERT") || Named ("_NET_WM_STATE_MAXIMIZED_HORZ"))
-                    managed.SetMaximized (Now (managed.IsTiled && managed.Zone == SnapZone.None));
+                    managed.SetMaximized (Now (managed.IsMaximized));
             } else if (type == _x.Atom ("_NET_ACTIVE_WINDOW") && window.Managed is { } wanting) {
                 // Asking for attention, not taking it.
                 if (_compositor.Active != wanting)
@@ -242,6 +242,7 @@ namespace Majorsilence.Compositor.XWayland
             var motif = _x.Numbers (id, _x.Atom ("_MOTIF_WM_HINTS"));
             var frameless = motif.Length >= 3 && (motif[0] & 2) != 0 && motif[2] == 0;
             var types = _x.Numbers (id, _x.Atom ("_NET_WM_WINDOW_TYPE"));
+            window.IsDialog = types.Length > 0 && !types.Contains (_x.Atom ("_NET_WM_WINDOW_TYPE_NORMAL"));
             window.WantsFrame = !frameless && !types.Contains (_x.Atom ("_NET_WM_WINDOW_TYPE_SPLASH"));
 
             var hints = _x.Numbers (id, Xcb.AtomWmNormalHints);

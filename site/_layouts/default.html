@@ -16,13 +16,15 @@
   <div class="wrap">
     <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/logo.svg' | relative_url }}" alt="" width="26" height="26">{{ site.title }}</a>
     <nav aria-label="Main">
+      <a href="{{ '/desktop.html' | relative_url }}"{% if page.url == '/desktop.html' %} aria-current="page"{% endif %}>About</a>
       <a href="{{ '/guide.html' | relative_url }}"{% if page.url == '/guide.html' %} aria-current="page"{% endif %}>Guide</a>
+      <a href="{{ '/benchmarks.html' | relative_url }}"{% if page.url == '/benchmarks.html' %} aria-current="page"{% endif %}>Benchmarks</a>
       <a href="https://github.com/{{ site.repository }}/releases/latest">Download</a>
       <a href="https://github.com/{{ site.repository }}">GitHub</a>
     </nav>
   </div>
 </header>
-<main{% if page.url == '/guide.html' %} class="wrap guide"{% endif %}>
+<main{% if page.title %} class="wrap guide"{% endif %}>
 {{ content }}
 </main>
 <footer>

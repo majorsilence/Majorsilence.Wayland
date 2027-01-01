@@ -50,6 +50,8 @@ namespace Majorsilence.Compositor
 
         public void Configure (Preferences chosen) => Ask (() => _compositor.Configure?.Invoke (chosen.Over (_compositor.Machine)));
 
+        public void Tile (Tiling how) => Ask (() => _compositor.Tiling = how);
+
         public void Restyle () => Ask (_compositor.ScheduleFrame);
 
         private volatile ScreenState? _screen;

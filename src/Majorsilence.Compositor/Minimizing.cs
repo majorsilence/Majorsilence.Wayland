@@ -27,6 +27,7 @@ namespace Majorsilence.Compositor
             // Its dialogs go with it.
             foreach (var child in Toplevels.Where (t => t.Parent == window).ToArray ())
                 Minimize (child);
+            Retile ();
             Seat.Refresh ();
             ScheduleFrame ();
         }

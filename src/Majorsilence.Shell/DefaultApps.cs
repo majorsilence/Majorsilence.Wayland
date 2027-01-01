@@ -63,11 +63,21 @@ namespace Majorsilence.Shell
             return choices.OrderBy (c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray ();
         }
 
-        /// <summary>What opens folders, or null if nothing is named for it.</summary>
-        public string? FileManager => Current (Kinds.First (k => k.Types.Contains ("inode/directory")));
+        private static AppKind Folders { get; } = Kinds.First (k => k.Types.Contains ("inode/directory"));
+
+        /// <summary>The desktop file of our own file manager.</summary>
+        public const string OwnFiles = "majorsilence-files.desktop";
+
+        /// <summary>Whether folders are opened with our own: chosen, or nothing else is.</summary>
+        public bool OpensFoldersItself => Current (Folders) is null or OwnFiles;
+
+        /// <summary>What opens folders, other than our own, or null if nothing is named for it.</summary>
+        public string? FileManager => Current (Folders, except: OwnFiles);
 
         /// <summary>The one named for it and installed, or null if the system is left to pick.</summary>
-        public string? Current (AppKind kind)
+        /// <param name="kind">What is to be opened.</param>
+        /// <param name="except">One to pass over.</param>
+        public string? Current (AppKind kind, string? except = null)
         {
             foreach (var list in lists.Prepend (own)) {
                 try {
@@ -85,7 +95,7 @@ namespace Majorsilence.Shell
                             continue;
 
                         foreach (var id in ids.Split (';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                            if (DesktopEntry.Find (folders, id, language) is not null)
+                            if (id != except && DesktopEntry.Find (folders, id, language) is not null)
                                 return id;
                     }
                 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

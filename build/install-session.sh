@@ -13,6 +13,8 @@ program="$destination$prefix/lib/majorsilence"
 entry="$destination/usr/share/wayland-sessions/majorsilence.desktop"
 target="$destination/usr/lib/systemd/user/majorsilence-session.target"
 portals="$destination/usr/share/xdg-desktop-portal/majorsilence-portals.conf"
+files="$destination$prefix/share/applications/majorsilence-files.desktop"
+defaults="$destination$prefix/share/applications/majorsilence-mimeapps.list"
 sharing="$destination/etc/xdg/xdg-desktop-portal-wlr/Majorsilence"
 root() { if [ -n "$destination" ]; then "$@"; else sudo "$@"; fi; }
 
@@ -22,7 +24,7 @@ if [ "$(id -u)" = 0 ] && [ -z "$destination" ]; then
 fi
 
 if [ "${1:-}" = "--uninstall" ]; then
-    root rm -f "$entry" "$target" "$portals" "$sharing"
+    root rm -f "$entry" "$target" "$portals" "$sharing" "$files" "$defaults"
     root rm -rf "${program:?}"
     echo "Removed."
     exit 0
@@ -54,6 +56,9 @@ root install -m 755 "$binary" "$session/majorsilence-session" "$program/"
 root rm -f "$program/libSkiaSharp.so" "$program/libHarfBuzzSharp.so"
 sed "s|/usr/local/|$prefix/|g" "$session"/majorsilence.desktop | root tee "$entry" >/dev/null
 root chmod 644 "$entry"
+# The file manager, which is the same program, and which opens folders in this session unless another is chosen.
+sed "s|/usr/local/|$prefix/|g" "$session"/majorsilence-files.desktop | root install -D -m 644 /dev/stdin "$files"
+root install -D -m 644 "$session"/majorsilence-mimeapps.list "$defaults"
 root install -D -m 644 "$session"/majorsilence-session.target "$target"
 root install -D -m 644 "$session"/majorsilence-portals.conf "$portals"
 root install -D -m 644 "$session"/xdg-desktop-portal-wlr.conf "$sharing"

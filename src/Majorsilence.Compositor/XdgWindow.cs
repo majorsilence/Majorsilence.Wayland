@@ -104,8 +104,7 @@ namespace Majorsilence.Compositor
             if (_resizing is not null)
                 states[count++] = (uint) XdgToplevelState.Resizing;
             SKSizeI? tile = null;
-            if (Zone != SnapZone.None) {
-                var place = _compositor.TileOf (Zone, Home);
+            if (Held is { } place) {
                 tile = new SKSizeI (place.Width, place.Height - BarHeight);
                 // Told that its sides are against others, a client squares its corners and drops its shadow.
                 if (_resource.Version >= 2)

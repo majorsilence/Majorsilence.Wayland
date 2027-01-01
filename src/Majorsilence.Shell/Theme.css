@@ -75,3 +75,8 @@ TextBox {
 TextBox:focus { border-color: var(--tide); }
 
 ListBox { background-color: var(--slate); border: 0 none transparent; }
+
+/* The places beside the files. */
+Button.place { background-color: transparent; border-radius: 9px; }
+Button.place:hover { background-color: var(--hover); }
+Button.place.current { background-color: var(--raised); font-weight: 600; }

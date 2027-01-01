@@ -54,6 +54,9 @@ namespace Majorsilence.Shell
         /// <summary>Puts <paramref name="chosen"/> in force, and the rest back to how the session was started.</summary>
         void Configure (Preferences chosen);
 
+        /// <summary>Says whether and how windows are laid out to fill the screen by themselves.</summary>
+        void Tile (Tiling how) { }
+
         /// <summary>Draws again in the colours now in <see cref="Palette.Current"/>.</summary>
         void Restyle ();
 

@@ -66,12 +66,7 @@ namespace Majorsilence.Wayland.Windowing
             if (Read ("text/uri-list") is not { } data)
                 return [];
 
-            // One URI a line. Comment lines, which start with #, are not URIs.
-            return Encoding.UTF8.GetString (data)
-                .Split ('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select (line => Uri.TryCreate (line, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath : null)
-                .OfType<string> ()
-                .ToList ();
+            return Clipboard.Paths (Encoding.UTF8.GetString (data));
         }
     }
 }

@@ -20,6 +20,7 @@ const string usage = """
                                    [--keyboard-layout NAMES] [--keyboard-variant NAMES] [--keyboard-options LIST]
                                    [--natural-scroll] [--no-tap] [--pointer-speed -1..1]
            Majorsilence.Compositor --desktop-only [--wallpaper IMAGE] [--color RRGGBB] | --lock [--hardware]
+           Majorsilence.Compositor --files [FOLDER]
 
     --scale makes everything larger; it need not be whole, as in --scale 1.25.
 
@@ -37,6 +38,7 @@ const string usage = """
     The desktop (wallpaper, panel and application launcher) comes with --nested, --hardware and --direct;
     --no-desktop leaves it out and --desktop adds it in memory. --desktop-only shows it on the compositor
     already running, and --lock locks that compositor's screen.
+    --files opens the file manager there, at your home folder unless told another.
     With --hardware the lock screen also offers to switch user and to shut the machine down.
 
     With --hardware the volume and brightness keys work, and the screen is locked before the machine sleeps
@@ -58,7 +60,9 @@ const string usage = """
       1-9    show a workspace (Shift: send the window there)
       Print Screen (no modifier) saves a picture of the screen to Pictures/Screenshots; with Alt, of the window;
                                         with Shift, of a part you drag out
-      arrows snap the window to a half or quarter of the screen, or maximize it
+      T      lay out the workspace's windows side by side by themselves, or stop (Shift: let the window float)
+      arrows snap the window to a half or quarter of the screen, or maximize it; among tiles they
+             go to the next one (Shift: change places with it; Ctrl: make the window larger or smaller)
       drag with the left button to move a window, with the right one to resize it
     """;
 
@@ -78,6 +82,9 @@ if (args.Contains ("--help")) {
     Console.WriteLine (usage);
     return 0;
 }
+
+if (args is [DesktopSession.FilesArgument, ..] && args.Length <= 2)
+    return DesktopSession.ShowFiles (args.ElementAtOrDefault (1)) ? 0 : 1;
 
 if (args is ["--lock"] or ["--lock", "--hardware"])
     return DesktopSession.Lock (machine: args.Length > 1) ? 0 : 1;
