@@ -59,6 +59,7 @@ namespace Majorsilence.Compositor.XWayland
         {
             type = 0;
             var reply = xcb_get_property_reply (_connection, xcb_get_property (_connection, 1, window, property, 0, 0, int.MaxValue / 4), 0);
+            Talked?.Invoke ();
             if (reply == 0)
                 return [];
 
@@ -77,6 +78,7 @@ namespace Majorsilence.Compositor.XWayland
         public string AtomName (uint atom)
         {
             var reply = xcb_get_atom_name_reply (_connection, xcb_get_atom_name (_connection, atom), 0);
+            Talked?.Invoke ();
             if (reply == 0)
                 return string.Empty;
 
@@ -126,7 +128,16 @@ namespace Majorsilence.Compositor.XWayland
             return true;
         }
 
-        public void Flush () => _ = xcb_flush (_connection);
+        /// <summary>
+        /// Raised when something was sent or asked. What arrived meanwhile is then held here, and the socket does not say so.
+        /// </summary>
+        public event Action? Talked;
+
+        public void Flush ()
+        {
+            _ = xcb_flush (_connection);
+            Talked?.Invoke ();
+        }
 
         public uint Atom (string name)
         {
@@ -143,6 +154,7 @@ namespace Majorsilence.Compositor.XWayland
                 NativeMemory.Free ((void*) reply);
             }
 
+            Talked?.Invoke ();
             _atoms[name] = atom;
             return atom;
         }
@@ -176,6 +188,7 @@ namespace Majorsilence.Compositor.XWayland
         {
             // Up to 64 KiB, which no name or list of states comes near.
             var reply = xcb_get_property_reply (_connection, xcb_get_property (_connection, 0, window, property, 0, 0, 16384), 0);
+            Talked?.Invoke ();
             if (reply == 0)
                 return [];
 
